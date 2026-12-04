@@ -49,17 +49,17 @@ if ($action === 'status') {
     $day_sales = (float)$stmtSales->fetchColumn();
 
     // የዕለቱ ግዢዎች ድምር
-    $stmtPur = $pdo->prepare("SELECT COALESCE(SUM(grand_total), 0) FROM purchases WHERE purchase_date = :d");
+    $stmtPur = $pdo->prepare("SELECT COALESCE(SUM(grand_total), 0) FROM purchases WHERE DATE(purchase_date) = :d");
     $stmtPur->execute([':d' => $closing_date]);
     $day_purchases = (float)$stmtPur->fetchColumn();
 
     // የዕለቱ ወጪዎች ድምር
-    $stmtExp = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE expense_date = :d");
+    $stmtExp = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE DATE(expense_date) = :d");
     $stmtExp->execute([':d' => $closing_date]);
     $day_expenses = (float)$stmtExp->fetchColumn();
 
     // የዕለቱ መውጣቶች ድምር
-    $stmtWth = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM withdrawals WHERE withdrawal_date = :d");
+    $stmtWth = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM withdrawals WHERE DATE(withdrawal_date) = :d");
     $stmtWth->execute([':d' => $closing_date]);
     $day_withdrawals = (float)$stmtWth->fetchColumn();
 
@@ -107,15 +107,15 @@ if ($action === 'close') {
     $stmtSales->execute([':d' => $closing_date]);
     $day_sales = (float)$stmtSales->fetchColumn();
 
-    $stmtPur = $pdo->prepare("SELECT COALESCE(SUM(grand_total), 0) FROM purchases WHERE purchase_date = :d");
+    $stmtPur = $pdo->prepare("SELECT COALESCE(SUM(grand_total), 0) FROM purchases WHERE DATE(purchase_date) = :d");
     $stmtPur->execute([':d' => $closing_date]);
     $day_purchases = (float)$stmtPur->fetchColumn();
 
-    $stmtExp = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE expense_date = :d");
+    $stmtExp = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE DATE(expense_date) = :d");
     $stmtExp->execute([':d' => $closing_date]);
     $day_expenses = (float)$stmtExp->fetchColumn();
 
-    $stmtWth = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM withdrawals WHERE withdrawal_date = :d");
+    $stmtWth = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM withdrawals WHERE DATE(withdrawal_date) = :d");
     $stmtWth->execute([':d' => $closing_date]);
     $day_withdrawals = (float)$stmtWth->fetchColumn();
 
