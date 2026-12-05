@@ -3140,41 +3140,90 @@ async function runModernReport() {
     if (!res.success) { box.innerHTML = '<p style="color:var(--danger); text-align:center;">' + (res.error || 'ሪፖርት መጫን አልተሳካም') + '</p>'; return; }
     const s = res.data.summary;
     const payLabel = { cash: 'ጥሬ ገንዘብ', credit: 'ብድር', mixed: 'ድብልቅ' };
-    let dayRows = '';
-    (res.data.sales_by_day || []).forEach((d) => {
-      dayRows += `<tr><td>${d.day}</td><td>${d.sales_count}</td><td>${formatMoney(d.revenue)}</td></tr>`;
-    });
-    let topRows = '';
-    (res.data.top_products || []).forEach((p) => {
-      topRows += `<tr><td>${p.name_am}</td><td>${p.sold_qty} ${p.unit}</td><td>${formatMoney(p.total_sales)}</td><td style="color:var(--primary); font-weight:700;">${formatMoney(p.profit)}</td></tr>`;
-    });
-    let expRows = '';
-    (res.data.expenses_by_category || []).forEach((e) => {
-      expRows += `<tr><td>${e.category_name}</td><td>${e.cnt}</td><td>${formatMoney(e.total_amount)}</td></tr>`;
-    });
-    let saleRows = '';
-    (res.data.sales_list || []).forEach((sl) => {
-      saleRows += `<tr><td>${sl.receipt_number}</td><td>${(sl.sale_date || '').slice(0, 16).replace('T', ' ')}</td><td>${sl.customer_name || '-'}</td><td>${sl.staff_name || '-'}</td><td>${payLabel[sl.pay_method] || sl.pay_method}</td><td>${formatMoney(sl.grand_total)}</td></tr>`;
-    });
+
+    const days = res.data.sales_by_day || [];
+    const maxDayRev = Math.max(...days.map((d) => parseFloat(d.revenue || 0)), 1);
+    const dayCards = days.length === 0
+      ? '<p style="color:var(--text-muted); text-align:center; padding:12px; font-size:0.82rem;">ዳታ የለም</p>'
+      : days.map((d) => {
+          const r = parseFloat(d.revenue || 0);
+          const pct = Math.round((r / maxDayRev) * 100);
+          return `
+            <div style="background:#fff; border:1px solid var(--border-color); border-radius:8px; padding:8px 10px;">
+              <div style="display:flex; justify-content:space-between; font-size:0.82rem; margin-bottom:4px;">
+                <span style="font-weight:700;">${d.day} (${d.sales_count} ሽያጭ)</span>
+                <strong style="color:var(--primary);">${formatMoney(r)}</strong>
+              </div>
+              <div style="background:#e2e8f0; border-radius:4px; height:6px; overflow:hidden;"><div style="width:${pct}%; background:var(--primary); height:100%;"></div></div>
+            </div>`;
+        }).join('');
+
+    const tops = res.data.top_products || [];
+    const topCards = tops.length === 0
+      ? '<p style="color:var(--text-muted); text-align:center; padding:12px; font-size:0.82rem;">ዳታ የለም</p>'
+      : tops.map((p) => `
+          <div class="trx-card" style="padding:8px 10px; border-left:4px solid var(--primary);">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:0.88rem;">${p.name_am}</strong>
+              <span class="badge-tag paid">ትርፍ፡ ${formatMoney(p.profit)}</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-secondary); margin-top:4px;">
+              <span>የተሸጠ፡ <strong>${p.sold_qty} ${p.unit}</strong></span>
+              <span>ሽያጭ፡ <strong>${formatMoney(p.total_sales)}</strong></span>
+            </div>
+          </div>`).join('');
+
+    const exps = res.data.expenses_by_category || [];
+    const maxExp = Math.max(...exps.map((e) => parseFloat(e.total_amount || 0)), 1);
+    const expCards = exps.length === 0
+      ? '<p style="color:var(--text-muted); text-align:center; padding:12px; font-size:0.82rem;">ዳታ የለም</p>'
+      : exps.map((e) => {
+          const amt = parseFloat(e.total_amount || 0);
+          const pct = Math.round((amt / maxExp) * 100);
+          return `
+            <div style="background:#fff; border:1px solid var(--border-color); border-radius:8px; padding:8px 10px;">
+              <div style="display:flex; justify-content:space-between; font-size:0.82rem; margin-bottom:4px;">
+                <span style="font-weight:700;">${e.category_name} (${e.cnt})</span>
+                <strong style="color:var(--danger);">${formatMoney(amt)}</strong>
+              </div>
+              <div style="background:#fee2e2; border-radius:4px; height:6px; overflow:hidden;"><div style="width:${pct}%; background:var(--danger); height:100%;"></div></div>
+            </div>`;
+        }).join('');
+
+    const salesList = res.data.sales_list || [];
+    const saleCards = salesList.length === 0
+      ? '<p style="color:var(--text-muted); text-align:center; padding:12px; font-size:0.82rem;">ዳታ የለም</p>'
+      : salesList.map((sl) => `
+          <div class="trx-card" style="padding:8px 10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:0.85rem;">#${sl.receipt_number}</strong>
+              <strong style="color:var(--primary); font-size:0.9rem;">${formatMoney(sl.grand_total)}</strong>
+            </div>
+            <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text-muted); margin-top:4px;">
+              <span>${(sl.sale_date || '').slice(0, 16).replace('T', ' ')} | ${sl.customer_name || 'ተራ ደንበኛ'}</span>
+              <span>${payLabel[sl.pay_method] || sl.pay_method}</span>
+            </div>
+          </div>`).join('');
+
     box.innerHTML = `
       <div class="stats-grid" style="margin-bottom:12px;">
-        <div class="stat-box highlight"><div class="stat-label">ገቢ (Revenue)</div><div class="stat-value primary">${formatMoney(s.revenue)}</div></div>
+        <div class="stat-box highlight"><div class="stat-label">ገቢ</div><div class="stat-value primary">${formatMoney(s.revenue)}</div></div>
         <div class="stat-box"><div class="stat-label">የምግብ/እቃ ወጪ</div><div class="stat-value">${formatMoney(s.cogs)}</div></div>
-        <div class="stat-box"><div class="stat-label">ጠቅላላ ትርፍ (Gross Profit)</div><div class="stat-value primary">${formatMoney(s.gross_profit)}</div></div>
-        <div class="stat-box"><div class="stat-label">ወጪ (Expenses)</div><div class="stat-value" style="color:var(--danger);">${formatMoney(s.expenses)}</div></div>
-        <div class="stat-box"><div class="stat-label">መውጣት (Withdrawals)</div><div class="stat-value" style="color:var(--warning);">${formatMoney(s.withdrawals)}</div></div>
-        <div class="stat-box highlight"><div class="stat-label">የተጣራ ትርፍ (Net Profit)</div><div class="stat-value primary">${formatMoney(s.net_profit)}</div></div>
-        <div class="stat-box"><div class="stat-label">የሽያጭ ብዛት (Sales)</div><div class="stat-value">${s.sales_count}</div></div>
-        <div class="stat-box"><div class="stat-label">ቅናሽ (Discounts)</div><div class="stat-value">${formatMoney(s.discounts)}</div></div>
+        <div class="stat-box highlight"><div class="stat-label">ጠቅላላ ትርፍ</div><div class="stat-value primary">${formatMoney(s.gross_profit)}</div></div>
+        <div class="stat-box danger-highlight"><div class="stat-label">ወጪ</div><div class="stat-value danger">${formatMoney(s.expenses)}</div></div>
+        <div class="stat-box warning-highlight"><div class="stat-label">መውጣት</div><div class="stat-value warning">${formatMoney(s.withdrawals)}</div></div>
+        <div class="stat-box info-highlight"><div class="stat-label">የተጣራ ትርፍ</div><div class="stat-value info">${formatMoney(s.net_profit)}</div></div>
+        <div class="stat-box"><div class="stat-label">የሽያጭ ብዛት</div><div class="stat-value">${s.sales_count}</div></div>
+        <div class="stat-box"><div class="stat-label">ቅናሽ</div><div class="stat-value">${formatMoney(s.discounts)}</div></div>
       </div>
-      <div style="font-weight:700; margin:10px 0 4px;">በቀን ሽያጭ (Sales by Day)</div>
-      <div class="table-responsive"><table class="app-table"><thead><tr><th>ቀን</th><th>ብዛት</th><th>ገቢ</th></tr></thead><tbody>${dayRows || '<tr><td colspan="3" style="text-align:center;">ዳታ የለም</td></tr>'}</tbody></table></div>
-      <div style="font-weight:700; margin:10px 0 4px;">ከፍተኛ ምርቶች በገቢ (Top Products)</div>
-      <div class="table-responsive"><table class="app-table"><thead><tr><th>ምርት</th><th>የተሸጠ</th><th>ሽያጭ</th><th>ትርፍ</th></tr></thead><tbody>${topRows || '<tr><td colspan="4" style="text-align:center;">ዳታ የለም</td></tr>'}</tbody></table></div>
-      <div style="font-weight:700; margin:10px 0 4px;">ወጪ በምድብ (Expenses by Category)</div>
-      <div class="table-responsive"><table class="app-table"><thead><tr><th>ምድብ</th><th>ብዛት</th><th>መጠን</th></tr></thead><tbody>${expRows || '<tr><td colspan="3" style="text-align:center;">ዳታ የለም</td></tr>'}</tbody></table></div>
-      <div style="font-weight:700; margin:10px 0 4px;">የሽያጭ ዝርዝር (Sales List — የቅርብ 50)</div>
-      <div class="table-responsive"><table class="app-table"><thead><tr><th>ደረሰኝ</th><th>ቀን</th><th>ደንበኛ</th><th>ሠራተኛ</th><th>ክፍያ</th><th>ጠቅላላ</th></tr></thead><tbody>${saleRows || '<tr><td colspan="6" style="text-align:center;">ዳታ የለም</td></tr>'}</tbody></table></div>
+      <div style="font-weight:700; font-size:0.88rem; margin:12px 0 6px;">በቀን ሽያጭ</div>
+      <div style="display:flex; flex-direction:column; gap:6px;">${dayCards}</div>
+      <div style="font-weight:700; font-size:0.88rem; margin:12px 0 6px;">ከፍተኛ ምርቶች በገቢ</div>
+      <div style="display:flex; flex-direction:column; gap:6px;">${topCards}</div>
+      <div style="font-weight:700; font-size:0.88rem; margin:12px 0 6px;">ወጪ በምድብ</div>
+      <div style="display:flex; flex-direction:column; gap:6px;">${expCards}</div>
+      <div style="font-weight:700; font-size:0.88rem; margin:12px 0 6px;">የሽያጭ ዝርዝር (የቅርብ 50)</div>
+      <div style="display:flex; flex-direction:column; gap:6px;">${saleCards}</div>
     `;
   } catch (e) {
     console.error('Modern report error:', e);
