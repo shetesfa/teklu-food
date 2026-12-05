@@ -618,7 +618,7 @@
         <div style="display:flex; flex-direction:column; gap:8px;">
           <button class="btn btn-secondary" id="btn-reports-menu" onclick="showSubModule('sub-reports')">የፋይናንስና የትርፍ ሪፖርቶች (P&L)</button>
           <button class="btn btn-secondary" id="btn-closing-menu" onclick="showSubModule('sub-closing')">ዕለታዊ ሂሳብ መዝጊያ (Daily Closing)</button>
-          <button class="btn btn-secondary" id="btn-customers-menu" onclick="showSubModule('sub-customers')">የደንበኞች እና የብድር ዝርዝር</button>
+          <button class="btn btn-secondary" id="btn-customers-menu" onclick="switchPage('page-customer-debts')">የደንበኛ ዱቤ</button>
           <button class="btn btn-secondary" id="btn-users-management" onclick="showSubModule('sub-users')">የተጠቃሚዎች ቁጥጥር</button>
           <button class="btn btn-secondary" id="btn-backup-menu" onclick="showSubModule('sub-backup')">የመረጃ ምትኬ (Backup & Export)</button>
         </div>
@@ -1251,13 +1251,13 @@
         <form onsubmit="handleCustomerDebtPayment(event)">
           <input type="hidden" id="cust-pay-contact-id" value="">
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-            <div class="form-group" style="margin-bottom:6px;">
+            <div class="form-group" style="margin-bottom:6px; min-width:0;">
               <label class="form-label" style="font-size:0.78rem;">የሚከፈለው መጠን (ETB)</label>
               <input type="number" id="cust-pay-amount" class="form-control" step="0.01" required min="0.01" placeholder="0.00" oninput="calculateRemainingCustomerDebt()">
             </div>
-            <div class="form-group" style="margin-bottom:6px;">
+            <div class="form-group" style="margin-bottom:6px; min-width:0;">
               <label class="form-label" style="font-size:0.78rem;">የተከፈለበት ሂሳብ</label>
-              <select id="cust-pay-account-id" class="form-control" required></select>
+              <select id="cust-pay-account-id" class="form-control" style="width:100%; text-overflow:ellipsis;" required></select>
             </div>
           </div>
           <div class="form-group" style="margin-bottom:8px;">

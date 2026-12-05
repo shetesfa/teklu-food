@@ -561,6 +561,8 @@ function changeCartQty(productId, delta) {
 
 function clearCart() {
   globalCart = [];
+  const discEl = document.getElementById('cart-discount');
+  if (discEl) discEl.value = 0;
   renderCart();
 }
 
