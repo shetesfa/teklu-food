@@ -193,7 +193,53 @@ if ($action === 'update') {
     send_success('የምርቱ መረጃ ተሻሽሏል');
 }
 
-// 4. የክምችት ማስተካከያ (Manual Stock Adjustment) — Admin ብቻ
+// 4. ምርት መሰረዝ (Soft Delete — ከዝርዝሩ ይጠፋል፣ ታሪኩ ይቀራል) — Admin ብቻ
+if ($action === 'delete') {
+    if (!check_permission($user, 'products_manage')) {
+        send_error('ምርት ለመሰረዝ ፈቃድ የለዎትም', 403);
+    }
+    $data = get_request_data();
+    $id = (int)($data['id'] ?? 0);
+    if ($id <= 0) {
+        send_error('የምርት መለያ አልተገለጸም');
+    }
+
+    $stmt = $pdo->prepare("SELECT * FROM products WHERE id = :id");
+    $stmt->execute([':id' => $id]);
+    $prod = $stmt->fetch();
+    if (!$prod) {
+        send_error('ምርቱ አልተገኘም');
+    }
+    if ((int)$prod['is_active'] !== 1) {
+        send_error('ይህ ምርት አስቀድሞ ተሰርዟል');
+    }
+
+    // በተጠናቀቀ ሽያጭ ውስጥ ጥቅም ላይ የዋለ ምርት መሰረዝ አይቻልም (የፋይናንስ ታሪክ)
+    $stmtChk = $pdo->prepare("
+        SELECT COUNT(*) FROM sale_items si
+        JOIN sales s ON si.sale_id = s.id
+        WHERE si.product_id = :id AND s.status = 'completed'
+    ");
+    $stmtChk->execute([':id' => $id]);
+    if ((int)$stmtChk->fetchColumn() > 0) {
+        send_error('ይህ ምርት በተጠናቀቀ ሽያጭ ውስጥ ጥቅም ላይ ስለዋለ መሰረዝ አይቻልም');
+    }
+
+    // በምግብ ሬሲፒ ውስጥ እንደ ምግብ ወይም ግብዓት ጥቅም ላይ የዋለ ከሆነ መሰረዝ አይቻልም
+    $stmtRcp = $pdo->prepare("SELECT COUNT(*) FROM recipes WHERE parent_product_id = :id OR ingredient_product_id = :id");
+    $stmtRcp->execute([':id' => $id]);
+    if ((int)$stmtRcp->fetchColumn() > 0) {
+        send_error('ይህ ምርት በምግብ ሬሲፒ ውስጥ ጥቅም ላይ ስለዋለ መሰረዝ አይቻልም');
+    }
+
+    $stmtDel = $pdo->prepare("UPDATE products SET is_active = 0, updated_at = NOW() WHERE id = :id");
+    $stmtDel->execute([':id' => $id]);
+
+    log_audit($user['id'], 'PRODUCT_DELETE', 'products', (string)$id, $prod, null);
+    send_success('ምርቱ ተሰርዟል');
+}
+
+// 5. የክምችት ማስተካከያ (Manual Stock Adjustment) — Admin ብቻ
 if ($action === 'adjust_stock') {
     if (!check_permission($user, 'products_manage')) {
         send_error('ክምችት ለማስተካከል ፈቃድ የለዎትም', 403);
@@ -237,7 +283,7 @@ if ($action === 'adjust_stock') {
     }
 }
 
-// 5. የምርት ክምችት ታሪክ (Stock Movement History)
+// 6. የምርት ክምችት ታሪክ (Stock Movement History)
 if ($action === 'stock_history') {
     $product_id = (int)($_GET['product_id'] ?? 0);
     if ($product_id <= 0) {

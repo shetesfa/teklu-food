@@ -384,7 +384,7 @@ async function applyCustomDateDashboard() {
   const start = document.getElementById('dash-start-date').value;
   const end = document.getElementById('dash-end-date').value;
   if (!start || !end) {
-    alert('እባክዎ መነሻና መድረሻ ቀን ይምረጡ');
+    showToast('እባክዎ መነሻና መድረሻ ቀን ይምረጡ', true);
     return;
   }
   loadDashboard('custom', null, start, end);
@@ -628,9 +628,76 @@ function showPosStatus(msg, isError = false) {
   el.style.color = isError ? 'var(--danger, #b91c1c)' : 'var(--primary, #059669)';
 }
 
+// አጭር በገጽ ላይ መልእክት (toast) — alert() ሳይጠቀም፤ ለሁሉም ገጽ ይሰራል
+function showToast(msg, isError = false) {
+  let el = document.getElementById('app-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'app-toast';
+    el.style.cssText = 'position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:9999; max-width:90vw; padding:10px 16px; border-radius:8px; font-size:0.85rem; font-weight:700; color:#fff; box-shadow:0 4px 16px rgba(0,0,0,.25);';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.style.background = isError ? '#b91c1c' : '#059669';
+  el.style.display = 'block';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+}
+
+// ምርት መሰረዝ (ሁለት ጊዜ መጫን — የመጀመሪያው ማረጋገጫ ነው) — Admin ብቻ
+async function deleteProduct(productId, btnEl) {
+  if (!btnEl || btnEl.dataset.armed !== '1') {
+    if (btnEl) {
+      btnEl.dataset.armed = '1';
+      btnEl.textContent = 'እርግጠኛ ነህ? ሰርዝ';
+      setTimeout(() => { if (btnEl.isConnected) { btnEl.dataset.armed = ''; btnEl.textContent = 'ሰርዝ'; } }, 5000);
+    }
+    showToast('ምርቱን ለመሰረዝ እንደገና ሰርዝ የሚለውን ይጫኑ', true);
+    return;
+  }
+  btnEl.disabled = true;
+  const res = await API.request('products.php?action=delete', { method: 'POST', body: JSON.stringify({ id: productId }) });
+  if (res.success) {
+    showToast('ምርቱ ተሰርዟል');
+    loadInitialData();
+  } else {
+    showToast(res.error || 'ምርቱን መሰረዝ አልተሳካም', true);
+    btnEl.disabled = false;
+    btnEl.dataset.armed = '';
+    btnEl.textContent = 'ሰርዝ';
+  }
+}
+
+// ሽያጭ መሰረዝ ከደንበኛ መዝገብ (ሁለት ጊዜ መጫን) — Admin ብቻ
+async function cancelSaleFromTimeline(saleId, btnEl) {
+  if (!btnEl || btnEl.dataset.armed !== '1') {
+    if (btnEl) {
+      btnEl.dataset.armed = '1';
+      btnEl.textContent = 'እርግጠኛ ነህ? ሰርዝ';
+      setTimeout(() => { if (btnEl.isConnected) { btnEl.dataset.armed = ''; btnEl.textContent = 'ሽያጭ ሰርዝ'; } }, 5000);
+    }
+    showToast('ሽያጩን ለመሰረዝ እንደገና ይጫኑ', true);
+    return;
+  }
+  btnEl.disabled = true;
+  const res = await API.request('sales.php?action=cancel', { method: 'POST', body: JSON.stringify({ sale_id: saleId, reason: 'ከደንበኛ መዝገብ ተሰርዟል' }) });
+  if (res.success) {
+    showToast('ሽያጩ ተሰርዟል');
+    loadInitialData();
+    loadDashboard('today');
+    const cid = document.getElementById('cust-pay-contact-id')?.value;
+    if (cid) viewCustomerDebtDetail(parseInt(cid));
+  } else {
+    showToast(res.error || 'ሽያጩን መሰረዝ አልተሳካም', true);
+    btnEl.disabled = false;
+    btnEl.dataset.armed = '';
+    btnEl.textContent = 'ሽያጭ ሰርዝ';
+  }
+}
+
 async function submitSale() {
   if (globalCart.length === 0) {
-    alert('እባክዎ ቢያንስ አንድ የሚሸጥ ዕቃ ይምረጡ');
+    showPosStatus('እባክዎ ቢያንስ አንድ የሚሸጥ ዕቃ ይምረጡ', true);
     return;
   }
 
@@ -642,7 +709,7 @@ async function submitSale() {
   const customerId = document.getElementById('pos-customer-select').value;
 
   if (method === 'credit' && !customerId) {
-    alert('በብድር ለመሸጥ እባክዎ ደንበኛ ይምረጡ');
+    showPosStatus('በብድር ለመሸጥ እባክዎ ደንበኛ ይምረጡ', true);
     return;
   }
 
@@ -1549,6 +1616,7 @@ function renderStockTable() {
     return;
   }
 
+  const canManageProducts = ['super_admin', 'admin'].includes(currentRole());
   let html = '';
   filtered.forEach((p) => {
     const isLow = p.is_low_stock;
@@ -1572,6 +1640,11 @@ function renderStockTable() {
         ${isLow ? `
           <div style="font-size:0.72rem; color:var(--danger); font-weight:700;">
             ዝቅተኛ ክምችት ማስጠንቀቂያ! (ዝቅተኛ ገደብ: ${p.min_stock_level} ${p.unit})
+          </div>
+        ` : ''}
+        ${canManageProducts ? `
+          <div style="text-align:right; margin-top:6px;">
+            <button class="btn btn-outline-danger btn-sm" onclick="deleteProduct(${p.id}, this)" style="padding:2px 10px; font-size:0.75rem;">ሰርዝ</button>
           </div>
         ` : ''}
       </div>
@@ -2284,6 +2357,13 @@ function renderCustomerStatementDetails(data) {
               የዱቤ ደረሰኝ
             </button>
           </div>
+          ${!cancelled && ['super_admin', 'admin'].includes(currentRole()) ? `
+          <div style="text-align:right; margin-top:4px;">
+            <button class="btn btn-outline-danger btn-sm" onclick="cancelSaleFromTimeline(${s.id}, this)" style="padding:2px 8px; font-size:0.75rem;">
+              ሽያጭ ሰርዝ
+            </button>
+          </div>
+          ` : ''}
         </div>
       `;
     } else {
