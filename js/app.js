@@ -2933,49 +2933,56 @@ async function loadReport(reportType, btnEl = null) {
         const wNet = Math.round((Math.max(0, net) / maxVal) * 100);
 
         container.innerHTML = `
-          <div class="stats-grid" style="margin-bottom:10px;">
-            <div class="stat-box highlight">
-              <div class="stat-label">ጠቅላላ ገቢ</div>
-              <div class="stat-value primary">${formatMoney(s.gross_revenue)}</div>
+          <div style="background:linear-gradient(135deg, #0f172a 0%, #064e3b 100%); color:#ffffff; border-radius:16px; padding:16px; margin-bottom:12px; box-shadow:0 10px 25px rgba(6,78,59,0.2);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <span style="font-size:0.78rem; opacity:0.85; font-weight:600;">የተጣራ ትርፍ (Net Profit)</span>
+              <span style="background:rgba(16,185,129,0.22); color:#6ee7b7; padding:3px 10px; border-radius:999px; font-size:0.72rem; font-weight:700;">${s.net_margin_percentage}% ትርፍ</span>
             </div>
-            <div class="stat-box danger-highlight">
-              <div class="stat-label">የምግብ/እቃ ወጪ</div>
-              <div class="stat-value danger">${formatMoney(s.cost_of_goods_sold)}</div>
-            </div>
-            <div class="stat-box warning-highlight">
-              <div class="stat-label">የስራ ማስኬጃ ወጪ</div>
-              <div class="stat-value warning">${formatMoney(s.operating_expenses)}</div>
-            </div>
-            <div class="stat-box info-highlight">
-              <div class="stat-label">የወጣ ገንዘብ (ባለቤት)</div>
-              <div class="stat-value info">${formatMoney(s.owner_withdrawals)}</div>
+            <div style="font-size:1.75rem; font-weight:800; letter-spacing:-0.02em; margin-bottom:10px;">${formatMoney(s.net_profit)}</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; border-top:1px solid rgba(255,255,255,0.14); padding-top:10px;">
+              <div>
+                <div style="font-size:0.7rem; opacity:0.8;">ጠቅላላ ገቢ</div>
+                <div style="font-size:0.95rem; font-weight:700; color:#6ee7b7;">${formatMoney(s.gross_revenue)}</div>
+              </div>
+              <div>
+                <div style="font-size:0.7rem; opacity:0.8;">ጠቅላላ ትርፍ (${s.gross_margin_percentage}%)</div>
+                <div style="font-size:0.95rem; font-weight:700;">${formatMoney(s.gross_profit)}</div>
+              </div>
             </div>
           </div>
 
-          <div class="stat-box ${net >= 0 ? 'highlight' : 'danger-highlight'}" style="padding:12px; margin-bottom:12px; text-align:center;">
-            <div class="stat-label" style="font-size:0.85rem;">የተጣራ ትርፍ (Net Profit)</div>
-            <div class="stat-value ${net >= 0 ? 'primary' : 'danger'}" style="font-size:1.35rem;">${formatMoney(s.net_profit)}</div>
-            <div style="font-size:0.78rem; color:var(--text-secondary); margin-top:2px;">የትርፍ መጠን፡ ${s.net_margin_percentage}% | ጠቅላላ ትርፍ፡ ${formatMoney(s.gross_profit)} (${s.gross_margin_percentage}%)</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
+            <div style="background:#fff; border:1px solid #e2e8f0; border-top:3px solid #ef4444; border-radius:12px; padding:10px; box-shadow:0 2px 8px rgba(0,0,0,0.03);">
+              <div style="font-size:0.72rem; color:#64748b; font-weight:600;">የምግብ/እቃ ወጪ</div>
+              <div style="font-size:1rem; font-weight:800; color:#dc2626; margin-top:2px;">${formatMoney(s.cost_of_goods_sold)}</div>
+            </div>
+            <div style="background:#fff; border:1px solid #e2e8f0; border-top:3px solid #f59e0b; border-radius:12px; padding:10px; box-shadow:0 2px 8px rgba(0,0,0,0.03);">
+              <div style="font-size:0.72rem; color:#64748b; font-weight:600;">የስራ ማስኬጃ ወጪ</div>
+              <div style="font-size:1rem; font-weight:800; color:#d97706; margin-top:2px;">${formatMoney(s.operating_expenses)}</div>
+            </div>
           </div>
 
-          <div style="background:var(--bg-subtle); padding:12px; border-radius:var(--radius-sm);">
-            <div style="font-size:0.82rem; font-weight:700; margin-bottom:8px; color:var(--text-main);">የገቢና የወጪ ንጽጽር (Visual Summary)</div>
-            <div style="display:flex; flex-direction:column; gap:8px; font-size:0.78rem;">
+          <div style="background:#f8fafc; border:1px solid #e2e8f0; padding:12px; border-radius:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <span style="font-size:0.84rem; font-weight:800; color:#0f172a;">የገቢና የወጪ ንጽጽር</span>
+              <span style="font-size:0.75rem; color:#64748b;">የባለቤት መውጣት፡ ${formatMoney(s.owner_withdrawals)}</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:10px; font-size:0.78rem;">
               <div>
-                <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span>ገቢ (Revenue)</span><strong>${formatMoney(rev)}</strong></div>
-                <div style="background:#e2e8f0; border-radius:6px; height:10px; overflow:hidden;"><div style="width:${wRev}%; background:#059669; height:100%;"></div></div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:3px;"><span style="font-weight:600;">ገቢ</span><strong>${formatMoney(rev)}</strong></div>
+                <div style="background:#e2e8f0; border-radius:999px; height:8px; overflow:hidden;"><div style="width:${wRev}%; background:linear-gradient(90deg,#10b981,#059669); height:100%; border-radius:999px;"></div></div>
               </div>
               <div>
-                <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span>የምግብ/እቃ ወጪ</span><strong>${formatMoney(cogs)}</strong></div>
-                <div style="background:#e2e8f0; border-radius:6px; height:10px; overflow:hidden;"><div style="width:${wCogs}%; background:#ef4444; height:100%;"></div></div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:3px;"><span style="font-weight:600;">የምግብ/እቃ ወጪ</span><strong>${formatMoney(cogs)}</strong></div>
+                <div style="background:#e2e8f0; border-radius:999px; height:8px; overflow:hidden;"><div style="width:${wCogs}%; background:linear-gradient(90deg,#f87171,#ef4444); height:100%; border-radius:999px;"></div></div>
               </div>
               <div>
-                <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span>የስራ ማስኬጃ ወጪ</span><strong>${formatMoney(exp)}</strong></div>
-                <div style="background:#e2e8f0; border-radius:6px; height:10px; overflow:hidden;"><div style="width:${wExp}%; background:#f59e0b; height:100%;"></div></div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:3px;"><span style="font-weight:600;">የስራ ማስኬጃ ወጪ</span><strong>${formatMoney(exp)}</strong></div>
+                <div style="background:#e2e8f0; border-radius:999px; height:8px; overflow:hidden;"><div style="width:${wExp}%; background:linear-gradient(90deg,#fbbf24,#f59e0b); height:100%; border-radius:999px;"></div></div>
               </div>
               <div>
-                <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span>የተጣራ ትርፍ</span><strong>${formatMoney(net)}</strong></div>
-                <div style="background:#e2e8f0; border-radius:6px; height:10px; overflow:hidden;"><div style="width:${wNet}%; background:#0284c7; height:100%;"></div></div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:3px;"><span style="font-weight:600;">የተጣራ ትርፍ</span><strong>${formatMoney(net)}</strong></div>
+                <div style="background:#e2e8f0; border-radius:999px; height:8px; overflow:hidden;"><div style="width:${wNet}%; background:linear-gradient(90deg,#38bdf8,#0284c7); height:100%; border-radius:999px;"></div></div>
               </div>
             </div>
           </div>

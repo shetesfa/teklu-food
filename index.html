@@ -619,26 +619,32 @@
           <button class="btn btn-secondary" id="btn-reports-menu" onclick="showSubModule('sub-reports')">የፋይናንስና የትርፍ ሪፖርቶች (P&L)</button>
           <button class="btn btn-secondary" id="btn-closing-menu" onclick="showSubModule('sub-closing')">ዕለታዊ ሂሳብ መዝጊያ (Daily Closing)</button>
           <button class="btn btn-secondary" id="btn-customers-menu" onclick="switchPage('page-customer-debts')">የደንበኛ ዱቤ</button>
+          <button class="btn btn-secondary" id="btn-cash-withdrawal-menu" onclick="switchPage('page-withdrawals')">ገንዘብ መውጣት</button>
+          <button class="btn btn-secondary" id="btn-expenses-menu" onclick="switchPage('page-expenses')">ወጪዎች</button>
+          <button class="btn btn-secondary" id="btn-suppliers-menu" onclick="switchPage('page-suppliers')">አቅራቢዎች</button>
           <button class="btn btn-secondary" id="btn-users-management" onclick="showSubModule('sub-users')">የተጠቃሚዎች ቁጥጥር</button>
           <button class="btn btn-secondary" id="btn-backup-menu" onclick="showSubModule('sub-backup')">የመረጃ ምትኬ (Backup & Export)</button>
         </div>
       </div>
 
-      <!-- ንዑስ ሞጁል 1: ዘመናዊ ሪፖርቶች (Mobile-First Executive Reports) -->
+      <!-- ንዑስ ሞጁል 1: ፕሪሚየም ዘመናዊ ሪፖርቶች (World-Class Mobile Executive Reports) -->
       <div id="sub-reports" class="sub-module" style="display:none;">
-        <div class="card" style="padding:12px;">
-          <div class="card-header-clean" style="margin-bottom:10px;">
-            <div class="card-title" style="font-size:1rem;"><span>የፋይናንስና የትርፍ ሪፖርቶች</span></div>
+        <div class="card" style="padding:14px; border-radius:18px; box-shadow:0 8px 24px rgba(15,23,42,0.06);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <div>
+              <div style="font-size:1.1rem; font-weight:800; color:#0f172a; letter-spacing:-0.02em;">የፋይናንስና የትርፍ ሪፖርት</div>
+              <div style="font-size:0.75rem; color:#64748b;">የንግድዎ አጠቃላይ የገቢና የትርፍ መቆጣጠሪያ</div>
+            </div>
             <div style="display:flex; gap:6px;">
-              <button class="btn btn-outline-primary btn-sm" onclick="window.print()" style="padding:4px 10px;">አትም</button>
-              <button class="btn btn-secondary btn-sm" onclick="hideSubModules()" style="padding:4px 10px;">ዝጋ</button>
+              <button class="btn btn-outline-primary btn-sm" onclick="window.print()" style="border-radius:10px; padding:6px 12px; font-weight:700;">አትም</button>
+              <button class="btn btn-secondary btn-sm" onclick="hideSubModules()" style="border-radius:10px; padding:6px 12px;">ዝጋ</button>
             </div>
           </div>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:12px;" id="reports-tab-group">
-            <button class="btn btn-secondary btn-sm active" onclick="loadReport('pl', this)" style="justify-content:center;">የትርፍና ኪሳራ</button>
-            <button class="btn btn-secondary btn-sm" onclick="loadReport('product_profitability', this)" style="justify-content:center;">የምርቶች አትራፊነት</button>
-            <button class="btn btn-secondary btn-sm" onclick="loadReport('cashflow', this)" style="justify-content:center;">የገንዘብ ፍሰት</button>
-            <button class="btn btn-secondary btn-sm" onclick="loadModernReport(this)" style="justify-content:center;">ዝርዝር ማጣሪያ</button>
+          <div id="reports-tab-group" style="display:grid; grid-template-columns:1fr 1fr; gap:6px; background:#f1f5f9; padding:5px; border-radius:14px; margin-bottom:14px;">
+            <button class="btn btn-secondary btn-sm active" onclick="loadReport('pl', this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">የትርፍና ኪሳራ</button>
+            <button class="btn btn-secondary btn-sm" onclick="loadReport('product_profitability', this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">የምርቶች አትራፊነት</button>
+            <button class="btn btn-secondary btn-sm" onclick="loadReport('cashflow', this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">የገንዘብ ፍሰት</button>
+            <button class="btn btn-secondary btn-sm" onclick="loadModernReport(this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">ዝርዝር ማጣሪያ</button>
           </div>
           <div id="reports-content-container">
             <!-- በ JS ይሞላል -->
