@@ -47,6 +47,7 @@ const API = {
 
     if (this.token) {
       headers['Authorization'] = `Bearer ${this.token}`;
+      headers['X-Auth-Token'] = this.token;
     }
 
     const config = {

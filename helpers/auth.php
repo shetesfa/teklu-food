@@ -60,8 +60,8 @@ function verify_token(?string $token): ?array {
 }
 
 function get_authenticated_user(): array {
-    $headers = getallheaders();
-    $authHeader = $headers['Authorization'] ?? $headers['authorization'] ?? '';
+    $headers = function_exists('getallheaders') ? getallheaders() : [];
+    $authHeader = $headers['Authorization'] ?? $headers['authorization'] ?? $headers['X-Auth-Token'] ?? $headers['x-auth-token'] ?? $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['HTTP_X_AUTH_TOKEN'] ?? '';
     
     // በ GET/POST ውስጥ ካለ
     if (empty($authHeader) && isset($_REQUEST['token'])) {
