@@ -1374,7 +1374,7 @@ function renderFoodRecipes(foods) {
 
         <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; background:var(--bg-subtle); padding:8px; border-radius:var(--radius-sm); font-size:0.75rem; text-align:center;">
           <div>
-            <div style="color:var(--text-muted);">የአንድ ወጪ (COGS)</div>
+            <div style="color:var(--text-muted);">የአንድ ሰሃን ማዘጋጃ ወጪ</div>
             <div style="font-weight:700; color:var(--text-main);">${formatMoney(f.cost_per_serving)}</div>
           </div>
           <div>
@@ -3126,7 +3126,7 @@ async function runModernReport() {
     box.innerHTML = `
       <div class="stats-grid" style="margin-bottom:12px;">
         <div class="stat-box highlight"><div class="stat-label">ገቢ (Revenue)</div><div class="stat-value primary">${formatMoney(s.revenue)}</div></div>
-        <div class="stat-box"><div class="stat-label">COGS</div><div class="stat-value">${formatMoney(s.cogs)}</div></div>
+        <div class="stat-box"><div class="stat-label">የምግብ/እቃ ወጪ</div><div class="stat-value">${formatMoney(s.cogs)}</div></div>
         <div class="stat-box"><div class="stat-label">ጠቅላላ ትርፍ (Gross Profit)</div><div class="stat-value primary">${formatMoney(s.gross_profit)}</div></div>
         <div class="stat-box"><div class="stat-label">ወጪ (Expenses)</div><div class="stat-value" style="color:var(--danger);">${formatMoney(s.expenses)}</div></div>
         <div class="stat-box"><div class="stat-label">መውጣት (Withdrawals)</div><div class="stat-value" style="color:var(--warning);">${formatMoney(s.withdrawals)}</div></div>
