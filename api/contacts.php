@@ -408,6 +408,12 @@ if ($action === 'settle_debt') {
     }
 
     $currentBal = (float)$contact['outstanding_balance'];
+    if ($currentBal <= 0) {
+        send_error('ይህ ደንበኛ/አቅራቢ ምንም ያልተከፈለ ዕዳ የለበትም');
+    }
+    if ($amount > $currentBal) {
+        send_error('የሚከፈለው መጠን ከቀሪው ዕዳ (' . number_format($currentBal, 2) . ' ETB) መብለጥ የለበትም');
+    }
     $payment_date = date('Y-m-d H:i:s');
     $ref_id = ($contact['type'] === 'customer')
         ? 'cust-pay-' . $contact_id . '-' . time() . '-' . bin2hex(random_bytes(2))

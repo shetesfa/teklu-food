@@ -2431,6 +2431,9 @@ function calculateRemainingCustomerDebt() {
 
 async function handleCustomerDebtPayment(e) {
   e.preventDefault();
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  if (submitBtn && submitBtn.disabled) return;
+
   const contactId = parseInt(document.getElementById('cust-pay-contact-id').value);
   const amount = parseFloat(document.getElementById('cust-pay-amount').value) || 0;
   const accountId = parseInt(document.getElementById('cust-pay-account-id').value);
@@ -2439,6 +2442,12 @@ async function handleCustomerDebtPayment(e) {
   if (!contactId || amount <= 0 || !accountId) {
     alert('እባክዎ ትክክለኛ የክፍያ መጠን እና አካውንት ይምረጡ');
     return;
+  }
+
+  const origText = submitBtn ? submitBtn.textContent : '';
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'በመመዝገብ ላይ...';
   }
 
   const payload = {
@@ -2496,6 +2505,11 @@ async function handleCustomerDebtPayment(e) {
     loadDashboard('today');
   } catch (err) {
     alert('ስህተት: ' + err.message);
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = origText;
+    }
   }
 }
 
