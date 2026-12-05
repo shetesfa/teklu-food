@@ -151,28 +151,31 @@
         </div>
       </div>
 
-      <!-- በእጅና በባንክ ያሉ የገንዘብ ሂሳቦች (Liquid Balances) -->
-      <div class="card">
-        <div class="card-header-clean">
-          <div class="card-title"><span data-i18n="financialAccountsBalance">በእጅና በባንክ ያሉ የገንዘብ ሂሳቦች</span></div>
-          <span id="dash-total-liquid" class="stat-value primary" style="font-size:1.15rem;">0.00 ETB</span>
+      <!-- በእጅና በባንክ ያሉ የገንዘብ ሂሳቦች (Modern Hero Liquid Card) -->
+      <div class="card" style="background:linear-gradient(135deg, #059669 0%, #047857 100%); color:#ffffff; border:none; padding:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:12px;">
+          <div>
+            <div style="font-size:0.78rem; opacity:0.9; font-weight:600;" data-i18n="financialAccountsBalance">በእጅና በባንክ ያሉ የገንዘብ ሂሳቦች</div>
+            <div id="dash-total-liquid" style="font-size:1.55rem; font-weight:800; letter-spacing:-0.02em; margin-top:2px;">0.00 ETB</div>
+          </div>
+          <span style="background:rgba(255,255,255,0.2); padding:4px 10px; border-radius:999px; font-size:0.72rem; font-weight:700;">ጠቅላላ ገንዘብ</span>
         </div>
-        <div class="stats-grid">
-          <div class="stat-box highlight">
-            <div class="stat-label" data-i18n="cashBalance">የእጅ ጥሬ ገንዘብ</div>
-            <div id="dash-cash" class="stat-value primary">0.00 ETB</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div style="background:rgba(255,255,255,0.14); padding:8px 10px; border-radius:10px; backdrop-filter:blur(4px);">
+            <div style="font-size:0.72rem; opacity:0.9;" data-i18n="cashBalance">የእጅ ጥሬ ገንዘብ</div>
+            <div id="dash-cash" class="stat-value" style="color:#ffffff; margin-top:2px;">0.00 ETB</div>
           </div>
-          <div class="stat-box info-highlight">
-            <div class="stat-label" data-i18n="telebirrBalance">ቴሌብር (Telebirr)</div>
-            <div id="dash-telebirr" class="stat-value info">0.00 ETB</div>
+          <div style="background:rgba(255,255,255,0.14); padding:8px 10px; border-radius:10px; backdrop-filter:blur(4px);">
+            <div style="font-size:0.72rem; opacity:0.9;" data-i18n="telebirrBalance">ቴሌብር (Telebirr)</div>
+            <div id="dash-telebirr" class="stat-value" style="color:#ffffff; margin-top:2px;">0.00 ETB</div>
           </div>
-          <div class="stat-box">
-            <div class="stat-label" data-i18n="cbeBalance">ንግድ ባንክ (CBE)</div>
-            <div id="dash-cbe" class="stat-value">0.00 ETB</div>
+          <div style="background:rgba(255,255,255,0.14); padding:8px 10px; border-radius:10px; backdrop-filter:blur(4px);">
+            <div style="font-size:0.72rem; opacity:0.9;" data-i18n="cbeBalance">ንግድ ባንክ (CBE)</div>
+            <div id="dash-cbe" class="stat-value" style="color:#ffffff; margin-top:2px;">0.00 ETB</div>
           </div>
-          <div class="stat-box">
-            <div class="stat-label" data-i18n="otherBanksBalance">ሌሎች ባንኮች</div>
-            <div id="dash-otherbanks" class="stat-value">0.00 ETB</div>
+          <div style="background:rgba(255,255,255,0.14); padding:8px 10px; border-radius:10px; backdrop-filter:blur(4px);">
+            <div style="font-size:0.72rem; opacity:0.9;" data-i18n="otherBanksBalance">ሌሎች ባንኮች</div>
+            <div id="dash-otherbanks" class="stat-value" style="color:#ffffff; margin-top:2px;">0.00 ETB</div>
           </div>
         </div>
       </div>

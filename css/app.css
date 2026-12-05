@@ -293,10 +293,10 @@ body {
 }
 
 .stat-value {
-  font-size: 1.05rem;
+  font-size: clamp(0.88rem, 3.2vw, 1.05rem);
   font-weight: 800;
   color: var(--text-main);
-  word-break: break-all;
+  white-space: nowrap;
 }
 
 .stat-value.primary { color: var(--primary); }
