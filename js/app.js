@@ -538,6 +538,9 @@ async function refreshPosProducts() {
 function addToCart(productId) {
   const prod = globalProducts.find((p) => p.id === productId);
   if (!prod) return;
+  if (parseInt(prod.category_id) !== 4 && parseFloat(prod.total_stock || 0) <= 0) {
+    return;
+  }
 
   const existing = globalCart.find((it) => it.product.id === productId);
   if (existing) {
