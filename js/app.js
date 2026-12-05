@@ -697,11 +697,15 @@ async function cancelSaleFromTimeline(saleId, btnEl) {
   }
 }
 
+const _activeSubmitLocks = new Set();
+
 async function submitSale() {
+  if (_activeSubmitLocks.has('sale')) return;
   if (globalCart.length === 0) {
     showPosStatus('እባክዎ ቢያንስ አንድ የሚሸጥ ዕቃ ይምረጡ', true);
     return;
   }
+  _activeSubmitLocks.add('sale');
 
   const subtotal = globalCart.reduce((sum, it) => sum + (it.quantity * it.product.selling_price), 0);
   const discount = Math.max(0, parseFloat(document.getElementById('cart-discount').value) || 0);
@@ -805,6 +809,7 @@ async function submitSale() {
   } catch (err) {
     showPosStatus('የሽያጭ ስህተት: ' + err.message, true);
   } finally {
+    _activeSubmitLocks.delete('sale');
     if (saleBtn) { saleBtn.disabled = false; saleBtn.textContent = 'ሽያጩን አረጋግጥ'; }
   }
 }
@@ -1251,6 +1256,8 @@ function calculateRemainingSupplierDebt() {
 
 async function handleSupplierPayment(e) {
   e.preventDefault();
+  if (_activeSubmitLocks.has('supplier_pay')) return;
+  const submitBtn = e.target.querySelector('button[type="submit"]');
   const supplierId = parseInt(document.getElementById('sp-supplier-id').value);
   const accountId = parseInt(document.getElementById('sp-account-id').value);
   const amount = parseFloat(document.getElementById('sp-amount').value) || 0;
@@ -1260,6 +1267,8 @@ async function handleSupplierPayment(e) {
     alert('እባክዎ ትክክለኛ የክፍያ መጠን እና አካውንት ይምረጡ');
     return;
   }
+  _activeSubmitLocks.add('supplier_pay');
+  if (submitBtn) submitBtn.disabled = true;
 
   const payload = {
     supplier_id: supplierId,
@@ -1298,6 +1307,9 @@ async function handleSupplierPayment(e) {
     }
   } catch (err) {
     alert('የክፍያ ስህተት: ' + err.message);
+  } finally {
+    _activeSubmitLocks.delete('supplier_pay');
+    if (submitBtn) submitBtn.disabled = false;
   }
 }
 
@@ -1787,6 +1799,8 @@ function renderWithdrawalsList(withdrawals) {
 
 async function handleCreateWithdrawal(e) {
   e.preventDefault();
+  if (_activeSubmitLocks.has('withdrawal')) return;
+  const submitBtn = e.target.querySelector('button[type="submit"]');
   const accId = parseInt(document.getElementById('wth-account').value);
   const amt = parseFloat(document.getElementById('wth-amount').value) || 0;
   const rec = document.getElementById('wth-recipient').value.trim();
@@ -1797,6 +1811,8 @@ async function handleCreateWithdrawal(e) {
     alert('እባክዎ ሁሉንም መስኮች በትክክል ያስገቡ');
     return;
   }
+  _activeSubmitLocks.add('withdrawal');
+  if (submitBtn) submitBtn.disabled = true;
 
   const payload = {
     uuid: 'wth-' + bin2hex(8),
@@ -1937,6 +1953,7 @@ function renderExpensesList(expenses) {
 
 async function handleCreateExpense(e) {
   e.preventDefault();
+  if (_activeSubmitLocks.has('expense')) return;
   const catId = parseInt(document.getElementById('exp-category').value);
   const accId = parseInt(document.getElementById('exp-account').value);
   const amt = parseFloat(document.getElementById('exp-amount').value) || 0;
@@ -1946,6 +1963,8 @@ async function handleCreateExpense(e) {
     alert('እባክዎ ሁሉንም መስኮች በትክክል ያስገቡ');
     return;
   }
+  _activeSubmitLocks.add('expense');
+  if (submitBtn) submitBtn.disabled = true;
 
   const payload = {
     uuid: 'exp-' + bin2hex(8),
