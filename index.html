@@ -621,18 +621,21 @@
         </div>
       </div>
 
-      <!-- ንዑስ ሞጁል 1: ሪፖርቶች -->
+      <!-- ንዑስ ሞጁል 1: ዘመናዊ ሪፖርቶች (Mobile-First Executive Reports) -->
       <div id="sub-reports" class="sub-module" style="display:none;">
-        <div class="card">
-          <div class="card-header-clean">
-            <div class="card-title"><span>የፋይናንስና የትርፍ ሪፖርቶች</span></div>
-            <button class="btn btn-secondary btn-sm" onclick="hideSubModules()">ዝጋ</button>
+        <div class="card" style="padding:12px;">
+          <div class="card-header-clean" style="margin-bottom:10px;">
+            <div class="card-title" style="font-size:1rem;"><span>የፋይናንስና የትርፍ ሪፖርቶች</span></div>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-outline-primary btn-sm" onclick="window.print()" style="padding:4px 10px;">አትም</button>
+              <button class="btn btn-secondary btn-sm" onclick="hideSubModules()" style="padding:4px 10px;">ዝጋ</button>
+            </div>
           </div>
-          <div class="btn-group">
-            <button class="btn btn-secondary btn-sm active" onclick="loadReport('pl', this)">የትርፍና ኪሳራ (P&L)</button>
-            <button class="btn btn-secondary btn-sm" onclick="loadReport('product_profitability', this)">የምርቶች አትራፊነት</button>
-            <button class="btn btn-secondary btn-sm" onclick="loadReport('cashflow', this)">የገንዘብ ፍሰት</button>
-            <button class="btn btn-secondary btn-sm" onclick="loadModernReport(this)">ዘመናዊ ሪፖርት (Modern)</button>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:12px;" id="reports-tab-group">
+            <button class="btn btn-secondary btn-sm active" onclick="loadReport('pl', this)" style="justify-content:center;">የትርፍና ኪሳራ</button>
+            <button class="btn btn-secondary btn-sm" onclick="loadReport('product_profitability', this)" style="justify-content:center;">የምርቶች አትራፊነት</button>
+            <button class="btn btn-secondary btn-sm" onclick="loadReport('cashflow', this)" style="justify-content:center;">የገንዘብ ፍሰት</button>
+            <button class="btn btn-secondary btn-sm" onclick="loadModernReport(this)" style="justify-content:center;">ዝርዝር ማጣሪያ</button>
           </div>
           <div id="reports-content-container">
             <!-- በ JS ይሞላል -->

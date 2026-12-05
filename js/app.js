@@ -2887,36 +2887,110 @@ async function loadReport(reportType, btnEl = null) {
     } else if (res.success) {
       if (reportType === 'pl') {
         const s = res.data.statement;
+        const rev = parseFloat(s.gross_revenue || 0);
+        const cogs = parseFloat(s.cost_of_goods_sold || 0);
+        const exp = parseFloat(s.operating_expenses || 0);
+        const net = parseFloat(s.net_profit || 0);
+        const maxVal = Math.max(rev, cogs + exp, Math.abs(net), 1);
+        const wRev = Math.round((rev / maxVal) * 100);
+        const wCogs = Math.round((cogs / maxVal) * 100);
+        const wExp = Math.round((exp / maxVal) * 100);
+        const wNet = Math.round((Math.max(0, net) / maxVal) * 100);
+
         container.innerHTML = `
-          <div style="background:var(--bg-subtle); padding:12px; border-radius:var(--radius-sm); margin-top:10px;">
-            <div class="receipt-row"><span>ጠቅላላ ገቢ (Gross Revenue)</span><strong>${formatMoney(s.gross_revenue)}</strong></div>
-            <div class="receipt-row"><span>የተሸጡ እቃዎች ወጪ (COGS)</span><span style="color:var(--danger);">${formatMoney(s.cost_of_goods_sold)}</span></div>
-            <div class="receipt-row" style="border-top:1px dashed var(--border-color); padding-top:4px;"><span>ጠቅላላ ትርፍ (Gross Profit)</span><strong style="color:var(--primary);">${formatMoney(s.gross_profit)} (${s.gross_margin_percentage}%)</strong></div>
-            <div class="receipt-row"><span>የስራ ማስኬጃ ወጪዎች (Expenses)</span><span style="color:var(--danger);">${formatMoney(s.operating_expenses)}</span></div>
-            <div class="receipt-row" style="font-size:1.05rem; font-weight:800; border-top:2px solid var(--border-color); padding-top:6px;"><span>የተጣራ ትርፍ (Net Profit)</span><strong style="color:var(--primary);">${formatMoney(s.net_profit)} (${s.net_margin_percentage}%)</strong></div>
-            <div class="receipt-row" style="font-size:0.8rem; color:var(--warning); margin-top:8px;"><span>የወጣ ገንዘብ (Withdrawals)</span><span>${formatMoney(s.owner_withdrawals)}</span></div>
+          <div class="stats-grid" style="margin-bottom:10px;">
+            <div class="stat-box highlight">
+              <div class="stat-label">ጠቅላላ ገቢ</div>
+              <div class="stat-value primary">${formatMoney(s.gross_revenue)}</div>
+            </div>
+            <div class="stat-box danger-highlight">
+              <div class="stat-label">የምግብ/እቃ ወጪ</div>
+              <div class="stat-value danger">${formatMoney(s.cost_of_goods_sold)}</div>
+            </div>
+            <div class="stat-box warning-highlight">
+              <div class="stat-label">የስራ ማስኬጃ ወጪ</div>
+              <div class="stat-value warning">${formatMoney(s.operating_expenses)}</div>
+            </div>
+            <div class="stat-box info-highlight">
+              <div class="stat-label">የወጣ ገንዘብ (ባለቤት)</div>
+              <div class="stat-value info">${formatMoney(s.owner_withdrawals)}</div>
+            </div>
+          </div>
+
+          <div class="stat-box ${net >= 0 ? 'highlight' : 'danger-highlight'}" style="padding:12px; margin-bottom:12px; text-align:center;">
+            <div class="stat-label" style="font-size:0.85rem;">የተጣራ ትርፍ (Net Profit)</div>
+            <div class="stat-value ${net >= 0 ? 'primary' : 'danger'}" style="font-size:1.35rem;">${formatMoney(s.net_profit)}</div>
+            <div style="font-size:0.78rem; color:var(--text-secondary); margin-top:2px;">የትርፍ መጠን፡ ${s.net_margin_percentage}% | ጠቅላላ ትርፍ፡ ${formatMoney(s.gross_profit)} (${s.gross_margin_percentage}%)</div>
+          </div>
+
+          <div style="background:var(--bg-subtle); padding:12px; border-radius:var(--radius-sm);">
+            <div style="font-size:0.82rem; font-weight:700; margin-bottom:8px; color:var(--text-main);">የገቢና የወጪ ንጽጽር (Visual Summary)</div>
+            <div style="display:flex; flex-direction:column; gap:8px; font-size:0.78rem;">
+              <div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span>ገቢ (Revenue)</span><strong>${formatMoney(rev)}</strong></div>
+                <div style="background:#e2e8f0; border-radius:6px; height:10px; overflow:hidden;"><div style="width:${wRev}%; background:#059669; height:100%;"></div></div>
+              </div>
+              <div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span>የምግብ/እቃ ወጪ</span><strong>${formatMoney(cogs)}</strong></div>
+                <div style="background:#e2e8f0; border-radius:6px; height:10px; overflow:hidden;"><div style="width:${wCogs}%; background:#ef4444; height:100%;"></div></div>
+              </div>
+              <div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span>የስራ ማስኬጃ ወጪ</span><strong>${formatMoney(exp)}</strong></div>
+                <div style="background:#e2e8f0; border-radius:6px; height:10px; overflow:hidden;"><div style="width:${wExp}%; background:#f59e0b; height:100%;"></div></div>
+              </div>
+              <div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span>የተጣራ ትርፍ</span><strong>${formatMoney(net)}</strong></div>
+                <div style="background:#e2e8f0; border-radius:6px; height:10px; overflow:hidden;"><div style="width:${wNet}%; background:#0284c7; height:100%;"></div></div>
+              </div>
+            </div>
           </div>
         `;
       } else if (reportType === 'product_profitability') {
-        let rows = '';
-        (res.data.product_profitability || []).forEach((p) => {
-          rows += `<tr><td>${p.name_am}</td><td>${p.sold_qty} ${p.unit}</td><td>${formatMoney(p.total_sales)}</td><td style="color:var(--primary); font-weight:700;">${formatMoney(p.profit)}</td></tr>`;
-        });
-        container.innerHTML = `
-          <div class="table-responsive" style="margin-top:10px;">
-            <table class="app-table">
-              <thead><tr><th>ምርት</th><th>የተሸጠ</th><th>ሽያጭ</th><th>ትርፍ</th></tr></thead>
-              <tbody>${rows || '<tr><td colspan="4" style="text-align:center;">ዳታ የለም</td></tr>'}</tbody>
-            </table>
-          </div>
-        `;
+        const items = res.data.product_profitability || [];
+        if (items.length === 0) {
+          container.innerHTML = '<p style="color:var(--text-muted); text-align:center; padding:20px;">ምንም የተሸጠ ምርት የለም</p>';
+        } else {
+          let html = '<div style="display:flex; flex-direction:column; gap:8px;">';
+          items.forEach((p) => {
+            const salesVal = parseFloat(p.total_sales || 0);
+            const profitVal = parseFloat(p.profit || 0);
+            const margin = salesVal > 0 ? Math.round((profitVal / salesVal) * 100) : 0;
+            html += `
+              <div class="trx-card" style="padding:10px; border-left:4px solid ${profitVal >= 0 ? 'var(--primary)' : 'var(--danger)'};">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong style="font-size:0.92rem;">${p.name_am}</strong>
+                  <span class="badge-tag ${profitVal >= 0 ? 'paid' : 'unpaid'}">${margin}% ትርፍ</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; font-size:0.8rem; color:var(--text-secondary); margin-top:6px;">
+                  <span>የተሸጠ፡ <strong>${p.sold_qty} ${p.unit}</strong></span>
+                  <span>ሽያጭ፡ <strong>${formatMoney(salesVal)}</strong></span>
+                  <span style="color:var(--primary); font-weight:800;">ትርፍ፡ ${formatMoney(profitVal)}</span>
+                </div>
+              </div>
+            `;
+          });
+          html += '</div>';
+          container.innerHTML = html;
+        }
       } else if (reportType === 'cashflow') {
         const d = res.data;
+        const inflow = parseFloat(d.total_inflow || 0);
+        const outflow = parseFloat(d.total_outflow || 0);
+        const netCf = parseFloat(d.net_cash_flow || 0);
         container.innerHTML = `
-          <div style="background:var(--bg-subtle); padding:12px; border-radius:var(--radius-sm); margin-top:10px;">
-            <div class="receipt-row" style="color:var(--primary);"><span>ጠቅላላ ገቢ ፍሰት (Inflow)</span><strong>${formatMoney(d.total_inflow)}</strong></div>
-            <div class="receipt-row" style="color:var(--danger);"><span>ጠቅላላ ወጪ ፍሰት (Outflow)</span><strong>${formatMoney(d.total_outflow)}</strong></div>
-            <div class="receipt-row" style="font-size:1rem; font-weight:800; border-top:1px dashed var(--border-color); padding-top:4px;"><span>የተጣራ የገንዘብ ፍሰት (Net Cash Flow)</span><strong>${formatMoney(d.net_cash_flow)}</strong></div>
+          <div class="stats-grid" style="margin-bottom:10px;">
+            <div class="stat-box highlight">
+              <div class="stat-label">ጠቅላላ የገባ ገንዘብ (Inflow)</div>
+              <div class="stat-value primary">${formatMoney(inflow)}</div>
+            </div>
+            <div class="stat-box danger-highlight">
+              <div class="stat-label">ጠቅላላ የወጣ ገንዘብ (Outflow)</div>
+              <div class="stat-value danger">${formatMoney(outflow)}</div>
+            </div>
+          </div>
+          <div class="stat-box ${netCf >= 0 ? 'info-highlight' : 'danger-highlight'}" style="padding:14px; text-align:center;">
+            <div class="stat-label" style="font-size:0.85rem;">የተጣራ የገንዘብ ፍሰት (Net Cash Flow)</div>
+            <div class="stat-value ${netCf >= 0 ? 'info' : 'danger'}" style="font-size:1.35rem;">${formatMoney(netCf)}</div>
           </div>
         `;
       }
