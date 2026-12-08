@@ -174,8 +174,8 @@ try {
                             ':sale_id' => $sale_id,
                             ':prod_id' => $pid,
                             ':qty'     => $qty,
-                            ':u_price' => $it['unit_price'],
-                            ':tot'     => $it['total_price'],
+                            ':u_price' => $it['unit_price'] ?? 0.0,
+                            ':tot'     => $it['total_price'] ?? round($qty * (float)($it['unit_price'] ?? 0.0), 2),
                             ':u_cost'  => $it['unit_cost'] ?? 0.0
                         ]);
 
@@ -445,8 +445,8 @@ try {
                             ':loc_id'  => $company_loc_id,
                             ':qty'     => $it['quantity'],
                             ':unit'    => $it['unit'] ?? 'piece',
-                            ':u_price' => $it['unit_price'],
-                            ':tot'     => $it['total_price'],
+                            ':u_price' => $it['unit_price'] ?? 0.0,
+                            ':tot'     => $it['total_price'] ?? round((float)($it['quantity'] ?? 0.0) * (float)($it['unit_price'] ?? 0.0), 2),
                             ':exp'     => $it['expiry_date'] ?? null
                         ]);
 
