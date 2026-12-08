@@ -52,6 +52,55 @@ try {
             continue;
         }
 
+        // Prepaid sync trust model (verified BEFORE the savepoint below so
+        // failed-PIN attempt increments survive a sale rollback):
+        // card_id + amount alone must NEVER drain a wallet. The payload
+        // must carry the card PIN entered offline; it is verified here
+        // server-side (attempts count toward the 10x lockout, like online).
+        // Customer is forced to the card owner, total recomputed from
+        // items, payments[]/unpaid_balance ignored (no wallet+account+debt).
+        $syncPrepaid = null;
+        if ($tx_type === 'sale' && (($payload['payment_method'] ?? '') === 'prepaid_card')) {
+            $stmtExist = $pdo->prepare("SELECT id FROM sales WHERE uuid = :uuid");
+            $stmtExist->execute([':uuid' => $tx_uuid]);
+            if (!$stmtExist->fetch()) {
+                $syncCardId = (int)($payload['card_id'] ?? 0);
+                $syncCardPin = trim((string)($payload['card_pin'] ?? ''));
+                if ($syncCardId <= 0 || $syncCardPin === '') {
+                    $errors[] = ['uuid' => $tx_uuid, 'error' => 'የቅድመ-ክፍያ ሽያጭ ለማመሳሰል የካርድ PIN ያስፈልጋል (prepaid sync requires card PIN)'];
+                    continue;
+                }
+                $stmtSyncCard = $pdo->prepare("SELECT * FROM customer_cards WHERE id = :id");
+                $stmtSyncCard->execute([':id' => $syncCardId]);
+                $syncCard = $stmtSyncCard->fetch();
+                if (!$syncCard) {
+                    $errors[] = ['uuid' => $tx_uuid, 'error' => 'የደንበኛ ካርድ አልተገኘም'];
+                    continue;
+                }
+                $pinCheck = verify_card_pin_and_track($pdo, $syncCard, $syncCardPin, $user['id']);
+                if (!$pinCheck['ok']) {
+                    $errors[] = ['uuid' => $tx_uuid, 'error' => $pinCheck['error']];
+                    continue;
+                }
+                $recomputed = 0.0;
+                foreach (($payload['items'] ?? []) as $syncIt) {
+                    $recomputed += round((float)($syncIt['quantity'] ?? 0) * (float)($syncIt['unit_price'] ?? 0), 2);
+                }
+                $syncPrepaid = [
+                    'card_id'     => $syncCardId,
+                    'customer_id' => (int)$syncCard['customer_id'],
+                    'subtotal'    => round($recomputed, 2),
+                    'grand_total' => max(0.0, round($recomputed - (float)($payload['discount'] ?? 0.0), 2)),
+                ];
+            }
+        }
+
+        // Per-transaction SAVEPOINT: a failed item (e.g. insufficient
+        // prepaid balance) rolls back ONLY its own writes instead of
+        // committing a sale without its wallet deduction. The item is
+        // reported as an error and NOT marked synced, so a retry
+        // re-runs it fully instead of skipping on the existing uuid.
+        $pdo->exec('SAVEPOINT sync_tx');
         try {
             // 1. ሽያጭ (Sale Sync)
             if ($tx_type === 'sale') {
@@ -60,6 +109,18 @@ try {
                 if (!$stmtCheck->fetch()) {
                     $receipt_num = $payload['receipt_number'] ?? ('REC-' . date('Ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5)));
                     $p_method = $payload['payment_method'] ?? 'cash';
+
+                    if ($p_method === 'prepaid_card') {
+                        if ($syncPrepaid === null) {
+                            throw new Exception('የቅድመ-ክፍያ ሽያጭ PIN አልተረጋገጠም (prepaid PIN not verified)');
+                        }
+                        $payload['card_id'] = $syncPrepaid['card_id'];
+                        $payload['customer_id'] = $syncPrepaid['customer_id'];
+                        $payload['subtotal'] = $syncPrepaid['subtotal'];
+                        $payload['grand_total'] = $syncPrepaid['grand_total'];
+                        $payload['payments'] = [];
+                        $payload['unpaid_balance'] = 0;
+                    }
                     $stmtSale = $pdo->prepare("
                         INSERT INTO sales (uuid, receipt_number, sale_date, customer_id, subtotal, discount, grand_total, payment_status, payment_method, status, created_by, created_at)
                         VALUES (:uuid, :rec, :sdate, :cust_id, :subtot, :disc, :grand, :p_status, :p_method, 'completed', :created_by, NOW())
@@ -181,21 +242,20 @@ try {
                 $synced_uuids[] = $tx_uuid;
             }
 
-            // 1c. ከመስመር ውጭ 10 ጊዜ የተሳሳተ PIN ሲገባ ካርድ ማገድ (Offline PIN Lockout Sync)
+            // 1c. ከመስመር ውጭ 10 ጊዜ የተሳሳተ PIN ሲገባ ማሳወቂያ (Offline PIN Lockout Sync)
+            // Trust model: a sync payload is NOT proof of 10 failures, so
+            // this records a security ALERT for admin review only — it never
+            // blocks the card or changes its attempt counter. The device
+            // still enforces the lockout locally offline; the server-side
+            // block happens through online PIN verification attempts, or
+            // an admin blocks the card after seeing the alert.
             elseif ($tx_type === 'card_pin_lock') {
                 $cardId = (int)($payload['card_id'] ?? 0);
                 if ($cardId > 0) {
-                    $stmtCard = $pdo->prepare("SELECT * FROM customer_cards WHERE id = :id FOR UPDATE");
+                    $stmtCard = $pdo->prepare("SELECT * FROM customer_cards WHERE id = :id");
                     $stmtCard->execute([':id' => $cardId]);
                     $c = $stmtCard->fetch();
-                    if ($c && $c['status'] === 'active') {
-                        $reason = 'ከመስመር ውጭ (Offline) 10 ጊዜ የተሳሳተ PIN ስለገባ በራስ-ሰር ታግዷል';
-                        $pdo->prepare("
-                            UPDATE customer_cards
-                            SET status = 'blocked', failed_pin_attempts = 10, blocked_at = NOW(), blocked_reason = :r, updated_at = NOW()
-                            WHERE id = :id
-                        ")->execute([':r' => $reason, ':id' => $cardId]);
-
+                    if ($c) {
                         $alertUuid = 'alt-' . $tx_uuid;
                         $stmtChkAlt = $pdo->prepare("SELECT id FROM card_security_alerts WHERE uuid = :u");
                         $stmtChkAlt->execute([':u' => $alertUuid]);
@@ -207,7 +267,7 @@ try {
                                 ':uuid'    => $alertUuid,
                                 ':card_id' => $cardId,
                                 ':cust_id' => $c['customer_id'],
-                                ':msg'     => 'ካርድ ' . $c['card_number'] . ' (Offline) 10 ጊዜ የተሳሳተ PIN በመግባቱ ታግዷል!',
+                                ':msg'     => 'ካርድ ' . $c['card_number'] . ' (Offline) 10 ጊዜ የተሳሳተ PIN እንደገባ መሳሪያው ሪፖርት አድርጓል — እባክዎ ይገምግሙ (device-reported, not server-verified; card NOT auto-blocked)',
                                 ':uid'     => $user['id']
                             ]);
                         }
@@ -581,7 +641,14 @@ try {
                 }
                 $synced_uuids[] = $tx_uuid;
             }
+            $pdo->exec('RELEASE SAVEPOINT sync_tx');
         } catch (Exception $txEx) {
+            try {
+                $pdo->exec('ROLLBACK TO SAVEPOINT sync_tx');
+                $pdo->exec('RELEASE SAVEPOINT sync_tx');
+            } catch (Exception $spEx) {
+                error_log('Sync savepoint rollback failed: ' . $spEx->getMessage());
+            }
             $errors[] = ['uuid' => $tx_uuid, 'error' => $txEx->getMessage()];
         }
     }

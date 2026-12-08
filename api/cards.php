@@ -170,6 +170,12 @@ if ($action === 'offline_cache') {
         $c['customer_id'] = (int)$c['customer_id'];
         $c['wallet_balance'] = (float)$c['wallet_balance'];
         $c['failed_pin_attempts'] = (int)$c['failed_pin_attempts'];
+        // Bcrypt offline hashes carry their own salt — never send pin_salt
+        // for them. Legacy sha256 hashes still need it for offline verify
+        // until the card is re-issued / PIN-reset (upgrades to bcrypt).
+        if (preg_match('/^\$2[aby]\$/', (string)$c['pin_offline_hash'])) {
+            $c['pin_salt'] = '';
+        }
     }
     send_success('የካርድ መሸጎጫ', ['cards' => $cards]);
 }
@@ -397,7 +403,12 @@ if ($action === 'create_card') {
 
         // የመጀመሪያ ገንዘብ መሙላት ካለ
         if ($initialTopup > 0) {
-            $txUuid = 'ctx-' . bin2hex(random_bytes(10));
+            // Client-supplied uuid (per modal-open) makes the initial
+            // top-up ledger row idempotent on retry/double-tap.
+            $clientUuid = trim((string)($data['uuid'] ?? ''));
+            $txUuid = ($clientUuid !== '' && strlen($clientUuid) <= 64)
+                ? $clientUuid
+                : 'ctx-' . bin2hex(random_bytes(10));
             $now = date('Y-m-d H:i:s');
             $stmtBal = $pdo->prepare("SELECT wallet_balance FROM contacts WHERE id = :cid FOR UPDATE");
             $stmtBal->execute([':cid' => $customerId]);

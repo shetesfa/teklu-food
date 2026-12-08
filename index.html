@@ -1383,8 +1383,8 @@
        ========================================================================= -->
 
   <!-- 1. POS የQR ካሜራ ስካነር ሞዳል -->
-  <div id="modal-qr-scanner" class="modal">
-    <div class="modal-content" style="max-width:440px;">
+  <div id="modal-qr-scanner" class="modal-overlay">
+    <div class="modal-sheet" style="max-width:440px;">
       <div class="modal-header">
         <div class="modal-title">የደንበኛ QR ካርድ ይቃኙ</div>
         <button class="modal-close" onclick="closePosQrScanner()">&times;</button>
@@ -1402,8 +1402,8 @@
   </div>
 
   <!-- 2. የደንበኛ PIN ማስገቢያ ሞዳል (Confirm Sale ሲጫን) -->
-  <div id="modal-card-pin" class="modal">
-    <div class="modal-content" style="max-width:380px;">
+  <div id="modal-card-pin" class="modal-overlay">
+    <div class="modal-sheet" style="max-width:380px;">
       <div class="modal-header">
         <div class="modal-title">የደንበኛ PIN ያረጋግጡ</div>
         <button class="modal-close" onclick="closeModal('modal-card-pin')">&times;</button>
@@ -1427,8 +1427,8 @@
   </div>
 
   <!-- 3. አዲስ የቅድመ-ክፍያ ካርድ መፍጠሪያ ሞዳል (Admin) -->
-  <div id="modal-create-card" class="modal">
-    <div class="modal-content" style="max-width:460px;">
+  <div id="modal-create-card" class="modal-overlay">
+    <div class="modal-sheet" style="max-width:460px;">
       <div class="modal-header">
         <div class="modal-title">አዲስ የደንበኛ ቅድመ-ክፍያ ካርድ ፍጠር</div>
         <button class="modal-close" onclick="closeModal('modal-create-card')">&times;</button>
@@ -1480,8 +1480,8 @@
   </div>
 
   <!-- 4. ወደ ካርድ ገንዘብ መሙያ ሞዳል (Top-up) -->
-  <div id="modal-topup-card" class="modal">
-    <div class="modal-content" style="max-width:400px;">
+  <div id="modal-topup-card" class="modal-overlay">
+    <div class="modal-sheet" style="max-width:400px;">
       <div class="modal-header">
         <div class="modal-title">ወደ ካርድ ገንዘብ ሙላ (Top-up)</div>
         <button class="modal-close" onclick="closeModal('modal-topup-card')">&times;</button>
@@ -1511,8 +1511,8 @@
   </div>
 
   <!-- 5. የታገደ ካርድ መክፈቻ ሞዳል (Unlock Card) -->
-  <div id="modal-card-unlock" class="modal">
-    <div class="modal-content" style="max-width:380px;">
+  <div id="modal-card-unlock" class="modal-overlay">
+    <div class="modal-sheet" style="max-width:380px;">
       <div class="modal-header">
         <div class="modal-title">የታገደ ካርድ ክፈት (Unlock)</div>
         <button class="modal-close" onclick="closeModal('modal-card-unlock')">&times;</button>
@@ -1536,8 +1536,8 @@
   </div>
 
   <!-- 6. ተተኪ ካርድ መስጫ ሞዳል (Replace Lost/Blocked Card) -->
-  <div id="modal-card-replace" class="modal">
-    <div class="modal-content" style="max-width:380px;">
+  <div id="modal-card-replace" class="modal-overlay">
+    <div class="modal-sheet" style="max-width:380px;">
       <div class="modal-header">
         <div class="modal-title">ተተኪ ካርድ ስጥ (Replace Card)</div>
         <button class="modal-close" onclick="closeModal('modal-card-replace')">&times;</button>
@@ -1560,7 +1560,7 @@
 
   <!-- 7. የPVC ፕላስቲክ ካርድ ዲዛይን እና PDF ማውረጃ ሞዳል -->
   <div id="modal-card-design" class="modal">
-    <div class="modal-content" style="max-width:520px;">
+    <div class="modal-sheet" style="max-width:520px;">
       <div class="modal-header">
         <div class="modal-title">የደንበኛ PVC ካርድ ዲዛይን (CR80 Print-Ready)</div>
         <button class="modal-close" onclick="closeModal('modal-card-design')">&times;</button>

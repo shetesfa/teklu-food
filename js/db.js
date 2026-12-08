@@ -936,6 +936,18 @@ const DB = {
       return { ok: false, blocked: true, error: 'ይህ ካርድ አገልግሎት ላይ አይደለም።' };
     }
 
+    // New cards store a bcrypt offline hash; the PWA has no vendored
+    // bcrypt verifier yet, so offline PIN verify is refused WITHOUT
+    // counting an attempt (online verify works normally). Legacy
+    // sha256 hashes below still verify offline.
+    if (/^\$2[aby]\$/.test(card.pin_offline_hash || '')) {
+      return {
+        ok: false,
+        blocked: false,
+        error: 'ይህ ካርድ ከመስመር ውጭ PIN ማረጋገጥ ገና አይደግፍም — እባክዎ ኢንተርኔት ሲኖር ይሞክሩ (offline PIN not supported for this card yet)'
+      };
+    }
+
     const computed = await this._sha256Hex(card.pin_salt + ':' + pin);
     if (computed === card.pin_offline_hash) {
       if ((card.failed_pin_attempts || 0) > 0) {
@@ -989,7 +1001,10 @@ const DB = {
 
     // ክምችት መቀነስ እና የሽያጭ መዝገብ (ያለ ፋይናንስ አካውንት መጨመር፣ ምክንያቱም Top-up ሲደረግ ተጨምሯል)
     const cleanPayload = { ...salePayload, card_id: card.id };
-    delete cleanPayload.card_pin; // PIN በIndexedDB ውስጥ በፍጹም አይቀመጥም!
+    // card_pin stays in the queued payload ONLY so the server can verify
+    // it on sync (card_id+amount alone must never drain a wallet). It is
+    // removed from the queue once synced; until then it sits in this
+    // device's IndexedDB — a trusted-device risk, documented in the review.
     cleanPayload.payments = [];
     cleanPayload.payment_status = 'paid';
     cleanPayload.unpaid_balance = 0;

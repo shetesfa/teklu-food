@@ -499,7 +499,10 @@ async function handleCreatePrepaidCard(e) {
       photo_url: photoUrl,
       pin: document.getElementById('card-create-pin').value.trim(),
       initial_topup: parseFloat(document.getElementById('card-create-topup').value || '0'),
-      account_id: parseInt(document.getElementById('card-create-account').value || '0')
+      account_id: parseInt(document.getElementById('card-create-account').value || '0'),
+      uuid: 'ctx-' + (window.crypto && crypto.randomUUID
+        ? crypto.randomUUID().replace(/-/g, '')
+        : Date.now().toString(36) + Math.random().toString(36).slice(2, 12))
     };
 
     const res = await API.request('cards.php?action=create_card', {
@@ -536,30 +539,46 @@ function openTopupModal(cardId) {
   (globalAccounts || []).forEach((a) => {
     accSel.innerHTML += `<option value="${a.id}">${escHtml(a.name_am || a.code)}</option>`;
   });
+  // One idempotency uuid per modal-open: a double-tap or retry after a
+  // timeout replays the SAME uuid, so the server credits exactly once.
+  window._topupUuid = 'ctx-' + (window.crypto && crypto.randomUUID
+    ? crypto.randomUUID().replace(/-/g, '')
+    : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
   openModal('modal-topup-card');
 }
 
 async function handleTopupCard(e) {
   e.preventDefault();
-  const payload = {
-    card_id: parseInt(document.getElementById('topup-card-id').value),
-    amount: parseFloat(document.getElementById('topup-amount').value),
-    account_id: parseInt(document.getElementById('topup-account-id').value),
-    notes: document.getElementById('topup-notes').value.trim() || 'የዋሌት ገንዘብ መሙያ'
-  };
-  const res = await API.request('cards.php?action=topup', {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  });
-  if (!res.success) {
-    alert(res.error || 'ገንዘብ መሙላት አልተሳካም');
-    return;
+  if (window._topupInFlight) return;
+  window._topupInFlight = true;
+  const btn = e.submitter || document.querySelector('#modal-topup-card button[type="submit"]');
+  if (btn) btn.disabled = true;
+  try {
+    const payload = {
+      card_id: parseInt(document.getElementById('topup-card-id').value),
+      amount: parseFloat(document.getElementById('topup-amount').value),
+      account_id: parseInt(document.getElementById('topup-account-id').value),
+      notes: document.getElementById('topup-notes').value.trim() || 'የዋሌት ገንዘብ መሙያ',
+      uuid: window._topupUuid || undefined
+    };
+    const res = await API.request('cards.php?action=topup', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    if (!res.success) {
+      alert(res.error || 'ገንዘብ መሙላት አልተሳካም');
+      return;
+    }
+    window._topupUuid = null;
+    closeModal('modal-topup-card');
+    alert(`ገንዘቡ ተሞልቷል! አዲሱ ቀሪ ሂሳብ: ${Number(res.data.balance_after).toFixed(2)} ETB`);
+    await loadPrepaidCardsPage();
+    syncPrepaidCardsCache();
+    if (typeof loadDashboard === 'function') loadDashboard('today');
+  } finally {
+    window._topupInFlight = false;
+    if (btn) btn.disabled = false;
   }
-  closeModal('modal-topup-card');
-  alert(`ገንዘቡ ተሞልቷል! አዲሱ ቀሪ ሂሳብ: ${Number(res.data.balance_after).toFixed(2)} ETB`);
-  await loadPrepaidCardsPage();
-  syncPrepaidCardsCache();
-  if (typeof loadDashboard === 'function') loadDashboard('today');
 }
 
 async function blockCardPrompt(cardId, cardNumber) {
