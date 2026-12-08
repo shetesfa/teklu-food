@@ -85,6 +85,10 @@
       <button class="sidebar-link" id="nav-debts" onclick="switchPage('page-customer-debts', this)">
         <span data-i18n="navCustomerDebts">የደንበኛ ዱቤ</span>
       </button>
+      <button class="sidebar-link" id="nav-prepaid-cards" onclick="switchPage('page-prepaid-cards', this)">
+        <span>የቅድመ-ክፍያ ካርዶች</span>
+        <span id="nav-cards-alert-badge" class="badge-count" style="display:none; background:#dc2626; color:#fff; margin-left:4px;">0</span>
+      </button>
       <button class="sidebar-link" onclick="switchPage('page-receiving', this)">
         <span data-i18n="navReceiving">እቃ መረከቢያ</span>
       </button>
@@ -264,6 +268,33 @@
          ገጽ 2: ሽያጭ / POS (Sales & POS Page)
          ----------------------------------------------------------------------- -->
     <section id="page-pos" class="page">
+      <!-- የቅድመ-ክፍያ ካርድ QR ቅኝት እና የተመረጠ ደንበኛ መረጃ ባነር -->
+      <div class="card" style="padding:10px 12px; margin-bottom:10px; background:linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 100%); border:1px solid #a7f3d0;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <div id="pos-prepaid-empty" style="display:flex; align-items:center; gap:8px;">
+            <span style="font-size:0.88rem; font-weight:700; color:#065f46;">የደንበኛ ቅድመ-ክፍያ ካርድ (Prepaid Card)</span>
+            <span style="font-size:0.78rem; color:#475569;">QR ይቃኙ እና ወዲያውኑ ምግብ ይምረጡ</span>
+          </div>
+          <div id="pos-prepaid-active" style="display:none; align-items:center; gap:10px; flex:1; min-width:220px;">
+            <img id="pos-card-photo" src="" alt="" style="width:42px; height:42px; border-radius:50%; object-fit:cover; border:2px solid #059669; display:none;">
+            <div id="pos-card-avatar" style="width:42px; height:42px; border-radius:50%; background:#059669; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800;">?</div>
+            <div>
+              <div style="font-weight:800; font-size:0.92rem; color:#0f172a;">
+                <span id="pos-card-cust-name"></span>
+                <span id="pos-card-status-badge" class="badge-tag success" style="font-size:0.7rem; margin-left:4px;">Active</span>
+              </div>
+              <div style="font-size:0.78rem; color:#475569;">
+                ካርድ: <strong id="pos-card-number"></strong> | ቀሪ ሂሳብ: <strong id="pos-card-balance" style="color:#059669; font-size:0.92rem;">0.00 ETB</strong>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="openPosQrScanner()" style="font-weight:700;">QR ካርድ ስካን</button>
+            <button type="button" id="btn-pos-clear-card" class="btn btn-secondary btn-sm" onclick="clearPosPrepaidCard()" style="display:none;">ካርድ አጽዳ</button>
+          </div>
+        </div>
+      </div>
+
       <div class="pos-layout">
         <!-- የምርቶች መረጣ ክፍል -->
         <div>
@@ -318,6 +349,7 @@
             <label class="form-label" data-i18n="paymentMethod">የክፍያ ዘዴ</label>
             <select id="pos-payment-method" class="form-control" onchange="togglePosPaymentDetails()">
               <option value="cash">ጥሬ ገንዘብ (Cash)</option>
+              <option value="prepaid_card">የቅድመ-ክፍያ ካርድ (Prepaid Card)</option>
               <option value="telebirr">ቴሌብር (Telebirr)</option>
               <option value="cbe">የኢትዮጵያ ንግድ ባንክ (CBE)</option>
               <option value="mixed">ድብልቅ ክፍያ (Mixed)</option>
@@ -619,6 +651,7 @@
           <button class="btn btn-secondary" id="btn-reports-menu" onclick="showSubModule('sub-reports')">የፋይናንስና የትርፍ ሪፖርቶች (P&L)</button>
           <button class="btn btn-secondary" id="btn-closing-menu" onclick="showSubModule('sub-closing')">ዕለታዊ ሂሳብ መዝጊያ (Daily Closing)</button>
           <button class="btn btn-secondary" id="btn-customers-menu" onclick="switchPage('page-customer-debts')">የደንበኛ ዱቤ</button>
+          <button class="btn btn-secondary" id="btn-prepaid-cards-menu" onclick="switchPage('page-prepaid-cards')">የቅድመ-ክፍያ ካርዶች (Prepaid Cards)</button>
           <button class="btn btn-secondary" id="btn-cash-withdrawal-menu" onclick="switchPage('page-withdrawals')">ገንዘብ መውጣት</button>
           <button class="btn btn-secondary" id="btn-expenses-menu" onclick="switchPage('page-expenses')">ወጪዎች</button>
           <button class="btn btn-secondary" id="btn-suppliers-menu" onclick="switchPage('page-suppliers')">አቅራቢዎች</button>
@@ -728,6 +761,61 @@
           </p>
           <button type="button" id="btn-export-backup" class="btn btn-primary" onclick="downloadBackup()">መረጃዎችን አውርድ (Download Backup)</button>
         </div>
+      </div>
+    </section>
+
+    <!-- -----------------------------------------------------------------------
+         ገጽ 2.2: የቅድመ-ክፍያ ካርዶች አስተዳደር (Prepaid Customer Cards - Admin Only)
+         ----------------------------------------------------------------------- -->
+    <section id="page-prepaid-cards" class="page">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-main);">የቅድመ-ክፍያ የደንበኛ ካርዶች (Prepaid Cards)</h3>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="openCreateCardModal()">+ አዲስ ካርድ ፍጠር</button>
+          <button class="btn btn-secondary btn-sm" onclick="loadPrepaidCardsPage()">አድስ</button>
+        </div>
+      </div>
+
+      <!-- ማጠቃለያ ካርዶች -->
+      <div class="stats-grid" style="margin-bottom:12px;">
+        <div class="stat-box highlight">
+          <div class="stat-label">ጠቅላላ የደንበኛ ዋሌት ሂሳብ</div>
+          <div id="cards-total-wallet" class="stat-value primary" style="font-size:1.2rem;">0.00 ETB</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">ንቁ ካርዶች</div>
+          <div id="cards-active-count" class="stat-value">0</div>
+        </div>
+        <div class="stat-box danger-highlight">
+          <div class="stat-label">የታገዱ ካርዶች / ማንቂያዎች</div>
+          <div id="cards-blocked-count" class="stat-value danger">0</div>
+        </div>
+      </div>
+
+      <!-- የደህንነት ማንቂያዎች (10x PIN Lockout Alerts) -->
+      <div id="cards-alerts-box" class="card" style="display:none; background:#fef2f2; border:1px solid #fecaca; margin-bottom:12px;">
+        <div class="card-header-clean" style="margin-bottom:8px;">
+          <div class="card-title" style="color:#991b1b;">የደህንነት ማንቂያዎች (Security Alerts)</div>
+        </div>
+        <div id="cards-alerts-list"></div>
+      </div>
+
+      <!-- የካርዶች ዝርዝር -->
+      <div class="card" style="margin-bottom:12px;">
+        <div class="card-header-clean">
+          <div class="card-title">የተመዘገቡ ካርዶች</div>
+          <span id="cards-list-badge" class="badge-tag neutral">0 ካርዶች</span>
+        </div>
+        <input type="text" id="cards-search-input" class="form-control" placeholder="በደንበኛ ስም፣ ስልክ ወይም የካርድ ቁጥር ይፈልጉ..." oninput="renderPrepaidCardsList()" style="margin-bottom:10px;">
+        <div id="prepaid-cards-list"></div>
+      </div>
+
+      <!-- የግብይት ታሪክ -->
+      <div class="card">
+        <div class="card-header-clean">
+          <div class="card-title">የቅድመ-ክፍያ ካርድ ግብይቶች ታሪክ</div>
+        </div>
+        <div id="prepaid-cards-tx-list" style="max-height:360px; overflow-y:auto;"></div>
       </div>
     </section>
 
@@ -1290,10 +1378,235 @@
     </div>
   </div>
 
+  <!-- =========================================================================
+       የቅድመ-ክፍያ ካርድ ሞዳሎች (Prepaid Card Modals)
+       ========================================================================= -->
+
+  <!-- 1. POS የQR ካሜራ ስካነር ሞዳል -->
+  <div id="modal-qr-scanner" class="modal">
+    <div class="modal-content" style="max-width:440px;">
+      <div class="modal-header">
+        <div class="modal-title">የደንበኛ QR ካርድ ይቃኙ</div>
+        <button class="modal-close" onclick="closePosQrScanner()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="pos-qr-reader" style="width:100%; border-radius:10px; overflow:hidden; background:#0f172a; min-height:220px;"></div>
+        <div id="pos-qr-scan-msg" style="font-size:0.82rem; color:var(--text-muted); margin-top:8px; text-align:center;">ካሜራውን ወደ ደንበኛው ካርድ QR ኮድ ያቅርቡ</div>
+        <hr style="margin:12px 0; border-color:var(--border-color);">
+        <form onsubmit="lookupPosCardByNumber(event)" style="display:flex; gap:6px;">
+          <input type="text" id="pos-manual-card-num" class="form-control" placeholder="ወይም የካርድ ቁጥር ያስገቡ (TFH-...)" style="flex:1;">
+          <button type="submit" class="btn btn-primary btn-sm">ፈልግ</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. የደንበኛ PIN ማስገቢያ ሞዳል (Confirm Sale ሲጫን) -->
+  <div id="modal-card-pin" class="modal">
+    <div class="modal-content" style="max-width:380px;">
+      <div class="modal-header">
+        <div class="modal-title">የደንበኛ PIN ያረጋግጡ</div>
+        <button class="modal-close" onclick="closeModal('modal-card-pin')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="background:#ecfdf5; border:1px solid #a7f3d0; padding:10px; border-radius:10px; margin-bottom:12px; font-size:0.85rem;">
+          <div>ደንበኛ: <strong id="pin-modal-cust-name"></strong></div>
+          <div>ካርድ: <strong id="pin-modal-card-num"></strong></div>
+          <div>የሚከፈል መጠን: <strong id="pin-modal-amount" style="color:#059669; font-size:1rem;"></strong></div>
+        </div>
+        <form onsubmit="submitPrepaidCardPinAndSale(event)">
+          <div class="form-group">
+            <label class="form-label">የደንበኛው የግል PIN (ተደብቆ ይጻፋል)</label>
+            <input type="password" id="pos-card-pin-input" class="form-control" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="••••" style="font-size:1.4rem; text-align:center; letter-spacing:0.4em;" required>
+          </div>
+          <div id="pos-pin-error" style="display:none; background:#fef2f2; color:#991b1b; border:1px solid #fecaca; padding:8px 10px; border-radius:8px; font-size:0.82rem; font-weight:700; margin-bottom:10px;"></div>
+          <button type="submit" id="btn-confirm-card-pin" class="btn btn-primary" style="width:100%;">PIN አረጋግጥ & ክፍያ ፈጽም</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. አዲስ የቅድመ-ክፍያ ካርድ መፍጠሪያ ሞዳል (Admin) -->
+  <div id="modal-create-card" class="modal">
+    <div class="modal-content" style="max-width:460px;">
+      <div class="modal-header">
+        <div class="modal-title">አዲስ የደንበኛ ቅድመ-ክፍያ ካርድ ፍጠር</div>
+        <button class="modal-close" onclick="closeModal('modal-create-card')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form onsubmit="handleCreatePrepaidCard(event)">
+          <div class="form-group">
+            <label class="form-label">ነባር ደንበኛ ይምረጡ (ወይም አዲስ ከታች ያስገቡ)</label>
+            <select id="card-existing-customer" class="form-control" onchange="toggleNewCardCustomerFields()">
+              <option value="0">+ አዲስ ደንበኛ መዝግብ</option>
+            </select>
+          </div>
+          <div id="card-new-cust-fields">
+            <div class="form-group">
+              <label class="form-label">ሙሉ ስም *</label>
+              <input type="text" id="card-cust-name" class="form-control" placeholder="ምሳሌ፡ አበበ ከበደ">
+            </div>
+            <div class="form-group">
+              <label class="form-label">ስልክ ቁጥር *</label>
+              <input type="tel" id="card-cust-phone" class="form-control" placeholder="0911...">
+            </div>
+            <div class="form-group">
+              <label class="form-label">አድራሻ</label>
+              <input type="text" id="card-cust-address" class="form-control" placeholder="አዲስ አበባ">
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">የደንበኛ ፎቶ (ለPVC ካርድ)</label>
+            <input type="file" id="card-cust-photo-file" class="form-control" accept="image/jpeg,image/png,image/webp">
+          </div>
+          <div class="form-group">
+            <label class="form-label">የካርድ PIN (4-8 አሃዝ ቁጥር) *</label>
+            <input type="password" id="card-create-pin" class="form-control" inputmode="numeric" pattern="\d{4,8}" maxlength="8" autocomplete="new-password" placeholder="ለምሳሌ 1234" required>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div class="form-group">
+              <label class="form-label">የመጀመሪያ ገንዘብ (ETB)</label>
+              <input type="number" id="card-create-topup" class="form-control" min="0" step="0.01" value="0">
+            </div>
+            <div class="form-group">
+              <label class="form-label">የክፍያ አካውንት</label>
+              <select id="card-create-account" class="form-control"></select>
+            </div>
+          </div>
+          <button type="submit" id="btn-save-new-card" class="btn btn-primary" style="width:100%;">ካርዱን ፍጠር</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. ወደ ካርድ ገንዘብ መሙያ ሞዳል (Top-up) -->
+  <div id="modal-topup-card" class="modal">
+    <div class="modal-content" style="max-width:400px;">
+      <div class="modal-header">
+        <div class="modal-title">ወደ ካርድ ገንዘብ ሙላ (Top-up)</div>
+        <button class="modal-close" onclick="closeModal('modal-topup-card')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form onsubmit="handleTopupCard(event)">
+          <input type="hidden" id="topup-card-id">
+          <div style="margin-bottom:10px; font-size:0.86rem;">
+            ደንበኛ: <strong id="topup-cust-name"></strong> (<span id="topup-card-num"></span>)
+          </div>
+          <div class="form-group">
+            <label class="form-label">የሚሞላው መጠን (ETB) *</label>
+            <input type="number" id="topup-amount" class="form-control" min="1" step="0.01" required placeholder="1000.00">
+          </div>
+          <div class="form-group">
+            <label class="form-label">የገንዘብ መቀበያ አካውንት *</label>
+            <select id="topup-account-id" class="form-control" required></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">ማስታወሻ</label>
+            <input type="text" id="topup-notes" class="form-control" placeholder="ምሳሌ፡ በጥሬ ገንዘብ የተሞላ">
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">ገንዘቡን ሙላ</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. የታገደ ካርድ መክፈቻ ሞዳል (Unlock Card) -->
+  <div id="modal-card-unlock" class="modal">
+    <div class="modal-content" style="max-width:380px;">
+      <div class="modal-header">
+        <div class="modal-title">የታገደ ካርድ ክፈት (Unlock)</div>
+        <button class="modal-close" onclick="closeModal('modal-card-unlock')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form onsubmit="handleUnlockCard(event)">
+          <input type="hidden" id="unlock-card-id">
+          <div style="margin-bottom:10px; font-size:0.85rem;">ካርድ: <strong id="unlock-card-label"></strong></div>
+          <div class="form-group">
+            <label class="form-label">አዲስ PIN መስጠት (አማራጭ — ባዶ ከተተወ ነባሩ ይቀጥላል)</label>
+            <input type="password" id="unlock-new-pin" class="form-control" inputmode="numeric" pattern="\d{4,8}" maxlength="8" placeholder="4-8 አሃዝ">
+          </div>
+          <div class="form-group">
+            <label class="form-label">ማስታወሻ</label>
+            <input type="text" id="unlock-notes" class="form-control" value="በአስተዳዳሪ ተፈቅዶ ተከፍቷል">
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">ካርዱን ክፈት</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. ተተኪ ካርድ መስጫ ሞዳል (Replace Lost/Blocked Card) -->
+  <div id="modal-card-replace" class="modal">
+    <div class="modal-content" style="max-width:380px;">
+      <div class="modal-header">
+        <div class="modal-title">ተተኪ ካርድ ስጥ (Replace Card)</div>
+        <button class="modal-close" onclick="closeModal('modal-card-replace')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form onsubmit="handleReplaceCard(event)">
+          <input type="hidden" id="replace-card-id">
+          <p style="font-size:0.82rem; color:#475569; margin-bottom:10px;">
+            አሮጌው ካርድ (<strong id="replace-card-label"></strong>) በቋሚነት ይሰረዛል፤ ቀሪ ሂሳቡ ወደ አዲሱ ካርድ ይተላለፋል።
+          </p>
+          <div class="form-group">
+            <label class="form-label">ለአዲሱ ካርድ PIN ይስጡ (4-8 አሃዝ) *</label>
+            <input type="password" id="replace-new-pin" class="form-control" inputmode="numeric" pattern="\d{4,8}" maxlength="8" required placeholder="••••">
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">አዲስ ተተኪ ካርድ ፍጠር</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. የPVC ፕላስቲክ ካርድ ዲዛይን እና PDF ማውረጃ ሞዳል -->
+  <div id="modal-card-design" class="modal">
+    <div class="modal-content" style="max-width:520px;">
+      <div class="modal-header">
+        <div class="modal-title">የደንበኛ PVC ካርድ ዲዛይን (CR80 Print-Ready)</div>
+        <button class="modal-close" onclick="closeModal('modal-card-design')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:0.78rem; color:#475569; margin-bottom:10px;">
+          መደበኛ የባንክ ካርድ መጠን (85.6mm × 53.98mm) — ለPVC ፕላስቲክ ካርድ ህትመት ዝግጁ PDF
+        </div>
+        <!-- የካርድ ቅድመ-እይታ (Live Preview) -->
+        <div id="pvc-card-preview-front" style="width:100%; max-width:380px; aspect-ratio:85.6/53.98; margin:0 auto 12px auto; border-radius:14px; background:linear-gradient(135deg, #064e3b 0%, #059669 55%, #0f172a 100%); color:#fff; padding:16px; position:relative; box-shadow:0 10px 25px rgba(0,0,0,0.2); display:flex; flex-direction:column; justify-content:space-between;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+            <div>
+              <div style="font-size:0.95rem; font-weight:900; letter-spacing:0.04em;">TEKLU FOOD HOUSE</div>
+              <div style="font-size:0.68rem; opacity:0.85;">ተክሉ ምግብ ቤት | PREPAID MEMBERSHIP</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.18); padding:3px 8px; border-radius:20px; font-size:0.65rem; font-weight:700;">PREPAID</div>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <img id="preview-card-photo" src="" alt="" style="width:54px; height:54px; border-radius:10px; object-fit:cover; border:2px solid #a7f3d0; display:none;">
+              <div id="preview-card-avatar" style="width:54px; height:54px; border-radius:10px; background:rgba(255,255,255,0.2); display:flex; align-items:center; justify-content:center; font-size:1.3rem; font-weight:800;">?</div>
+              <div>
+                <div id="preview-card-name" style="font-size:0.95rem; font-weight:800;"></div>
+                <div id="preview-card-phone" style="font-size:0.75rem; opacity:0.9;"></div>
+                <div id="preview-card-number" style="font-size:0.78rem; font-family:monospace; color:#a7f3d0; margin-top:3px; font-weight:700;"></div>
+              </div>
+            </div>
+            <div id="preview-card-qr" style="background:#fff; padding:4px; border-radius:8px; width:74px; height:74px; display:flex; align-items:center; justify-content:center;"></div>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; justify-content:center; margin-top:12px;">
+          <button type="button" class="btn btn-primary" onclick="downloadPvcCardPdf()">Print-Ready PDF አውርድ (CR80)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Scripts -->
+  <script src="./js/vendor/html5-qrcode.min.js"></script>
+  <script src="./js/vendor/qrcode.min.js"></script>
+  <script src="./js/vendor/jspdf.umd.min.js"></script>
   <script src="./js/i18n.js"></script>
   <script src="./js/db.js"></script>
   <script src="./js/api.js"></script>
+  <script src="./js/cards.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

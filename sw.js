@@ -3,7 +3,7 @@
  * Service Worker - በስልክና በኮምፒውተር ከመስመር ውጭ እንዲሰራ (Offline-First Cache)
  */
 
-const CACHE_NAME = 'teklu-food-cache-v31';
+const CACHE_NAME = 'teklu-food-cache-v32';
 // NOTE: do NOT precache anything under ./icons/ — those URLs 404 live
 // (Debian Apache's /icons/ Alias shadows the app's own icons dir), and
 // cache.addAll() is atomic: one 404 failed the whole install, so the
@@ -12,12 +12,17 @@ const CACHE_NAME = 'teklu-food-cache-v31';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
+  './card.html',
   './manifest.json',
   './css/app.css',
   './js/i18n.js',
   './js/db.js',
   './js/api.js',
+  './js/cards.js',
   './js/app.js',
+  './js/vendor/html5-qrcode.min.js',
+  './js/vendor/qrcode.min.js',
+  './js/vendor/jspdf.umd.min.js',
   './img/logo.svg'
 ];
 

@@ -83,8 +83,12 @@ function initAppLayout() {
     if (!isAdmin && role !== 'worker') { hideEl('btn-reports-menu'); hideEl('btn-closing-menu'); }
     // ደንበኞች: worker አይችልም (admin_worker ማየት ይችላል)
     if (!isAdminWorker) hideEl('btn-customers-menu');
-    // የደንበኛ ዱቤ ገጽ: super_admin + admin ብቻ
-    if (!isAdmin) hideEl('nav-debts');
+    // የደንበኛ ዱቤ እና የቅድመ-ክፍያ ካርዶች ገጽ: super_admin + admin ብቻ
+    if (!isAdmin) {
+      hideEl('nav-debts');
+      hideEl('nav-prepaid-cards');
+      hideEl('btn-prepaid-cards-menu');
+    }
     // ምትኬ: super_admin ብቻ
     if (!isSuperAdmin) hideEl('btn-backup-menu');
     // ዳሽቦርድ እና "ተጨማሪ" አሰሳ ለሁሉም ሚናዎች ክፍት ናቸው (worker ሪፖርት + መዝጊያ ስላለው)።
@@ -220,6 +224,10 @@ async function loadInitialData() {
       populateExpenseDropdowns();
       DB.cacheExpenseCategories(globalExpenseCategories).catch(() => {});
     }
+
+    // የቅድመ-ክፍያ ካርዶች Offline መሸጎጫ እና የደህንነት ማንቂያ Badge
+    if (typeof syncPrepaidCardsCache === 'function') syncPrepaidCardsCache();
+    if (typeof refreshCardsAlertBadge === 'function') refreshCardsAlertBadge();
   }
 
   initialDataLoading = false;
@@ -229,11 +237,11 @@ async function loadInitialData() {
 
 // 3. ገጾችን መቀየር (Page Switching - Mobile & Desktop Synced)
 function switchPage(pageId, btnEl) {
-  // የዱቤ ገጽ: super_admin + admin ብቻ (worker/admin_worker መክፈት አይችሉም)
-  if (pageId === 'page-customer-debts') {
+  // የዱቤ እና የቅድመ-ክፍያ ካርዶች ገጽ: super_admin + admin ብቻ
+  if (pageId === 'page-customer-debts' || pageId === 'page-prepaid-cards') {
     const role = currentRole();
     if (role !== 'super_admin' && role !== 'admin') {
-      alert('የደንበኛ ዱቤ ገጽ ለአስተዳዳሪ (Admin) እና ከዚያ በላይ ብቻ ነው');
+      alert('ይህ ገጽ ለአስተዳዳሪ (Admin) እና ከዚያ በላይ ብቻ ነው');
       return;
     }
   }
@@ -258,6 +266,7 @@ function switchPage(pageId, btnEl) {
   if (pageId === 'page-dashboard') loadDashboard('today');
   else if (pageId === 'page-pos') refreshPosProducts();
   else if (pageId === 'page-customer-debts') loadCustomerDebts();
+  else if (pageId === 'page-prepaid-cards') { if (typeof loadPrepaidCardsPage === 'function') loadPrepaidCardsPage(); }
   else if (pageId === 'page-receiving') loadReceivingData();
   else if (pageId === 'page-recipes') loadFoodRecipes();
   else if (pageId === 'page-stock') renderStockTable();
@@ -717,7 +726,16 @@ async function submitSale() {
   const method = document.getElementById('pos-payment-method').value;
   const customerId = document.getElementById('pos-customer-select').value;
 
+  if (method === 'prepaid_card') {
+    _activeSubmitLocks.delete('sale');
+    if (typeof openPrepaidPinModal === 'function') {
+      openPrepaidPinModal(grandTotal);
+    }
+    return;
+  }
+
   if (method === 'credit' && !customerId) {
+    _activeSubmitLocks.delete('sale');
     showPosStatus('በብድር ለመሸጥ እባክዎ ደንበኛ ይምረጡ', true);
     return;
   }
@@ -817,6 +835,92 @@ async function submitSale() {
   }
 }
 
+async function executePrepaidSaleWithPin(pin) {
+  if (_activeSubmitLocks.has('sale')) return { ok: false, error: 'ክፍያ በሂደት ላይ ነው' };
+  const card = window.activePosCard;
+  if (!card || globalCart.length === 0) {
+    return { ok: false, error: 'ካርድ ወይም ዕቃ አልተመረጠም' };
+  }
+  _activeSubmitLocks.add('sale');
+
+  const subtotal = globalCart.reduce((sum, it) => sum + (it.quantity * it.product.selling_price), 0);
+  const discount = Math.max(0, parseFloat(document.getElementById('cart-discount').value) || 0);
+  const grandTotal = Math.max(0, subtotal - discount);
+
+  const items = globalCart.map((it) => {
+    const qty = it.quantity;
+    const uPrice = it.product.selling_price;
+    const unitCost = parseFloat(it.product.cost_per_serving ?? it.product.production_cost ?? it.product.purchase_cost ?? 0) || 0;
+    return {
+      product_id: it.product.id,
+      quantity: qty,
+      unit_price: uPrice,
+      total_price: Math.round(qty * uPrice * 100) / 100,
+      unit_cost: unitCost
+    };
+  });
+
+  const payload = {
+    uuid: 'sal-' + bin2hex(8),
+    sale_date: new Date().toISOString().slice(0, 19).replace('T', ' '),
+    customer_id: card.customer_id,
+    customer_name: card.customer_name || '',
+    card_id: card.id,
+    card_pin: pin,
+    items,
+    discount,
+    subtotal,
+    grand_total: grandTotal,
+    paid_amount: grandTotal,
+    unpaid_balance: 0,
+    payment_status: 'paid',
+    payments: [],
+    payment_method: 'prepaid_card'
+  };
+
+  try {
+    if (API.isOnline) {
+      const res = await API.request('sales.php?action=create', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      if (res && res.success) {
+        showReceipt(res.data, globalCart);
+        clearCart();
+        showPosStatus(`ክፍያው ተፈጽሟል! ቀሪ ሂሳብ: ${Number(res.data.card_balance_after).toFixed(2)} ETB`, false);
+        syncPrepaidCardsCache();
+        loadInitialData();
+        loadDashboard('today');
+        return { ok: true };
+      }
+      if (res && !res.offline) {
+        const blocked = (res.error || '').includes('ታግዷል');
+        return { ok: false, blocked, error: res.error || 'ክፍያው አልተሳካም' };
+      }
+    }
+
+    // ከመስመር ውጭ (Offline Single-Device Prepaid Card Flow)
+    const pinCheck = await DB.verifyOfflineCardPin(card.id, pin);
+    if (!pinCheck.ok) {
+      API.updateStatusBadge();
+      return { ok: false, blocked: pinCheck.blocked, error: pinCheck.error };
+    }
+
+    const offlineSale = await DB.applyOfflinePrepaidSale(payload, globalFoodRecipes, card.id);
+    API.updateStatusBadge();
+    showPosStatus(`ኢንተርኔት የለም፤ በቅድመ-ክፍያ ካርድ ተከፍሏል (ቀሪ: ${offlineSale.card_balance_after.toFixed(2)} ETB)። ኢንተርኔት ሲመጣ ይመሳሰላል።`, false);
+    showReceipt(offlineSale, globalCart);
+    clearCart();
+    loadInitialData();
+    loadDashboard('today');
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message || 'የክፍያ ስህተት' };
+  } finally {
+    _activeSubmitLocks.delete('sale');
+  }
+}
+
 function showReceipt(saleData, cartItems) {
   const box = document.getElementById('receipt-content-box');
   let itemsHtml = '';
@@ -847,6 +951,12 @@ function showReceipt(saleData, cartItems) {
       <span>የተከፈለ:</span>
       <span>${formatMoney(saleData.total_paid)}</span>
     </div>
+    ${saleData.card_number ? `
+      <div style="background:#ecfdf5; border:1px solid #a7f3d0; padding:6px 8px; border-radius:6px; margin-top:6px; font-size:0.82rem;">
+        <div><strong>የቅድመ-ክፍያ ካርድ:</strong> ${saleData.card_number}</div>
+        <div><strong>ቀሪ ሂሳብ:</strong> <span style="color:#059669; font-weight:800;">${formatMoney(saleData.card_balance_after)}</span></div>
+      </div>
+    ` : ''}
     ${saleData.unpaid_balance > 0 ? `
       <div style="display:flex; justify-content:space-between; font-size:0.85rem; color:#ef4444; font-weight:700;">
         <span>የቀረ ዕዳ:</span>

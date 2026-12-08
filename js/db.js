@@ -6,7 +6,7 @@
 
 const DB = {
   dbName: 'TekluBusinessDB',
-  dbVersion: 3,
+  dbVersion: 4,
   instance: null,
   _initPromise: null,
 
@@ -91,6 +91,13 @@ const DB = {
         // የወጪ ምድቦች በአዲስ ምርት ፎርም ውስጥ ይታያሉ።
         if (!db.objectStoreNames.contains('expense_categories')) {
           db.createObjectStore('expense_categories', { keyPath: 'id' });
+        }
+
+        // 14. የቅድመ-ክፍያ የደንበኛ ካርዶች (Prepaid Customer Cards - Single Device Offline Cache)
+        if (!db.objectStoreNames.contains('prepaid_cards')) {
+          const cardStore = db.createObjectStore('prepaid_cards', { keyPath: 'id' });
+          cardStore.createIndex('qr_token', 'qr_token', { unique: true });
+          cardStore.createIndex('card_number', 'card_number', { unique: true });
         }
       };
 
@@ -853,5 +860,145 @@ const DB = {
     d.operations.net_profit = (parseFloat(d.operations.gross_profit) - parseFloat(d.operations.total_expenses || 0)).toFixed(2);
 
     await this.cacheDashboard('today', d);
+  },
+
+  // -------------------------------------------------------------------------
+  // የቅድመ-ክፍያ ካርድ ከመስመር ውጭ አሰራር (Prepaid Cards Offline Single-Device)
+  // -------------------------------------------------------------------------
+  async savePrepaidCards(cards) {
+    if (!this.instance) await this.init();
+    if (!Array.isArray(cards)) return;
+    // ያልተመሳሰሉ የአካባቢ ለውጦች ካሉ (ለምሳሌ ገና ወደ ሰርቨር ያልተላከ ሽያጭ ወይም እገዳ)
+    // በዚህ መሳሪያ ላይ የተቀነሰውን ሚዛን እንዳይበላሽ እንጠብቃለን
+    const pendingQueue = await this.getPendingQueue();
+    const hasPendingCardTx = pendingQueue.some((q) => q.type === 'sale' && q.payload && q.payload.payment_method === 'prepaid_card');
+    const hasPendingLocks = new Set(
+      pendingQueue.filter((q) => q.type === 'card_pin_lock' && q.payload).map((q) => parseInt(q.payload.card_id))
+    );
+
+    if (hasPendingCardTx) {
+      // ያልተመሳሰለ የካርድ ሽያጭ እስካለ ድረስ የአካባቢውን ሚዛን አንተካም
+      return;
+    }
+
+    const existing = await this._getAll('prepaid_cards');
+    const tx = this.instance.transaction('prepaid_cards', 'readwrite');
+    const store = tx.objectStore('prepaid_cards');
+    store.clear();
+    for (const c of cards) {
+      if (hasPendingLocks.has(parseInt(c.id))) {
+        c.status = 'blocked';
+        c.failed_pin_attempts = 10;
+      }
+      store.put(c);
+    }
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+
+  async getLocalPrepaidCards() {
+    if (!this.instance) await this.init();
+    return this._getAll('prepaid_cards');
+  },
+
+  async getPrepaidCardById(cardId) {
+    if (!this.instance) await this.init();
+    return this._getOne('prepaid_cards', parseInt(cardId));
+  },
+
+  async getPrepaidCardByQr(qrToken) {
+    const cards = await this.getLocalPrepaidCards();
+    return cards.find((c) => c.qr_token === qrToken) || null;
+  },
+
+  async getPrepaidCardByNumber(cardNumber) {
+    const cards = await this.getLocalPrepaidCards();
+    return cards.find((c) => c.card_number === cardNumber) || null;
+  },
+
+  async _sha256Hex(str) {
+    const enc = new TextEncoder().encode(str);
+    const buf = await crypto.subtle.digest('SHA-256', enc);
+    return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  },
+
+  async verifyOfflineCardPin(cardId, pin) {
+    const card = await this.getPrepaidCardById(cardId);
+    if (!card) {
+      return { ok: false, blocked: false, error: 'ካርዱ በአካባቢው መሸጎጫ ውስጥ አልተገኘም' };
+    }
+    if (card.status === 'blocked') {
+      return { ok: false, blocked: true, error: 'ይህ ካርድ ታግዷል! እባክዎ አስተዳዳሪውን ያነጋግሩ።' };
+    }
+    if (card.status !== 'active') {
+      return { ok: false, blocked: true, error: 'ይህ ካርድ አገልግሎት ላይ አይደለም።' };
+    }
+
+    const computed = await this._sha256Hex(card.pin_salt + ':' + pin);
+    if (computed === card.pin_offline_hash) {
+      if ((card.failed_pin_attempts || 0) > 0) {
+        card.failed_pin_attempts = 0;
+        await this._putOne('prepaid_cards', card);
+      }
+      return { ok: true, blocked: false, card };
+    }
+
+    card.failed_pin_attempts = (parseInt(card.failed_pin_attempts || 0)) + 1;
+    const maxAttempts = 10;
+    if (card.failed_pin_attempts >= maxAttempts) {
+      card.status = 'blocked';
+      await this._putOne('prepaid_cards', card);
+      await this.enqueueTransaction('card_pin_lock', {
+        card_id: card.id,
+        card_number: card.card_number,
+        locked_at: new Date().toISOString()
+      });
+      return {
+        ok: false,
+        blocked: true,
+        error: 'የተሳሳተ PIN 10 ጊዜ ስለገባ ካርዱ በራስ-ሰር ታግዷል! ኢንተርኔት ሲመጣ ለአስተዳዳሪ ማሳወቂያ ይላካል።'
+      };
+    }
+
+    await this._putOne('prepaid_cards', card);
+    const rem = maxAttempts - card.failed_pin_attempts;
+    return {
+      ok: false,
+      blocked: false,
+      error: `የተሳሳተ PIN! የቀረዎት ሙከራ: ${rem} / ${maxAttempts}`
+    };
+  },
+
+  async applyOfflinePrepaidSale(salePayload, recipes, cardId) {
+    if (!this.instance) await this.init();
+    const card = await this.getPrepaidCardById(cardId);
+    if (!card) throw new Error('የደንበኛ ካርድ አልተገኘም');
+    if (card.status !== 'active') throw new Error('ይህ ካርድ ታግዷል ወይም አይሰራም');
+
+    const grandTotal = parseFloat(salePayload.grand_total || 0);
+    const balBefore = parseFloat(card.wallet_balance || 0);
+    if (balBefore + 0.0001 < grandTotal) {
+      throw new Error(`በቂ ቀሪ ሂሳብ የለም! ያለው: ${balBefore.toFixed(2)} ETB፣ የሚያስፈልገው: ${grandTotal.toFixed(2)} ETB (ቅድመ-ክፍያ ብቻ)`);
+    }
+
+    const balAfter = Math.round((balBefore - grandTotal) * 100) / 100;
+    card.wallet_balance = balAfter;
+    await this._putOne('prepaid_cards', card);
+
+    // ክምችት መቀነስ እና የሽያጭ መዝገብ (ያለ ፋይናንስ አካውንት መጨመር፣ ምክንያቱም Top-up ሲደረግ ተጨምሯል)
+    const cleanPayload = { ...salePayload, card_id: card.id };
+    delete cleanPayload.card_pin; // PIN በIndexedDB ውስጥ በፍጹም አይቀመጥም!
+    cleanPayload.payments = [];
+    cleanPayload.payment_status = 'paid';
+    cleanPayload.unpaid_balance = 0;
+
+    const rec = await this.applyOfflineSale(cleanPayload, recipes);
+    rec.card_number = card.card_number;
+    rec.card_balance_before = balBefore;
+    rec.card_balance_after = balAfter;
+    rec.payment_method = 'prepaid_card';
+    return rec;
   }
 };

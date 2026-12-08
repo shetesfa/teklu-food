@@ -11,6 +11,7 @@ require_once __DIR__ . '/../helpers/response.php';
 require_once __DIR__ . '/../helpers/auth.php';
 require_once __DIR__ . '/../helpers/accounting.php';
 require_once __DIR__ . '/../helpers/audit.php';
+require_once __DIR__ . '/../helpers/cards.php';
 
 $user = get_authenticated_user();
 $pdo = get_db_connection();
@@ -252,7 +253,32 @@ if ($action === 'create') {
     $payment_status = ($total_paid >= $grand_total) ? 'paid' : 'credit';
     $unpaid_balance = max(0.0, $grand_total - $total_paid);
 
-    if ($payment_status === 'credit' && empty($customer_id)) {
+    $prepaidCard = null;
+    $cardId = !empty($data['card_id']) ? (int)$data['card_id'] : 0;
+    $cardPin = trim((string)($data['card_pin'] ?? ''));
+
+    if ($payment_method === 'prepaid_card') {
+        if ($cardId <= 0 || $cardPin === '') {
+            send_error('በቅድመ-ክፍያ ካርድ ለመክፈል ካርድ እና PIN ያስገቡ');
+        }
+        $stmtC = $pdo->prepare("SELECT * FROM customer_cards WHERE id = :id LIMIT 1");
+        $stmtC->execute([':id' => $cardId]);
+        $prepaidCard = $stmtC->fetch();
+        if (!$prepaidCard) {
+            send_error('የደንበኛ ካርድ አልተገኘም', 404);
+        }
+        // PIN ማረጋገጥ (10 ጊዜ ከተሳሳተ ካርዱ ከዚህ Transaction ውጭ በራስ-ሰር ይታገዳል)
+        $pinCheck = verify_card_pin_and_track($pdo, $prepaidCard, $cardPin, $user['id']);
+        if (!$pinCheck['ok']) {
+            send_error($pinCheck['error'], $pinCheck['blocked'] ? 403 : 401);
+        }
+
+        $customer_id = (int)$prepaidCard['customer_id'];
+        $payment_status = 'paid';
+        $unpaid_balance = 0.0;
+        $total_paid = $grand_total;
+        $payments = []; // ገንዘቡ አስቀድሞ በTop-up ጊዜ ወደ ፋይናንስ አካውንት ገብቷል
+    } elseif ($payment_status === 'credit' && empty($customer_id)) {
         send_error('በብድር ለመሸጥ ደንበኛ መምረጥ ግዴታ ነው (Customer Required for Credit Sale)');
     }
 
@@ -276,10 +302,10 @@ if ($action === 'create') {
         $stmtSale = $pdo->prepare("
             INSERT INTO sales (
                 uuid, receipt_number, sale_date, customer_id, subtotal,
-                discount, grand_total, payment_status, status, created_by, created_at
+                discount, grand_total, payment_status, payment_method, status, created_by, created_at
             ) VALUES (
                 :uuid, :rec, :sdate, :cust_id, :subtot,
-                :disc, :grand, :p_status, 'completed', :created_by, NOW()
+                :disc, :grand, :p_status, :p_method, 'completed', :created_by, NOW()
             )
         ");
         $stmtSale->execute([
@@ -291,9 +317,25 @@ if ($action === 'create') {
             ':disc'       => $discount,
             ':grand'      => $grand_total,
             ':p_status'   => $payment_status,
+            ':p_method'   => $payment_method,
             ':created_by' => $user['id']
         ]);
         $sale_id = (int)$pdo->lastInsertId();
+
+        // 1.1 የቅድመ-ክፍያ ካርድ ከሆነ ከደንበኛው ዋሌት መቀነስ (PREPAID ONLY)
+        $cardPaymentInfo = null;
+        if ($payment_method === 'prepaid_card' && $prepaidCard !== null) {
+            $cardPaymentInfo = process_prepaid_card_payment(
+                $pdo,
+                (int)$prepaidCard['id'],
+                $grand_total,
+                $sale_id,
+                $user['id'],
+                'ctx-' . $uuid,
+                $receipt_number,
+                $sale_date
+            );
+        }
 
         // 2. የተሸጡ እቃዎች እና የክምችት ቅነሳ
         foreach ($prepared_items as $pItem) {
@@ -381,7 +423,7 @@ if ($action === 'create') {
         $pdo->commit();
         log_audit($user['id'], 'SALE_CREATE', 'sales', (string)$sale_id, null, $data);
 
-        send_success('ሽያጩ በተሳካ ሁኔታ ተጠናቋል', [
+        $respData = [
             'sale_id'        => $sale_id,
             'receipt_number' => $receipt_number,
             'uuid'           => $uuid,
@@ -390,8 +432,15 @@ if ($action === 'create') {
             'grand_total'    => $grand_total,
             'total_paid'     => $total_paid,
             'unpaid_balance' => $unpaid_balance,
-            'payment_status' => $payment_status
-        ], 201);
+            'payment_status' => $payment_status,
+            'payment_method' => $payment_method
+        ];
+        if ($cardPaymentInfo !== null) {
+            $respData['card_number'] = $cardPaymentInfo['card_number'] ?? '';
+            $respData['card_balance_before'] = $cardPaymentInfo['balance_before'];
+            $respData['card_balance_after'] = $cardPaymentInfo['balance_after'];
+        }
+        send_success('ሽያጩ በተሳካ ሁኔታ ተጠናቋል', $respData, 201);
     } catch (Exception $e) {
         $pdo->rollBack();
         send_error('ሽያጩን ማጠናቀቅ አልተሳካም: ' . $e->getMessage());
@@ -505,6 +554,40 @@ if ($action === 'cancel') {
                 ");
                 $stmtDebt->execute([':bal' => $debtToReduce, ':cid' => $sale['customer_id']]);
             }
+        }
+
+        // በቅድመ-ክፍያ ካርድ የተከፈለ ከሆነ ወደ ደንበኛው ዋሌት መመለስ
+        $stmtCardTx = $pdo->prepare("SELECT * FROM card_transactions WHERE sale_id = :sid AND tx_type = 'purchase' LIMIT 1");
+        $stmtCardTx->execute([':sid' => $sale_id]);
+        if ($cTx = $stmtCardTx->fetch()) {
+            $refundAmt = (float)$cTx['amount'];
+            $stmtWal = $pdo->prepare("SELECT wallet_balance FROM contacts WHERE id = :cid FOR UPDATE");
+            $stmtWal->execute([':cid' => $cTx['customer_id']]);
+            $balBefore = (float)$stmtWal->fetchColumn();
+            $balAfter = round($balBefore + $refundAmt, 2);
+
+            $pdo->prepare("UPDATE contacts SET wallet_balance = :b, updated_at = NOW() WHERE id = :cid")
+                ->execute([':b' => $balAfter, ':cid' => $cTx['customer_id']]);
+
+            $pdo->prepare("
+                INSERT INTO card_transactions (
+                    uuid, customer_id, card_id, tx_type, amount, balance_before, balance_after,
+                    sale_id, account_id, cashier_id, notes, tx_date, created_at
+                ) VALUES (
+                    :uuid, :cid, :card_id, 'refund', :amt, :bb, :ba,
+                    :sale_id, NULL, :cashier_id, :notes, NOW(), NOW()
+                )
+            ")->execute([
+                ':uuid'       => 'ctx-rev-' . $sale['uuid'],
+                ':cid'        => $cTx['customer_id'],
+                ':card_id'    => $cTx['card_id'],
+                ':amt'        => $refundAmt,
+                ':bb'         => $balBefore,
+                ':ba'         => $balAfter,
+                ':sale_id'    => $sale_id,
+                ':cashier_id' => $user['id'],
+                ':notes'      => 'የተሰረዘ ሽያጭ ተመላሽ #' . $sale['receipt_number']
+            ]);
         }
 
         // የሽያጩን ሁኔታ ወደ cancelled መቀየር

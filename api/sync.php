@@ -11,6 +11,7 @@ require_once __DIR__ . '/../helpers/response.php';
 require_once __DIR__ . '/../helpers/auth.php';
 require_once __DIR__ . '/../helpers/accounting.php';
 require_once __DIR__ . '/../helpers/audit.php';
+require_once __DIR__ . '/../helpers/cards.php';
 
 $user = get_authenticated_user();
 $pdo = get_db_connection();
@@ -58,9 +59,10 @@ try {
                 $stmtCheck->execute([':uuid' => $tx_uuid]);
                 if (!$stmtCheck->fetch()) {
                     $receipt_num = $payload['receipt_number'] ?? ('REC-' . date('Ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5)));
+                    $p_method = $payload['payment_method'] ?? 'cash';
                     $stmtSale = $pdo->prepare("
-                        INSERT INTO sales (uuid, receipt_number, sale_date, customer_id, subtotal, discount, grand_total, payment_status, status, created_by, created_at)
-                        VALUES (:uuid, :rec, :sdate, :cust_id, :subtot, :disc, :grand, :p_status, 'completed', :created_by, NOW())
+                        INSERT INTO sales (uuid, receipt_number, sale_date, customer_id, subtotal, discount, grand_total, payment_status, payment_method, status, created_by, created_at)
+                        VALUES (:uuid, :rec, :sdate, :cust_id, :subtot, :disc, :grand, :p_status, :p_method, 'completed', :created_by, NOW())
                     ");
                     $stmtSale->execute([
                         ':uuid'       => $tx_uuid,
@@ -70,10 +72,25 @@ try {
                         ':subtot'     => $payload['subtotal'] ?? 0.0,
                         ':disc'       => $payload['discount'] ?? 0.0,
                         ':grand'      => $payload['grand_total'] ?? 0.0,
-                        ':p_status'   => $payload['payment_status'] ?? 'paid',
+                        ':p_status'   => ($p_method === 'prepaid_card') ? 'paid' : ($payload['payment_status'] ?? 'paid'),
+                        ':p_method'   => $p_method,
                         ':created_by' => $user['id']
                     ]);
                     $sale_id = (int)$pdo->lastInsertId();
+
+                    // የቅድመ-ክፍያ ካርድ ሽያጭ ከሆነ ከደንበኛው ዋሌት መቀነስ
+                    if ($p_method === 'prepaid_card' && !empty($payload['card_id'])) {
+                        process_prepaid_card_payment(
+                            $pdo,
+                            (int)$payload['card_id'],
+                            (float)($payload['grand_total'] ?? 0.0),
+                            $sale_id,
+                            $user['id'],
+                            'ctx-' . $tx_uuid,
+                            $receipt_num,
+                            $payload['sale_date'] ?? date('Y-m-d H:i:s')
+                        );
+                    }
 
                     // ሬሲፒዎችን መመርመር
                     $stmtAllRecipes = $pdo->query("SELECT * FROM recipes");
@@ -159,6 +176,41 @@ try {
                     if ($unpaid > 0 && !empty($payload['customer_id'])) {
                         $pdo->prepare("UPDATE contacts SET outstanding_balance = outstanding_balance + :amt WHERE id = :cid")
                             ->execute([':amt' => $unpaid, ':cid' => (int)$payload['customer_id']]);
+                    }
+                }
+                $synced_uuids[] = $tx_uuid;
+            }
+
+            // 1c. ከመስመር ውጭ 10 ጊዜ የተሳሳተ PIN ሲገባ ካርድ ማገድ (Offline PIN Lockout Sync)
+            elseif ($tx_type === 'card_pin_lock') {
+                $cardId = (int)($payload['card_id'] ?? 0);
+                if ($cardId > 0) {
+                    $stmtCard = $pdo->prepare("SELECT * FROM customer_cards WHERE id = :id FOR UPDATE");
+                    $stmtCard->execute([':id' => $cardId]);
+                    $c = $stmtCard->fetch();
+                    if ($c && $c['status'] === 'active') {
+                        $reason = 'ከመስመር ውጭ (Offline) 10 ጊዜ የተሳሳተ PIN ስለገባ በራስ-ሰር ታግዷል';
+                        $pdo->prepare("
+                            UPDATE customer_cards
+                            SET status = 'blocked', failed_pin_attempts = 10, blocked_at = NOW(), blocked_reason = :r, updated_at = NOW()
+                            WHERE id = :id
+                        ")->execute([':r' => $reason, ':id' => $cardId]);
+
+                        $alertUuid = 'alt-' . $tx_uuid;
+                        $stmtChkAlt = $pdo->prepare("SELECT id FROM card_security_alerts WHERE uuid = :u");
+                        $stmtChkAlt->execute([':u' => $alertUuid]);
+                        if (!$stmtChkAlt->fetch()) {
+                            $pdo->prepare("
+                                INSERT INTO card_security_alerts (uuid, card_id, customer_id, alert_type, message, triggered_by_user_id, created_at)
+                                VALUES (:uuid, :card_id, :cust_id, 'pin_lockout', :msg, :uid, NOW())
+                            ")->execute([
+                                ':uuid'    => $alertUuid,
+                                ':card_id' => $cardId,
+                                ':cust_id' => $c['customer_id'],
+                                ':msg'     => 'ካርድ ' . $c['card_number'] . ' (Offline) 10 ጊዜ የተሳሳተ PIN በመግባቱ ታግዷል!',
+                                ':uid'     => $user['id']
+                            ]);
+                        }
                     }
                 }
                 $synced_uuids[] = $tx_uuid;
