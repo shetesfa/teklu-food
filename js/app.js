@@ -405,6 +405,8 @@ function renderDashboardUI(d) {
   // በእጅና በባንክ ያለ ገንዘብ
   if (d.actual_balances) {
     document.getElementById('dash-total-liquid').textContent = formatMoney(d.actual_balances.total_liquid);
+    const walletLiabilityEl = document.getElementById('dash-wallet-liability');
+    if (walletLiabilityEl) walletLiabilityEl.textContent = 'የካርድ ዋሌት ዕዳ (Wallet liability): ' + formatMoney(d.actual_balances.wallet_liability || 0);
     document.getElementById('dash-cash').textContent = formatMoney(d.actual_balances.cash);
     document.getElementById('dash-telebirr').textContent = formatMoney(d.actual_balances.telebirr);
     document.getElementById('dash-cbe').textContent = formatMoney(d.actual_balances.cbe);
@@ -3189,7 +3191,7 @@ function loadModernReport(btnEl = null) {
         <div class="form-group"><label class="form-label">ምድብ (Category)</label><select id="mr-category" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ምድቦች</option>${prodCats.map((c) => `<option value="${c.id}">${c.name_am}</option>`).join('')}</select></div>
         <div class="form-group"><label class="form-label">ምግብ/ምርት (Product)</label><select id="mr-product" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ምርቶች</option>${sellable.map((p) => `<option value="${p.id}">${p.name_am}</option>`).join('')}</select></div>
         <div class="form-group"><label class="form-label">አካውንት (Account)</label><select id="mr-account" class="form-control" onchange="runModernReport()"><option value="">ሁሉም አካውንቶች</option>${(globalAccounts || []).map((a) => `<option value="${a.id}">${a.name_am}</option>`).join('')}</select></div>
-        <div class="form-group"><label class="form-label">የክፍያ ዘዴ (Payment)</label><select id="mr-payment" class="form-control" onchange="runModernReport()"><option value="all">ሁሉም</option><option value="cash">ጥሬ ገንዘብ (Cash)</option><option value="credit">ብድር (Credit)</option><option value="mixed">ድብልቅ (Mixed)</option></select></div>
+        <div class="form-group"><label class="form-label">የክፍያ ዘዴ (Payment)</label><select id="mr-payment" class="form-control" onchange="runModernReport()"><option value="all">ሁሉም</option><option value="cash">ጥሬ ገንዘብ (Cash)</option><option value="credit">ብድር (Credit)</option><option value="mixed">ድብልቅ (Mixed)</option><option value="prepaid">ቅድመ-ክፍያ ካርድ (Prepaid)</option></select></div>
         <div class="form-group"><label class="form-label">ሠራተኛ (Staff)</label><select id="mr-staff" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ሠራተኞች</option></select></div>
       </div>
       <button class="btn btn-primary btn-sm" onclick="runModernReport()">ሪፖርቱን አሳይ (Show Report)</button>
@@ -3259,7 +3261,7 @@ async function runModernReport() {
     if (res.offline) { box.innerHTML = '<p style="color:var(--text-muted); text-align:center; padding:16px;">ከመስመር ውጭ ነዎት — ዘመናዊ ሪፖርቱ ኢንተርኔት ሲመጣ ብቻ ነው የሚታየው። እባክዎ ኦንላይን ሆነው እንደገና ይሞክሩ።</p>'; return; }
     if (!res.success) { box.innerHTML = '<p style="color:var(--danger); text-align:center;">' + (res.error || 'ሪፖርት መጫን አልተሳካም') + '</p>'; return; }
     const s = res.data.summary;
-    const payLabel = { cash: 'ጥሬ ገንዘብ', credit: 'ብድር', mixed: 'ድብልቅ' };
+    const payLabel = { cash: 'ጥሬ ገንዘብ', credit: 'ብድር', mixed: 'ድብልቅ', prepaid: 'ቅድመ-ክፍያ (Prepaid)' };
 
     const days = res.data.sales_by_day || [];
     const maxDayRev = Math.max(...days.map((d) => parseFloat(d.revenue || 0)), 1);

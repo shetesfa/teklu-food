@@ -189,8 +189,8 @@ function process_prepaid_card_payment(
     string $receiptNumber,
     string $txDate
 ): array {
-    if ($amount <= 0) {
-        throw new Exception('የሚከፈለው መጠን ከ0 መብለጥ አለበት');
+    if ($amount < 0) {
+        throw new Exception('የሚከፈለው መጠን አሉታዊ መሆን የለበትም');
     }
 
     // ድርብ ቅነሳ መከላከያ (Idempotency)
@@ -224,6 +224,16 @@ function process_prepaid_card_payment(
     }
 
     $balanceBefore = (float)$card['wallet_balance'];
+    if ($amount == 0.0) {
+        // 100% discount: card verified active above; deduct nothing, no tx row.
+        return [
+            'idempotent'     => false,
+            'customer_id'    => (int)$card['customer_id'],
+            'card_number'    => $card['card_number'],
+            'balance_before' => $balanceBefore,
+            'balance_after'  => $balanceBefore
+        ];
+    }
     if ($balanceBefore + 0.0001 < $amount) {
         throw new Exception(sprintf(
             'በቂ ቀሪ ሂሳብ የለም! ያለው ቀሪ ሂሳብ: %.2f ETB፣ የሚያስፈልገው: %.2f ETB (ቅድመ-ክፍያ ብቻ - PREPAID ONLY)',

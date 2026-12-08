@@ -138,7 +138,7 @@ if ($type === 'cashflow') {
         FROM payments p
         JOIN financial_accounts fa ON p.account_id = fa.id
         WHERE DATE(p.payment_date) BETWEEN :start_d AND :end_d
-          AND p.transaction_type IN ('sale', 'customer_credit_settlement')
+          AND p.transaction_type IN ('sale', 'customer_credit_settlement', 'customer_wallet_topup')
         GROUP BY p.transaction_type, p.account_id, fa.id, fa.name_am
     ");
     $stmtIn->execute([':start_d' => $start_date, ':end_d' => $end_date]);
@@ -170,7 +170,7 @@ if ($type === 'cashflow') {
 
 // 4. ዘመናዊ ሪፖርት — ብዙ ማጣሪያዎች (Modern Reports with filters)
 // ?type=modern&start_date=YYYY-MM-DD&end_date=YYYY-MM-DD
-//   &category_id=&product_id=&account_id=&payment_method=all|cash|credit|mixed&staff_id=
+//   &category_id=&product_id=&account_id=&payment_method=all|cash|credit|mixed|prepaid&staff_id=
 // super_admin + admin ብቻ (can_view_pl ከላይ ተፈትኗል)። የድሮዎቹ 3 tabs አልተነኩም።
 if ($type === 'modern') {
     $f_category = isset($_GET['category_id']) && $_GET['category_id'] !== '' ? (int)$_GET['category_id'] : null;
@@ -178,7 +178,7 @@ if ($type === 'modern') {
     $f_account  = isset($_GET['account_id']) && $_GET['account_id'] !== '' ? (int)$_GET['account_id'] : null;
     $f_staff    = isset($_GET['staff_id']) && $_GET['staff_id'] !== '' ? (int)$_GET['staff_id'] : null;
     $f_payment  = $_GET['payment_method'] ?? 'all';
-    if (!in_array($f_payment, ['all', 'cash', 'credit', 'mixed'], true)) $f_payment = 'all';
+    if (!in_array($f_payment, ['all', 'cash', 'credit', 'mixed', 'prepaid'], true)) $f_payment = 'all';
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $start_date) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $end_date)) {
         send_error('ትክክለኛ ቀን ያስገቡ (YYYY-MM-DD)');
     }
@@ -197,11 +197,13 @@ if ($type === 'modern') {
     // የክፍያ ዘዴ: cash = የተከፈለ + ክፍያዎቹ ሁሉ በ Cash account፤ mixed = የተከፈለ + Cash ብቻ ያልሆነ
     $nonCashPay = "EXISTS (SELECT 1 FROM payments p JOIN financial_accounts fa ON fa.id = p.account_id WHERE p.transaction_type = 'sale' AND p.reference_id = s.uuid AND fa.code <> 'cash')";
     if ($f_payment === 'cash') {
-        $where[] = "s.payment_status = 'paid' AND NOT ($nonCashPay)";
+        $where[] = "s.payment_status = 'paid' AND COALESCE(s.payment_method, '') <> 'prepaid_card' AND NOT ($nonCashPay)";
     } elseif ($f_payment === 'credit') {
         $where[] = "s.payment_status = 'credit'";
     } elseif ($f_payment === 'mixed') {
-        $where[] = "s.payment_status = 'paid' AND ($nonCashPay)";
+        $where[] = "s.payment_status = 'paid' AND COALESCE(s.payment_method, '') <> 'prepaid_card' AND ($nonCashPay)";
+    } elseif ($f_payment === 'prepaid') {
+        $where[] = "s.payment_method = 'prepaid_card'";
     }
     // ምርት/ምድብ ማጣሪያ (በ sale_items በኩል) — category እዚህ የምግብ/ምርት ምድብ ነው
     $itemFilter = '';
@@ -328,7 +330,8 @@ if ($type === 'modern') {
     $stmt = $pdo->prepare("
         SELECT s.receipt_number, s.sale_date, s.grand_total, s.discount, s.payment_status,
                c.name as customer_name, u.full_name as staff_name,
-               CASE WHEN s.payment_status = 'credit' THEN 'credit'
+               CASE WHEN s.payment_method = 'prepaid_card' THEN 'prepaid'
+                    WHEN s.payment_status = 'credit' THEN 'credit'
                     WHEN NOT ($nonCashPay) THEN 'cash' ELSE 'mixed' END as pay_method
         FROM sales s
         LEFT JOIN contacts c ON c.id = s.customer_id

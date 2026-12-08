@@ -581,7 +581,10 @@ if ($action === 'block') {
     $stmt->execute([':id' => $cardId]);
     $card = $stmt->fetch();
     if (!$card) {
-        send_error('ካርዱ አልተገኘም');
+        send_error('ካርዱ አልተገኘም', 404);
+    }
+    if ($card['status'] === 'deactivated') {
+        send_error('ይህ ካርድ ተሰርዟል፤ ማገድ አይቻልም (Card is deactivated)', 400);
     }
 
     $pdo->prepare("
@@ -607,6 +610,16 @@ if ($action === 'unlock') {
     }
     if ($newPin !== '' && !validate_card_pin_format($newPin)) {
         send_error('አዲሱ PIN ከ 4 እስከ 8 አሃዝ ቁጥር ብቻ መሆን አለበት');
+    }
+
+    $stmtCard = $pdo->prepare("SELECT status FROM customer_cards WHERE id = :id");
+    $stmtCard->execute([':id' => $cardId]);
+    $existingCard = $stmtCard->fetch();
+    if (!$existingCard) {
+        send_error('ካርዱ አልተገኘም', 404);
+    }
+    if ($existingCard['status'] === 'deactivated') {
+        send_error('ይህ ካርድ ተሰርዟል፤ መክፈት አይቻልም (Card is deactivated)', 400);
     }
 
     $pdo->beginTransaction();
@@ -669,6 +682,9 @@ if ($action === 'replace') {
         $oldCard = $stmtOld->fetch();
         if (!$oldCard) {
             throw new Exception('አሮጌው ካርድ አልተገኘም');
+        }
+        if ($oldCard['status'] === 'deactivated') {
+            throw new Exception('ይህ ካርድ ቀድሞ ተሰርዟል፤ እንደገና መተካት አይቻልም (Card already deactivated)');
         }
 
         $cardUuid = 'crd-' . bin2hex(random_bytes(8));

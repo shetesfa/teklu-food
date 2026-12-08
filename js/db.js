@@ -870,7 +870,7 @@ const DB = {
     if (!Array.isArray(cards)) return;
     // ያልተመሳሰሉ የአካባቢ ለውጦች ካሉ (ለምሳሌ ገና ወደ ሰርቨር ያልተላከ ሽያጭ ወይም እገዳ)
     // በዚህ መሳሪያ ላይ የተቀነሰውን ሚዛን እንዳይበላሽ እንጠብቃለን
-    const pendingQueue = await this.getPendingQueue();
+    const pendingQueue = await this.getPendingTransactions();
     const hasPendingCardTx = pendingQueue.some((q) => q.type === 'sale' && q.payload && q.payload.payment_method === 'prepaid_card');
     const hasPendingLocks = new Set(
       pendingQueue.filter((q) => q.type === 'card_pin_lock' && q.payload).map((q) => parseInt(q.payload.card_id))

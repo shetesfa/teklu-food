@@ -62,6 +62,15 @@ foreach ($accounts as $acc) {
 }
 $total_liquid = $cash_balance + $cbe_balance + $telebirr_balance + $other_banks_balance;
 
+// የቅድመ-ክፍያ ካርድ ዋሌት ዕዳ (Wallet liability: money owed to card holders)
+$wallet_liability = 0.0;
+try {
+    $stmtWallet = $pdo->query("SELECT COALESCE(SUM(wallet_balance), 0) FROM contacts WHERE wallet_balance > 0");
+    if ($stmtWallet) $wallet_liability = (float)$stmtWallet->fetchColumn();
+} catch (Throwable $e) {
+    $wallet_liability = 0.0; // unmigrated DB (no wallet_balance column yet)
+}
+
 // 2. ሽያጭ እና COGS (Sales & Cost of Goods Sold)
 $stmtSales = $pdo->prepare("
     SELECT 
@@ -169,6 +178,7 @@ send_success('ዳሽቦርድ መረጃ', [
         'telebirr'     => round($telebirr_balance, 2),
         'other_banks'  => round($other_banks_balance, 2),
         'total_liquid' => round($total_liquid, 2),
+        'wallet_liability' => round($wallet_liability, 2),
     ],
     'operations' => [
         'total_sales'       => round($total_sales, 2),
