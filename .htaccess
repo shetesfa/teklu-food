@@ -1,5 +1,7 @@
 # Block internals when served by Apache (XAMPP / shared hosting)
-RedirectMatch 403 ^/(.*/)?(tests|database|config|helpers)/
+<IfModule mod_alias.c>
+  RedirectMatch 403 ^/(.*/)?(tests|database|config|helpers)/
+</IfModule>
 <FilesMatch "\.(sql|md|yaml|yml|sh|log|env)$|^Dockerfile$">
   Require all denied
 </FilesMatch>
