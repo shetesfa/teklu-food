@@ -91,10 +91,12 @@ function get_db_connection(): PDO {
         try {
             $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
         } catch (PDOException $e) {
+            error_log('DB connection failed: ' . $e->getMessage());
             http_response_code(500);
+            header('Content-Type: application/json; charset=utf-8');
             echo json_encode([
                 'success' => false,
-                'error'   => 'የዳታቤዝ ግንኙነት አልተሳካም (Database Connection Failed): ' . $e->getMessage()
+                'error'   => 'የዳታቤዝ ግንኙነት አልተሳካም (Database Connection Failed)'
             ], JSON_UNESCAPED_UNICODE);
             exit;
         }

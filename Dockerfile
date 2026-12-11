@@ -26,6 +26,16 @@ RUN a2dismod alias || true; rm -f /etc/apache2/mods-enabled/alias.load /etc/apac
 # log them to the container log instead.
 RUN printf 'display_errors=Off\nlog_errors=On\n' > /usr/local/etc/php/conf.d/production.ini
 
+# Security: never serve internals even if a file slips into the image.
+RUN printf '%s\n' \
+  '<DirectoryMatch "^/var/www/html/(tests|database|config|helpers)(/|$)">' \
+  '    Require all denied' \
+  '</DirectoryMatch>' \
+  '<FilesMatch "(\.(sql|md|yaml|yml|sh|log|env)$|^Dockerfile$)">' \
+  '    Require all denied' \
+  '</FilesMatch>' > /etc/apache2/conf-available/teklu-security.conf \
+  && a2enconf teklu-security
+
 # Copy the whole app into the Apache document root.
 COPY . /var/www/html/
 

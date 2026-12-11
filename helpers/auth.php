@@ -9,7 +9,23 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/response.php';
 
 // ሚስጥራዊ የቶከን ቁልፍ
-define('AUTH_SECRET_KEY', 'Teklu_Getachew_Farm_Dairy_Secret_Key_2026_Ethio!#');
+$__secretEnv = getenv('AUTH_SECRET_KEY');
+if ($__secretEnv === false || strlen($__secretEnv) < 32) {
+    // Local dev only (CLI / localhost). Production MUST set AUTH_SECRET_KEY (>= 32 chars).
+    $__host = $_SERVER['HTTP_HOST'] ?? '';
+    $__isLocal = PHP_SAPI === 'cli' || preg_match('/^(localhost|127\.0\.0\.1|\[::1\]|192\.168\.\d+\.\d+)(:\d+)?$/', $__host) === 1;
+    if (!$__isLocal) {
+        // Deploy-safe rollout: warn loudly but keep serving with the legacy
+        // key until AUTH_SECRET_KEY is set in the host env (Render dashboard
+        // / page.gd SetEnv). Once set everywhere, remove this fallback.
+        error_log('WARNING: AUTH_SECRET_KEY env var missing/short - using legacy fallback key; set AUTH_SECRET_KEY (>= 32 chars) in host env');
+        $__secretEnv = 'Teklu_Getachew_Farm_Dairy_Secret_Key_2026_Ethio!#';
+    } else {
+        $__secretEnv = 'dev-only-secret-do-not-use-in-production-0123456789';
+    }
+}
+define('AUTH_SECRET_KEY', $__secretEnv);
+unset($__secretEnv, $__host, $__isLocal);
 
 function generate_token(array $user_payload): string {
     $header = json_encode(['typ' => 'JWT', 'alg' => 'HS256']);

@@ -3022,16 +3022,69 @@ async function submitDailyClosing() {
   }
 }
 
+let reportRange = null;
+let reportReqId = 0;
+let currentReportType = 'pl';
+
+function setReportPreset(preset) {
+  const now = new Date();
+  const today = modernDateStr(now);
+  if (!reportRange) reportRange = { preset, start: today, end: today };
+  reportRange.preset = preset;
+  if (preset === 'today') { reportRange.start = today; reportRange.end = today; }
+  else if (preset === 'week') {
+    const day = now.getDay() === 0 ? 7 : now.getDay();
+    const monday = new Date(now); monday.setDate(now.getDate() - (day - 1));
+    reportRange.start = modernDateStr(monday); reportRange.end = today;
+  } else if (preset === 'month') {
+    reportRange.start = modernDateStr(new Date(now.getFullYear(), now.getMonth(), 1)); reportRange.end = today;
+  }
+  loadReport(currentReportType);
+}
+
+function onReportDateChange() {
+  const a = document.getElementById('rp-from').value;
+  const b = document.getElementById('rp-to').value;
+  if (!a || !b) return;
+  reportRange.preset = 'custom'; reportRange.start = a; reportRange.end = b;
+  loadReport(currentReportType);
+}
+
 async function loadReport(reportType, btnEl = null) {
   if (btnEl) {
     btnEl.parentElement.querySelectorAll('.btn').forEach((b) => b.classList.remove('active'));
     btnEl.classList.add('active');
   }
 
-  const container = document.getElementById('reports-content-container');
+  currentReportType = reportType;
+  if (!reportRange) {
+    const n = new Date();
+    reportRange = { preset: 'month', start: modernDateStr(new Date(n.getFullYear(), n.getMonth(), 1)), end: modernDateStr(n) };
+  }
+  const root = document.getElementById('reports-content-container');
+  const pb = (k, label) => `<button class="btn btn-secondary btn-sm ${reportRange.preset === k ? 'active' : ''}" onclick="setReportPreset('${k}')">${label}</button>`;
+  root.innerHTML = `
+    <div style="background:var(--bg-subtle); padding:10px; border-radius:var(--radius-sm); margin-bottom:12px;">
+      <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+        ${pb('today', 'ዛሬ')}${pb('week', 'ይህ ሳምንት')}${pb('month', 'ይህ ወር')}${pb('custom', 'ብጁ')}
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div class="form-group" style="margin:0;"><label class="form-label">ከ (From)</label><input type="date" id="rp-from" class="form-control" value="${reportRange.start}" onchange="onReportDateChange()"></div>
+        <div class="form-group" style="margin:0;"><label class="form-label">እስከ (To)</label><input type="date" id="rp-to" class="form-control" value="${reportRange.end}" onchange="onReportDateChange()"></div>
+      </div>
+      <div style="font-size:0.72rem; color:var(--text-muted); margin-top:6px;">ጊዜ፡ ${escapeHtml(reportRange.start)} → ${escapeHtml(reportRange.end)}</div>
+    </div>
+    <div id="rp-results"></div>`;
+  const container = document.getElementById('rp-results');
   container.innerHTML = '<p style="color:var(--text-muted); text-align:center; padding:16px;">በመጫን ላይ...</p>';
+  const myReq = ++reportReqId;
   try {
-    const res = await API.request(`reports.php?type=${reportType}`);
+    if (reportRange.start > reportRange.end) {
+      container.innerHTML = '<p style="color:var(--danger); text-align:center; padding:16px;">የሚጀምርበት ቀን ከሚያልቀው ቀን መብለጥ የለበትም</p>';
+      return;
+    }
+    const res = await API.request(`reports.php?type=${encodeURIComponent(reportType)}&start_date=${reportRange.start}&end_date=${reportRange.end}`);
+    if (myReq !== reportReqId) return; // a newer request replaced this one
     if (res.offline) {
       container.innerHTML = '<p style="color:var(--text-muted); text-align:center; padding:16px;">ከመስመር ውጭ ነዎት — ሪፖርቱ ኢንተርኔት ሲመጣ ብቻ ነው የሚታየው። እባክዎ ኦንላይን ሆነው እንደገና ይሞክሩ።</p>';
     } else if (res.success) {
@@ -3051,7 +3104,7 @@ async function loadReport(reportType, btnEl = null) {
           <div style="background:linear-gradient(135deg, #0f172a 0%, #064e3b 100%); color:#ffffff; border-radius:16px; padding:16px; margin-bottom:12px; box-shadow:0 10px 25px rgba(6,78,59,0.2);">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
               <span style="font-size:0.78rem; opacity:0.85; font-weight:600;">የተጣራ ትርፍ (Net Profit)</span>
-              <span style="background:rgba(16,185,129,0.22); color:#6ee7b7; padding:3px 10px; border-radius:999px; font-size:0.72rem; font-weight:700;">${s.net_margin_percentage}% ትርፍ</span>
+              <span style="background:${net >= 0 ? 'rgba(16,185,129,0.22)' : 'rgba(239,68,68,0.28)'}; color:${net >= 0 ? '#6ee7b7' : '#fca5a5'}; padding:3px 10px; border-radius:999px; font-size:0.72rem; font-weight:700;">${s.net_margin_percentage}% ${net >= 0 ? 'ትርፍ' : 'ኪሳራ'}</span>
             </div>
             <div style="font-size:1.75rem; font-weight:800; letter-spacing:-0.02em; margin-bottom:10px;">${formatMoney(s.net_profit)}</div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; border-top:1px solid rgba(255,255,255,0.14); padding-top:10px;">
@@ -3080,7 +3133,7 @@ async function loadReport(reportType, btnEl = null) {
           <div style="background:#f8fafc; border:1px solid #e2e8f0; padding:12px; border-radius:14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
               <span style="font-size:0.84rem; font-weight:800; color:#0f172a;">የገቢና የወጪ ንጽጽር</span>
-              <span style="font-size:0.75rem; color:#64748b;">የባለቤት መውጣት፡ ${formatMoney(s.owner_withdrawals)}</span>
+              <span style="font-size:0.75rem; color:#64748b;">ቅናሽ፡ ${formatMoney(s.discounts)} · የባለቤት መውጣት፡ ${formatMoney(s.owner_withdrawals)}</span>
             </div>
             <div style="display:flex; flex-direction:column; gap:10px; font-size:0.78rem;">
               <div>
@@ -3096,8 +3149,8 @@ async function loadReport(reportType, btnEl = null) {
                 <div style="background:#e2e8f0; border-radius:999px; height:8px; overflow:hidden;"><div style="width:${wExp}%; background:linear-gradient(90deg,#fbbf24,#f59e0b); height:100%; border-radius:999px;"></div></div>
               </div>
               <div>
-                <div style="display:flex; justify-content:space-between; margin-bottom:3px;"><span style="font-weight:600;">የተጣራ ትርፍ</span><strong>${formatMoney(net)}</strong></div>
-                <div style="background:#e2e8f0; border-radius:999px; height:8px; overflow:hidden;"><div style="width:${wNet}%; background:linear-gradient(90deg,#38bdf8,#0284c7); height:100%; border-radius:999px;"></div></div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:3px;"><span style="font-weight:600;">${net >= 0 ? 'የተጣራ ትርፍ' : 'የተጣራ ኪሳራ'}</span><strong style="color:${net >= 0 ? 'inherit' : '#dc2626'};">${formatMoney(net)}</strong></div>
+                <div style="background:#e2e8f0; border-radius:999px; height:8px; overflow:hidden;"><div style="width:${net >= 0 ? wNet : Math.round((Math.abs(net) / maxVal) * 100)}%; background:${net >= 0 ? 'linear-gradient(90deg,#38bdf8,#0284c7)' : 'linear-gradient(90deg,#f87171,#dc2626)'}; height:100%; border-radius:999px;"></div></div>
               </div>
             </div>
           </div>
@@ -3115,11 +3168,11 @@ async function loadReport(reportType, btnEl = null) {
             html += `
               <div class="trx-card" style="padding:10px; border-left:4px solid ${profitVal >= 0 ? 'var(--primary)' : 'var(--danger)'};">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <strong style="font-size:0.92rem;">${p.name_am}</strong>
+                  <strong style="font-size:0.92rem;">${escapeHtml(p.name_am)}</strong>
                   <span class="badge-tag ${profitVal >= 0 ? 'paid' : 'unpaid'}">${margin}% ትርፍ</span>
                 </div>
                 <div style="display:flex; justify-content:space-between; font-size:0.8rem; color:var(--text-secondary); margin-top:6px;">
-                  <span>የተሸጠ፡ <strong>${p.sold_qty} ${p.unit}</strong></span>
+                  <span>የተሸጠ፡ <strong>${p.sold_qty} ${escapeHtml(p.unit)}</strong></span>
                   <span>ሽያጭ፡ <strong>${formatMoney(salesVal)}</strong></span>
                   <span style="color:var(--primary); font-weight:800;">ትርፍ፡ ${formatMoney(profitVal)}</span>
                 </div>
@@ -3152,10 +3205,11 @@ async function loadReport(reportType, btnEl = null) {
         `;
       }
     } else {
-      container.innerHTML = '<p style="color:var(--danger); text-align:center; padding:16px;">' + (res.error || 'ሪፖርት መጫን አልተሳካም') + '</p>';
+      container.innerHTML = '<p style="color:var(--danger); text-align:center; padding:16px;">' + escapeHtml(res.error || 'ሪፖርት መጫን አልተሳካም') + '</p>';
     }
   } catch (e) {
     console.error('Report error:', e);
+    if (myReq === reportReqId) container.innerHTML = '<p style="color:var(--danger); text-align:center; padding:16px;">ሪፖርት መጫን አልተሳካም — እባክዎ እንደገና ይሞክሩ</p>';
   }
 }
 
@@ -3170,6 +3224,7 @@ function modernDateStr(d) {
 }
 
 function loadModernReport(btnEl = null) {
+  reportReqId++;
   if (btnEl) {
     btnEl.parentElement.querySelectorAll('.btn').forEach((b) => b.classList.remove('active'));
     btnEl.classList.add('active');
@@ -3188,9 +3243,9 @@ function loadModernReport(btnEl = null) {
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
         <div class="form-group"><label class="form-label">ከ (From)</label><input type="date" id="mr-from" class="form-control" onchange="runModernReport()"></div>
         <div class="form-group"><label class="form-label">እስከ (To)</label><input type="date" id="mr-to" class="form-control" onchange="runModernReport()"></div>
-        <div class="form-group"><label class="form-label">ምድብ (Category)</label><select id="mr-category" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ምድቦች</option>${prodCats.map((c) => `<option value="${c.id}">${c.name_am}</option>`).join('')}</select></div>
-        <div class="form-group"><label class="form-label">ምግብ/ምርት (Product)</label><select id="mr-product" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ምርቶች</option>${sellable.map((p) => `<option value="${p.id}">${p.name_am}</option>`).join('')}</select></div>
-        <div class="form-group"><label class="form-label">አካውንት (Account)</label><select id="mr-account" class="form-control" onchange="runModernReport()"><option value="">ሁሉም አካውንቶች</option>${(globalAccounts || []).map((a) => `<option value="${a.id}">${a.name_am}</option>`).join('')}</select></div>
+        <div class="form-group"><label class="form-label">ምድብ (Category)</label><select id="mr-category" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ምድቦች</option>${prodCats.map((c) => `<option value="${c.id}">${escapeHtml(c.name_am)}</option>`).join('')}</select></div>
+        <div class="form-group"><label class="form-label">ምግብ/ምርት (Product)</label><select id="mr-product" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ምርቶች</option>${sellable.map((p) => `<option value="${p.id}">${escapeHtml(p.name_am)}</option>`).join('')}</select></div>
+        <div class="form-group"><label class="form-label">አካውንት (Account)</label><select id="mr-account" class="form-control" onchange="runModernReport()"><option value="">ሁሉም አካውንቶች</option>${(globalAccounts || []).map((a) => `<option value="${a.id}">${escapeHtml(a.name_am)}</option>`).join('')}</select></div>
         <div class="form-group"><label class="form-label">የክፍያ ዘዴ (Payment)</label><select id="mr-payment" class="form-control" onchange="runModernReport()"><option value="all">ሁሉም</option><option value="cash">ጥሬ ገንዘብ (Cash)</option><option value="credit">ብድር (Credit)</option><option value="mixed">ድብልቅ (Mixed)</option><option value="prepaid">ቅድመ-ክፍያ ካርድ (Prepaid)</option></select></div>
         <div class="form-group"><label class="form-label">ሠራተኛ (Staff)</label><select id="mr-staff" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ሠራተኞች</option></select></div>
       </div>
@@ -3205,7 +3260,7 @@ function loadModernReport(btnEl = null) {
   // ሠራተኞች (lazy — admin+ ብቻ ነው የሚያየው)
   const fillStaff = () => {
     const sel = document.getElementById('mr-staff');
-    if (sel && modernStaffList) sel.innerHTML = '<option value="">ሁሉም ሠራተኞች</option>' + modernStaffList.map((u) => `<option value="${u.id}">${u.full_name} (@${u.username})</option>`).join('');
+    if (sel && modernStaffList) sel.innerHTML = '<option value="">ሁሉም ሠራተኞች</option>' + modernStaffList.map((u) => `<option value="${u.id}">${escapeHtml(u.full_name)} (@${escapeHtml(u.username)})</option>`).join('');
   };
   if (!modernStaffList) {
     API.request('auth.php?action=users').then((res) => {
@@ -3256,10 +3311,12 @@ async function runModernReport() {
     staff_id: document.getElementById('mr-staff').value
   });
   box.innerHTML = '<p style="color:var(--text-muted); text-align:center; padding:16px;">በመጫን ላይ...</p>';
+  const myReq = ++reportReqId;
   try {
     const res = await API.request('reports.php?' + q.toString());
+    if (myReq !== reportReqId) return;
     if (res.offline) { box.innerHTML = '<p style="color:var(--text-muted); text-align:center; padding:16px;">ከመስመር ውጭ ነዎት — ዘመናዊ ሪፖርቱ ኢንተርኔት ሲመጣ ብቻ ነው የሚታየው። እባክዎ ኦንላይን ሆነው እንደገና ይሞክሩ።</p>'; return; }
-    if (!res.success) { box.innerHTML = '<p style="color:var(--danger); text-align:center;">' + (res.error || 'ሪፖርት መጫን አልተሳካም') + '</p>'; return; }
+    if (!res.success) { box.innerHTML = '<p style="color:var(--danger); text-align:center;">' + escapeHtml(res.error || 'ሪፖርት መጫን አልተሳካም') + '</p>'; return; }
     const s = res.data.summary;
     const payLabel = { cash: 'ጥሬ ገንዘብ', credit: 'ብድር', mixed: 'ድብልቅ', prepaid: 'ቅድመ-ክፍያ (Prepaid)' };
 
@@ -3273,7 +3330,7 @@ async function runModernReport() {
           return `
             <div style="background:#fff; border:1px solid var(--border-color); border-radius:8px; padding:8px 10px;">
               <div style="display:flex; justify-content:space-between; font-size:0.82rem; margin-bottom:4px;">
-                <span style="font-weight:700;">${d.day} (${d.sales_count} ሽያጭ)</span>
+                <span style="font-weight:700;">${escapeHtml(d.day)} (${d.sales_count} ሽያጭ)</span>
                 <strong style="color:var(--primary);">${formatMoney(r)}</strong>
               </div>
               <div style="background:#e2e8f0; border-radius:4px; height:6px; overflow:hidden;"><div style="width:${pct}%; background:var(--primary); height:100%;"></div></div>
@@ -3286,11 +3343,11 @@ async function runModernReport() {
       : tops.map((p) => `
           <div class="trx-card" style="padding:8px 10px; border-left:4px solid var(--primary);">
             <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong style="font-size:0.88rem;">${p.name_am}</strong>
+              <strong style="font-size:0.88rem;">${escapeHtml(p.name_am)}</strong>
               <span class="badge-tag paid">ትርፍ፡ ${formatMoney(p.profit)}</span>
             </div>
             <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-secondary); margin-top:4px;">
-              <span>የተሸጠ፡ <strong>${p.sold_qty} ${p.unit}</strong></span>
+              <span>የተሸጠ፡ <strong>${p.sold_qty} ${escapeHtml(p.unit)}</strong></span>
               <span>ሽያጭ፡ <strong>${formatMoney(p.total_sales)}</strong></span>
             </div>
           </div>`).join('');
@@ -3305,7 +3362,7 @@ async function runModernReport() {
           return `
             <div style="background:#fff; border:1px solid var(--border-color); border-radius:8px; padding:8px 10px;">
               <div style="display:flex; justify-content:space-between; font-size:0.82rem; margin-bottom:4px;">
-                <span style="font-weight:700;">${e.category_name} (${e.cnt})</span>
+                <span style="font-weight:700;">${escapeHtml(e.category_name)} (${e.cnt})</span>
                 <strong style="color:var(--danger);">${formatMoney(amt)}</strong>
               </div>
               <div style="background:#fee2e2; border-radius:4px; height:6px; overflow:hidden;"><div style="width:${pct}%; background:var(--danger); height:100%;"></div></div>
@@ -3318,12 +3375,12 @@ async function runModernReport() {
       : salesList.map((sl) => `
           <div class="trx-card" style="padding:8px 10px;">
             <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong style="font-size:0.85rem;">#${sl.receipt_number}</strong>
+              <strong style="font-size:0.85rem;">#${escapeHtml(sl.receipt_number)}</strong>
               <strong style="color:var(--primary); font-size:0.9rem;">${formatMoney(sl.grand_total)}</strong>
             </div>
             <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text-muted); margin-top:4px;">
-              <span>${(sl.sale_date || '').slice(0, 16).replace('T', ' ')} | ${sl.customer_name || 'ተራ ደንበኛ'}</span>
-              <span>${payLabel[sl.pay_method] || sl.pay_method}</span>
+              <span>${(sl.sale_date || '').slice(0, 16).replace('T', ' ')} | ${escapeHtml(sl.customer_name || 'ተራ ደንበኛ')}</span>
+              <span>${escapeHtml(payLabel[sl.pay_method] || sl.pay_method)}</span>
             </div>
           </div>`).join('');
 
@@ -3334,7 +3391,7 @@ async function runModernReport() {
         <div class="stat-box highlight"><div class="stat-label">ጠቅላላ ትርፍ</div><div class="stat-value primary">${formatMoney(s.gross_profit)}</div></div>
         <div class="stat-box danger-highlight"><div class="stat-label">ወጪ</div><div class="stat-value danger">${formatMoney(s.expenses)}</div></div>
         <div class="stat-box warning-highlight"><div class="stat-label">መውጣት</div><div class="stat-value warning">${formatMoney(s.withdrawals)}</div></div>
-        <div class="stat-box info-highlight"><div class="stat-label">የተጣራ ትርፍ</div><div class="stat-value info">${formatMoney(s.net_profit)}</div></div>
+        <div class="stat-box info-highlight"><div class="stat-label">የተጣራ ትርፍ${s.net_profit_applicable === false ? ' (በምርት ሲጣራ አይሰላም)' : ''}</div><div class="stat-value info">${s.net_profit === null || s.net_profit === undefined ? '—' : formatMoney(s.net_profit)}</div></div>
         <div class="stat-box"><div class="stat-label">የሽያጭ ብዛት</div><div class="stat-value">${s.sales_count}</div></div>
         <div class="stat-box"><div class="stat-label">ቅናሽ</div><div class="stat-value">${formatMoney(s.discounts)}</div></div>
       </div>
@@ -3437,6 +3494,10 @@ function openModal(id) {
 
 function closeModal(id) {
   document.getElementById(id)?.classList.remove('active');
+}
+
+function escapeHtml(v) {
+  return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 function formatMoney(val) {

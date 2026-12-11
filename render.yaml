@@ -28,3 +28,5 @@ services:
         sync: false # TiDB database password — set in the dashboard only
       - key: DB_SSL
         value: "1" # TiDB Serverless requires TLS (see config/db.php)
+      - key: AUTH_SECRET_KEY
+        generateValue: true # random secret for login tokens (never commit a real one)

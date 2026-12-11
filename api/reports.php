@@ -359,7 +359,8 @@ if ($type === 'modern') {
             'gross_profit'  => $grossProfit,
             'expenses'      => $totalExpenses,
             'withdrawals'   => $totalWithdrawals,
-            'net_profit'    => $netProfit,
+            'net_profit'    => $itemFiltered ? null : $netProfit,
+            'net_profit_applicable' => !$itemFiltered,
             'sales_count'   => $salesCount
         ],
         'sales_by_day'         => $salesByDay,
