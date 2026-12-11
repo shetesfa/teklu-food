@@ -2781,7 +2781,7 @@ function showSubModule(subId) {
       }
       loadDailyClosingStatus();
     }
-    else if (subId === 'sub-reports') loadReport('pl');
+    else if (subId === 'sub-reports') loadReport('overview');
   }
 }
 
@@ -3024,7 +3024,7 @@ async function submitDailyClosing() {
 
 let reportRange = null;
 let reportReqId = 0;
-let currentReportType = 'pl';
+let currentReportType = 'overview';
 
 function setReportPreset(preset) {
   const now = new Date();
@@ -3083,12 +3083,14 @@ async function loadReport(reportType, btnEl = null) {
       container.innerHTML = '<p style="color:var(--danger); text-align:center; padding:16px;">የሚጀምርበት ቀን ከሚያልቀው ቀን መብለጥ የለበትም</p>';
       return;
     }
-    const res = await API.request(`reports.php?type=${encodeURIComponent(reportType)}&start_date=${reportRange.start}&end_date=${reportRange.end}`);
+    const res = await API.request(`reports.php?type=${encodeURIComponent(reportType === 'overview' ? 'modern' : reportType)}&start_date=${reportRange.start}&end_date=${reportRange.end}`);
     if (myReq !== reportReqId) return; // a newer request replaced this one
     if (res.offline) {
       container.innerHTML = '<p style="color:var(--text-muted); text-align:center; padding:16px;">ከመስመር ውጭ ነዎት — ሪፖርቱ ኢንተርኔት ሲመጣ ብቻ ነው የሚታየው። እባክዎ ኦንላይን ሆነው እንደገና ይሞክሩ።</p>';
     } else if (res.success) {
-      if (reportType === 'pl') {
+      if (reportType === 'overview') {
+        renderOverviewReport(container, res.data);
+      } else if (reportType === 'pl') {
         const s = res.data.statement;
         const rev = parseFloat(s.gross_revenue || 0);
         const cogs = parseFloat(s.cost_of_goods_sold || 0);
@@ -3217,6 +3219,131 @@ async function loadReport(reportType, btnEl = null) {
 // ዘመናዊ ሪፖርት (Modern Reports) — ብዙ ማጣሪያዎች: ቀን, ምድብ, ምርት, አካውንት, ክፍያ, ሠራተኛ
 // super_admin + admin ብቻ (Reports ሞጁል ራሱ ለ admin+ ብቻ ነው)።
 // =========================================================================
+
+// =========================================================================
+// ዘመናዊ የሪፖርት ማጠቃለያ ገጽ (Modern Overview) — KPI ካርዶች፣ የቀን ሽያጭ ግራፍ፣ ከፍተኛ ምግቦች፣ ወጪ በምድብ፣ CSV/አትም
+// ዳታው ከ reports.php?type=modern ነው (ሰርቨር አልተቀየረም)።
+// =========================================================================
+let _overviewData = null;
+
+function renderOverviewReport(container, d) {
+  _overviewData = d;
+  const sm = d.summary || {};
+  const rev = +sm.revenue || 0, cogs = +sm.cogs || 0, gp = +sm.gross_profit || 0;
+  const exp = +sm.expenses || 0, wd = +sm.withdrawals || 0, cnt = +sm.sales_count || 0;
+  const net = sm.net_profit === null || sm.net_profit === undefined ? null : +sm.net_profit;
+  const avg = cnt > 0 ? rev / cnt : 0;
+  const margin = rev > 0 ? Math.round((gp / rev) * 100) : 0;
+  const kpi = (label, val, color, sub) => `
+    <div style="background:var(--bg-card,#fff); border:1px solid var(--border-color,#e2e8f0); border-radius:14px; padding:12px; box-shadow:0 2px 8px rgba(15,23,42,0.04);">
+      <div style="font-size:0.72rem; color:#64748b; font-weight:600;">${label}</div>
+      <div style="font-size:1.12rem; font-weight:800; color:${color}; margin-top:3px; letter-spacing:-0.01em;">${val}</div>
+      ${sub ? `<div style="font-size:0.7rem; color:#94a3b8; margin-top:2px;">${sub}</div>` : ''}
+    </div>`;
+
+  const netVal = net === null ? '—' : formatMoney(net);
+  const netColor = net === null ? '#64748b' : (net >= 0 ? '#6ee7b7' : '#fca5a5');
+  const hero = `
+    <div style="background:linear-gradient(135deg,#0f172a 0%,#064e3b 100%); color:#fff; border-radius:18px; padding:16px; margin-bottom:12px; box-shadow:0 10px 25px rgba(6,78,59,0.22);">
+      <div style="font-size:0.78rem; opacity:.85; font-weight:600;">${net !== null && net < 0 ? 'የተጣራ ኪሳራ' : 'የተጣራ ትርፍ'}</div>
+      <div style="font-size:1.9rem; font-weight:800; letter-spacing:-0.02em; color:${netColor}; margin:2px 0 10px;">${netVal}</div>
+      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; border-top:1px solid rgba(255,255,255,.15); padding-top:10px;">
+        <div><div style="font-size:.68rem; opacity:.75;">ጠቅላላ ሽያጭ</div><div style="font-weight:700; font-size:.92rem;">${formatMoney(rev)}</div></div>
+        <div><div style="font-size:.68rem; opacity:.75;">ጠቅላላ ትርፍ</div><div style="font-weight:700; font-size:.92rem;">${formatMoney(gp)}</div></div>
+        <div><div style="font-size:.68rem; opacity:.75;">ትርፍ %</div><div style="font-weight:700; font-size:.92rem;">${margin}%</div></div>
+      </div>
+    </div>`;
+
+  const kpis = `
+    <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-bottom:12px;">
+      ${kpi('የሽያጭ ብዛት', cnt, '#0f172a', 'ደረሰኞች')}
+      ${kpi('አማካይ ሽያጭ', formatMoney(avg), '#0f172a', 'በአንድ ደረሰኝ')}
+      ${kpi('የምግብ/እቃ ወጪ', formatMoney(cogs), '#dc2626')}
+      ${kpi('የስራ ማስኬጃ ወጪ', formatMoney(exp), '#d97706')}
+      ${kpi('ቅናሽ', formatMoney(sm.discounts), '#64748b')}
+      ${kpi('የባለቤት መውጣት', formatMoney(wd), '#7c3aed', 'ከትርፍ የተለየ')}
+    </div>`;
+
+  // የቀን ሽያጭ ግራፍ (SVG)
+  const days = d.sales_by_day || [];
+  let chart = '';
+  if (days.length === 0) {
+    chart = '<p style="text-align:center; color:#94a3b8; padding:18px; font-size:.85rem;">በዚህ ጊዜ ምንም ሽያጭ የለም</p>';
+  } else {
+    const W = 320, H = 130, pad = 18, n = days.length;
+    const max = Math.max(...days.map((x) => +x.revenue), 1);
+    const bw = Math.max(3, Math.min(28, (W - pad * 2) / n - 4));
+    const step = n > 1 ? (W - pad * 2 - bw) / (n - 1) : 0;
+    let bars = '';
+    days.forEach((x, i) => {
+      const h = Math.max(2, ((+x.revenue) / max) * (H - 34));
+      const bx = pad + (n > 1 ? i * step : (W - bw) / 2 - pad);
+      const by = H - 18 - h;
+      bars += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" rx="3" fill="#10b981"><title>${escapeHtml(x.day)}: ${formatMoney(x.revenue)}</title></rect>`;
+      if (n <= 10 || i === 0 || i === n - 1 || i % Math.ceil(n / 6) === 0) {
+        bars += `<text x="${(bx + bw / 2).toFixed(1)}" y="${H - 5}" font-size="8" text-anchor="middle" fill="#94a3b8">${escapeHtml(String(x.day).slice(5))}</text>`;
+      }
+    });
+    const best = days.reduce((a, b) => (+b.revenue > +a.revenue ? b : a), days[0]);
+    chart = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="የቀን ሽያጭ">${bars}</svg>
+      <div style="font-size:.74rem; color:#64748b; margin-top:4px;">ከፍተኛው ቀን፡ <strong>${escapeHtml(best.day)}</strong> — ${formatMoney(best.revenue)}</div>`;
+  }
+  const chartCard = `<div style="background:#fff; border:1px solid #e2e8f0; border-radius:16px; padding:12px; margin-bottom:12px;">
+      <div style="font-size:.86rem; font-weight:800; margin-bottom:8px;">የቀን ሽያጭ</div>${chart}</div>`;
+
+  // ከፍተኛ ምግቦች
+  const tp = d.top_products || [];
+  const tpMax = Math.max(...tp.map((x) => +x.total_sales), 1);
+  const topCard = `<div style="background:#fff; border:1px solid #e2e8f0; border-radius:16px; padding:12px; margin-bottom:12px;">
+      <div style="font-size:.86rem; font-weight:800; margin-bottom:8px;">ከፍተኛ የተሸጡ ምግቦች/ምርቶች</div>
+      ${tp.length === 0 ? '<p style="color:#94a3b8; font-size:.82rem;">ምንም የለም</p>' : tp.map((x, i) => `
+        <div style="margin-bottom:9px;">
+          <div style="display:flex; justify-content:space-between; font-size:.8rem;"><span><strong>${i + 1}.</strong> ${escapeHtml(x.name_am)} <span style="color:#94a3b8;">(${+x.sold_qty} ${escapeHtml(x.unit)})</span></span><strong>${formatMoney(x.total_sales)}</strong></div>
+          <div style="background:#e2e8f0; border-radius:999px; height:7px; margin-top:3px; overflow:hidden;"><div style="width:${Math.round((+x.total_sales / tpMax) * 100)}%; height:100%; background:linear-gradient(90deg,#10b981,#059669);"></div></div>
+          <div style="font-size:.7rem; color:${+x.profit >= 0 ? '#059669' : '#dc2626'}; margin-top:2px;">ትርፍ፡ ${formatMoney(x.profit)}</div>
+        </div>`).join('')}</div>`;
+
+  // ወጪ በምድብ
+  const ec = d.expenses_by_category || [];
+  const ecMax = Math.max(...ec.map((x) => +x.total_amount), 1);
+  const expCard = `<div style="background:#fff; border:1px solid #e2e8f0; border-radius:16px; padding:12px; margin-bottom:12px;">
+      <div style="font-size:.86rem; font-weight:800; margin-bottom:8px;">ወጪ በምድብ</div>
+      ${ec.length === 0 ? '<p style="color:#94a3b8; font-size:.82rem;">ምንም ወጪ የለም</p>' : ec.map((x) => `
+        <div style="margin-bottom:8px;">
+          <div style="display:flex; justify-content:space-between; font-size:.8rem;"><span>${escapeHtml(x.category_name)} <span style="color:#94a3b8;">(${+x.cnt})</span></span><strong>${formatMoney(x.total_amount)}</strong></div>
+          <div style="background:#e2e8f0; border-radius:999px; height:7px; margin-top:3px; overflow:hidden;"><div style="width:${Math.round((+x.total_amount / ecMax) * 100)}%; height:100%; background:linear-gradient(90deg,#fbbf24,#f59e0b);"></div></div>
+        </div>`).join('')}</div>`;
+
+  const actions = `<div style="display:flex; gap:8px; margin-bottom:6px;">
+      <button class="btn btn-primary btn-sm" style="flex:1;" onclick="exportOverviewCsv()">Excel (CSV) አውርድ</button>
+      <button class="btn btn-secondary btn-sm" style="flex:1;" onclick="window.print()">አትም</button></div>`;
+
+  container.innerHTML = hero + kpis + chartCard + topCard + expCard + actions;
+}
+
+function exportOverviewCsv() {
+  const d = _overviewData;
+  if (!d) return;
+  const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const sm = d.summary || {};
+  const rows = [
+    ['ሪፖርት', d.period.start_date + ' → ' + d.period.end_date], [],
+    ['ጠቅላላ ሽያጭ', sm.revenue], ['የምግብ/እቃ ወጪ', sm.cogs], ['ጠቅላላ ትርፍ', sm.gross_profit],
+    ['የስራ ማስኬጃ ወጪ', sm.expenses], ['የተጣራ ትርፍ', sm.net_profit ?? ''], ['የባለቤት መውጣት', sm.withdrawals], ['የሽያጭ ብዛት', sm.sales_count], [],
+    ['ቀን', 'ሽያጭ', 'ብዛት']
+  ];
+  (d.sales_by_day || []).forEach((x) => rows.push([x.day, x.revenue, x.sales_count]));
+  rows.push([], ['ምርት', 'የተሸጠ ብዛት', 'ሽያጭ', 'ትርፍ']);
+  (d.top_products || []).forEach((x) => rows.push([x.name_am, x.sold_qty, x.total_sales, x.profit]));
+  rows.push([], ['የወጪ ምድብ', 'መጠን']);
+  (d.expenses_by_category || []).forEach((x) => rows.push([x.category_name, x.total_amount]));
+  const csv = '﻿' + rows.map((r) => r.map(q).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `teklu-report-${d.period.start_date}_${d.period.end_date}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
 let modernStaffList = null; // ከ auth.php?action=users (lazy)
 
 function modernDateStr(d) {
