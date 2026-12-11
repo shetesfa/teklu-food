@@ -277,6 +277,16 @@ const API = {
           }
         }
 
+        if (res.data.errors && res.data.errors.length > 0) {
+          this._reportedSyncErrors = this._reportedSyncErrors || new Set();
+          const fresh = res.data.errors.filter((e) => !this._reportedSyncErrors.has(e.uuid));
+          if (fresh.length > 0) {
+            fresh.forEach((e) => this._reportedSyncErrors.add(e.uuid));
+            alert('ማስጠንቀቂያ፡ ' + fresh.length + ' ከመስመር ውጭ የተመዘገበ ግብይት በሰርቨር አልተቀበለም (ሒሳቡ ውስጥ አልገባም)፦\n' +
+              fresh.slice(0, 5).map((e) => '• ' + e.error).join('\n') + '\nእባክዎ በአስተዳዳሪው ያሳውቁ።');
+          }
+        }
+
         if (res.data.server_state && res.data.server_state.products) {
           await DB.cacheProducts(res.data.server_state.products);
         }

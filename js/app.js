@@ -315,17 +315,7 @@ async function handleLogin(e) {
   }
 }
 
-function fillDemoCredentials(role) {
-  const uInput = document.getElementById('login-username');
-  const pInput = document.getElementById('login-password');
-  if (role === 'superadmin') {
-    uInput.value = 'superadmin';
-    pInput.value = 'password';
-  } else {
-    uInput.value = 'admin';
-    pInput.value = 'password';
-  }
-}
+function fillDemoCredentials() {}
 
 function togglePasswordVisibility() {
   const p = document.getElementById('login-password');
@@ -447,7 +437,7 @@ function renderLowStockAlerts(items) {
   items.forEach((it) => {
     html += `
       <div style="display:flex; justify-content:space-between; align-items:center; background:var(--warning-bg); border:1px solid #fde68a; padding:6px 10px; border-radius:var(--radius-sm); font-size:0.82rem;">
-        <span style="font-weight:700; color:#92400e;">${it.name_am}</span>
+        <span style="font-weight:700; color:#92400e;">${escapeHtml(it.name_am)}</span>
         <span style="font-weight:800; color:#b45309;">ቀሪ፡ ${it.current_stock} ${it.unit} (ዝቅተኛ ማስጠንቀቂያ፡ ${it.min_stock_level})</span>
       </div>
     `;
@@ -512,8 +502,8 @@ function renderPosProducts() {
     html += `
       <div class="pos-prod-card ${isOutOfStock ? 'out-of-stock' : ''}" onclick="addToCart(${p.id})">
         <div>
-          <div class="pos-prod-name">${p.name_am}</div>
-          <div class="pos-prod-meta">${p.name_en}</div>
+          <div class="pos-prod-name">${escapeHtml(p.name_am)}</div>
+          <div class="pos-prod-meta">${escapeHtml(p.name_en)}</div>
           <div class="pos-prod-meta" style="color:${isOutOfStock ? 'var(--danger)' : 'var(--text-muted)'}; font-weight:600;">${stockText}</div>
         </div>
         <div class="pos-prod-price">${formatMoney(p.selling_price)}</div>
@@ -597,7 +587,7 @@ function renderCart() {
     html += `
       <div class="cart-item">
         <div class="cart-item-name">
-          <div>${it.product.name_am}</div>
+          <div>${escapeHtml(it.product.name_am)}</div>
           <div style="font-size:0.75rem; color:var(--text-muted);">${formatMoney(it.product.selling_price)} × ${it.quantity}</div>
         </div>
         <div class="cart-qty-ctrl">
@@ -780,11 +770,16 @@ async function submitSale() {
   });
 
   const paidAmount = payments.reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+  if (paidAmount > grandTotal + 0.005) {
+    alert('የተከፈለው ገንዘብ ከጠቅላላ ድምር መብለጥ የለበትም');
+    _activeSubmitLocks.delete('sale');
+    return;
+  }
   const customerObj = customerId ? (globalCustomers || []).find((c) => parseInt(c.id) === parseInt(customerId)) : null;
 
   const payload = {
     uuid: 'sal-' + bin2hex(8),
-    sale_date: new Date().toISOString().slice(0, 19).replace('T', ' '),
+    sale_date: localNow(),
     customer_id: customerId ? parseInt(customerId) : null,
     customer_name: customerObj ? (customerObj.name_am || customerObj.name_en || '') : '',
     items,
@@ -864,7 +859,7 @@ async function executePrepaidSaleWithPin(pin) {
 
   const payload = {
     uuid: 'sal-' + bin2hex(8),
-    sale_date: new Date().toISOString().slice(0, 19).replace('T', ' '),
+    sale_date: localNow(),
     customer_id: card.customer_id,
     customer_name: card.customer_name || '',
     card_id: card.id,
@@ -929,7 +924,7 @@ function showReceipt(saleData, cartItems) {
   cartItems.forEach((it) => {
     itemsHtml += `
       <div style="display:flex; justify-content:space-between; margin:3px 0;">
-        <span>${it.product.name_am} (${it.quantity} × ${formatMoney(it.product.selling_price)})</span>
+        <span>${escapeHtml(it.product.name_am)} (${it.quantity} × ${formatMoney(it.product.selling_price)})</span>
         <span>${formatMoney(it.quantity * it.product.selling_price)}</span>
       </div>
     `;
@@ -1009,7 +1004,7 @@ function renderReceivingList(purchases) {
 
   let html = '';
   purchases.forEach((p) => {
-    let itemsText = p.items.map((it) => `${it.product_name_am} (${it.quantity} ${it.unit} × ${formatMoney(it.unit_price)})`).join(', ');
+    let itemsText = p.items.map((it) => `${escapeHtml(it.product_name_am)} (${it.quantity} ${it.unit} × ${formatMoney(it.unit_price)})`).join(', ');
     const statusClass = p.payment_status === 'paid' ? 'paid' : (p.payment_status === 'partial' ? 'partial' : 'credit');
     const statusLabel = p.payment_status === 'paid' ? 'ሙሉ የተከፈለ' : (p.payment_status === 'partial' ? 'በከፊል' : 'በብድር / ያልተከፈለ');
 
@@ -1040,7 +1035,7 @@ function addReceivingItemRow() {
 
   let prodOptions = '<option value="">-- ምርት ይምረጡ --</option>';
   globalProducts.forEach((p) => {
-    prodOptions += `<option value="${p.id}" data-cost="${p.purchase_cost}" data-unit="${p.unit}">${p.name_am} (${p.name_en})</option>`;
+    prodOptions += `<option value="${p.id}" data-cost="${p.purchase_cost}" data-unit="${p.unit}">${escapeHtml(p.name_am)} (${escapeHtml(p.name_en)})</option>`;
   });
 
   const rowHtml = `
@@ -1136,7 +1131,9 @@ async function handleReceiveGoods(e) {
     return;
   }
 
+  const recTotal = Math.round(items.reduce((t, i) => t + i.quantity * i.unit_price, 0) * 100) / 100;
   const paidAmount = parseFloat(document.getElementById('rec-paid-amount').value) || 0;
+  if (paidAmount > recTotal) { alert('የተከፈለው ገንዘብ ከጠቅላላ የግዢ ዋጋ መብለጥ የለበትም'); return; }
   const paymentAccId = document.getElementById('rec-payment-account').value;
   const notes = document.getElementById('rec-notes').value.trim();
 
@@ -1151,9 +1148,15 @@ async function handleReceiveGoods(e) {
     new_supplier_name: newSupName,
     new_supplier_phone: newSupPhone,
     new_supplier_address: newSupAddress,
-    purchase_date: new Date().toISOString().slice(0, 19).replace('T', ' '),
+    purchase_date: localNow(),
     paid_amount: paidAmount,
     payment_account_id: paymentAccId ? parseInt(paymentAccId) : null,
+    account_id: paymentAccId ? parseInt(paymentAccId) : null,
+    supplier_name: supVal === 'NEW' ? newSupName : ((document.getElementById('rec-supplier-select').selectedOptions[0] || {}).text || ''),
+    total_amount: recTotal,
+    grand_total: recTotal,
+    unpaid_balance: Math.max(0, Math.round((recTotal - paidAmount) * 100) / 100),
+    payment_status: paidAmount >= recTotal ? 'paid' : (paidAmount > 0 ? 'partial' : 'credit'),
     notes,
     items
   };
@@ -1281,7 +1284,7 @@ function renderStatementPurchases(purchases) {
 
   let html = '';
   purchases.forEach((p) => {
-    let itemsText = p.items.map((it) => `${it.product_name_am} (${it.quantity} × ${formatMoney(it.unit_price)})`).join(', ');
+    let itemsText = p.items.map((it) => `${escapeHtml(it.product_name_am)} (${it.quantity} × ${formatMoney(it.unit_price)})`).join(', ');
     const statusClass = p.payment_status === 'paid' ? 'paid' : (p.payment_status === 'partial' ? 'partial' : 'credit');
     const statusLabel = p.payment_status === 'paid' ? 'ሙሉ የተከፈለ' : (p.payment_status === 'partial' ? 'በከፊል' : 'በብድር / ያልተከፈለ');
 
@@ -1389,7 +1392,7 @@ async function handleSupplierPayment(e) {
     supplier_id: supplierId,
     account_id: accountId,
     amount,
-    payment_date: new Date().toISOString().slice(0, 19).replace('T', ' '),
+    payment_date: localNow(),
     notes
   };
 
@@ -1486,8 +1489,8 @@ function renderFoodRecipes(foods) {
       <div class="trx-card" style="margin-bottom:12px; padding:12px;">
         <div class="trx-row">
           <div>
-            <div style="font-size:1.05rem; font-weight:800; color:var(--text-main);">${f.name_am}</div>
-            <div style="font-size:0.75rem; color:var(--text-muted);">${f.name_en}</div>
+            <div style="font-size:1.05rem; font-weight:800; color:var(--text-main);">${escapeHtml(f.name_am)}</div>
+            <div style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(f.name_en)}</div>
           </div>
           <div style="text-align:right;">
             <div style="font-size:1.1rem; font-weight:800; color:var(--primary);">${formatMoney(f.selling_price)}</div>
@@ -1541,7 +1544,7 @@ function addRecipeIngredientRow(selectedIngId = '', qty = '') {
   const ingSource = (globalAvailableIngredients && globalAvailableIngredients.length > 0) ? globalAvailableIngredients : globalProducts;
   ingSource.forEach((p) => {
     const isSel = p.id === parseInt(selectedIngId) ? 'selected' : '';
-    ingOptions += `<option value="${p.id}" data-unit="${p.unit}" data-cost="${p.purchase_cost}" ${isSel}>${p.name_am} - ${p.unit}</option>`;
+    ingOptions += `<option value="${p.id}" data-unit="${p.unit}" data-cost="${p.purchase_cost}" ${isSel}>${escapeHtml(p.name_am)} - ${p.unit}</option>`;
   });
 
   const rowHtml = `
@@ -1755,8 +1758,8 @@ function renderStockTable() {
       <div class="trx-card" style="${isLow ? 'border-left:3px solid var(--danger);' : ''}">
         <div class="trx-row">
           <div>
-            <span class="trx-title">${p.name_am}</span>
-            <span style="font-size:0.75rem; color:var(--text-muted);"> (${p.name_en})</span>
+            <span class="trx-title">${escapeHtml(p.name_am)}</span>
+            <span style="font-size:0.75rem; color:var(--text-muted);"> (${escapeHtml(p.name_en)})</span>
           </div>
           <span class="badge-tag neutral">${catLabel}</span>
         </div>
@@ -1895,11 +1898,11 @@ function renderWithdrawalsList(withdrawals) {
     html += `
       <div class="trx-card" style="border-left:3px solid var(--warning);">
         <div class="trx-row">
-          <span class="trx-title">ተቀባይ፡ ${w.recipient_name}</span>
+          <span class="trx-title">ተቀባይ፡ ${escapeHtml(w.recipient_name)}</span>
           <span class="trx-amount" style="color:var(--warning);">${formatMoney(w.amount)}</span>
         </div>
         <div class="trx-row">
-          <span style="font-size:0.8rem; color:var(--text-secondary);">ምክንያት፡ ${w.reason}</span>
+          <span style="font-size:0.8rem; color:var(--text-secondary);">ምክንያት፡ ${escapeHtml(w.reason)}</span>
           <span class="badge-tag neutral">${w.account_name_am || 'አካውንት'}</span>
         </div>
         <div class="trx-row">
@@ -1936,7 +1939,7 @@ async function handleCreateWithdrawal(e) {
     recipient_name: rec,
     reason: reason,
     notes: notes,
-    withdrawal_date: new Date().toISOString().slice(0, 19).replace('T', ' ')
+    withdrawal_date: localNow()
   };
 
   try {
@@ -1967,6 +1970,9 @@ async function handleCreateWithdrawal(e) {
     }
   } catch (err) {
     alert('ስህተት: ' + err.message);
+  } finally {
+    _activeSubmitLocks.delete('withdrawal');
+    if (submitBtn) submitBtn.disabled = false;
   }
 }
 
@@ -2053,7 +2059,7 @@ function renderExpensesList(expenses) {
           <span class="trx-amount" style="color:var(--danger);">${formatMoney(ex.amount)}</span>
         </div>
         <div class="trx-row">
-          <span style="font-size:0.8rem; color:var(--text-secondary);">${ex.description}</span>
+          <span style="font-size:0.8rem; color:var(--text-secondary);">${escapeHtml(ex.description)}</span>
           <span class="badge-tag neutral">${ex.account_name_am || 'አካውንት'}</span>
         </div>
         <div class="trx-row">
@@ -2079,7 +2085,6 @@ async function handleCreateExpense(e) {
     return;
   }
   _activeSubmitLocks.add('expense');
-  if (submitBtn) submitBtn.disabled = true;
 
   const payload = {
     uuid: 'exp-' + bin2hex(8),
@@ -2087,7 +2092,7 @@ async function handleCreateExpense(e) {
     account_id: accId,
     amount: amt,
     description: desc,
-    expense_date: new Date().toISOString().slice(0, 19).replace('T', ' ')
+    expense_date: localNow()
   };
 
   const submitBtn = e.submitter;
@@ -2124,6 +2129,7 @@ async function handleCreateExpense(e) {
   } catch (err) {
     alert('ስህተት: ' + err.message);
   } finally {
+    _activeSubmitLocks.delete('expense');
     if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'ወጪውን መዝግብ'; }
   }
 }
@@ -2172,7 +2178,7 @@ function renderSuppliersCards(suppliers) {
     html += `
       <div class="trx-card" style="cursor:pointer;" onclick="viewSupplierStatement(${s.id})">
         <div class="trx-row">
-          <span class="trx-title">${s.name}</span>
+          <span class="trx-title">${escapeHtml(s.name)}</span>
           <span class="badge-tag ${hasDebt ? 'unpaid' : 'paid'}">
             ${hasDebt ? 'ያልተከፈለ ዕዳ አለበት' : 'ዕዳ የለበትም'}
           </span>
@@ -2341,7 +2347,7 @@ function renderCustomerDebtsUI(customers) {
       <div class="trx-card" style="border-left: 4px solid ${hasDebt ? 'var(--danger)' : 'var(--primary)'};">
         <div style="display:flex; justify-content:space-between; align-items:flex-start;">
           <div>
-            <div style="font-weight:800; font-size:0.95rem; color:var(--text-main);">${c.name}</div>
+            <div style="font-weight:800; font-size:0.95rem; color:var(--text-main);">${escapeHtml(c.name)}</div>
             <div style="font-size:0.8rem; color:var(--text-secondary); margin-top:2px;">
               ${c.phone || 'ስልክ የለም'} ${c.address ? ' | ' + c.address : ''}
             </div>
@@ -2474,7 +2480,7 @@ function renderCustomerStatementDetails(data) {
     if (e.kind === 'meal') {
       const s = e.sale;
       const cancelled = s.status !== 'completed';
-      const itemsText = (s.items || []).map((it) => `${it.food_name_am} x${it.quantity} (${formatMoney(it.total_price)})`).join(', ') || 'ምግብ';
+      const itemsText = (s.items || []).map((it) => `${escapeHtml(it.food_name_am)} x${it.quantity} (${formatMoney(it.total_price)})`).join(', ') || 'ምግብ';
       html += `
         <div style="background:#fff; border:1px solid var(--border-color); ${cancelled ? 'opacity:0.65;' : ''} padding:8px 10px; border-radius:var(--radius-sm); font-size:0.82rem;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -2589,7 +2595,7 @@ async function handleCustomerDebtPayment(e) {
     amount: amount,
     account_id: accountId,
     notes: notes,
-    payment_date: new Date().toISOString().slice(0, 19).replace('T', ' ')
+    payment_date: localNow()
   };
 
   try {
@@ -2656,7 +2662,7 @@ function showSaleReceiptModal(sale) {
 
   const itemsHtml = (sale.items || []).map((it) => `
     <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
-      <span>${it.food_name_am} x${it.quantity}</span>
+      <span>${escapeHtml(it.food_name_am)} x${it.quantity}</span>
       <span>${formatMoney(it.total_price)}</span>
     </div>
   `).join('');
@@ -2681,7 +2687,7 @@ function showSaleReceiptModal(sale) {
       </div>
       <div style="display:flex; justify-content:space-between; color:#b91c1c; font-weight:700; font-size:0.85rem; margin-top:3px;">
         <span>የክፍያ ሁኔታ፡</span>
-        <span>በዱቤ (ያልተከፈለ)</span>
+        <span>${(parseFloat(sale.unpaid_balance) > 0 || sale.payment_status === 'credit') ? 'በዱቤ (ያልተከፈለ)' : 'ተከፍሏል'}</span>
       </div>
     </div>
 
@@ -2708,7 +2714,7 @@ function showPaymentVoucherReceiptModal(payData) {
       <div style="margin-bottom:4px;"><strong>የደንበኛ ስም፡</strong> ${payData.contact_name || 'ደንበኛ'}</div>
       ${payData.contact_phone ? `<div style="margin-bottom:4px;"><strong>ስልክ፡</strong> ${payData.contact_phone}</div>` : ''}
       <div style="margin-bottom:4px;"><strong>የተከፈለበት አካውንት፡</strong> ${payData.account_name_am || 'ጥሬ ገንዘብ'}</div>
-      ${payData.notes ? `<div style="margin-bottom:4px;"><strong>ማስታወሻ፡</strong> ${payData.notes}</div>` : ''}
+      ${payData.notes ? `<div style="margin-bottom:4px;"><strong>ማስታወሻ፡</strong> ${escapeHtml(payData.notes)}</div>` : ''}
     </div>
 
     <div style="border-top:1px dashed #000; border-bottom:1px dashed #000; padding:6px 0; margin:8px 0;">
@@ -2843,12 +2849,12 @@ async function loadUsers() {
         html += `
           <div class="trx-card">
             <div class="trx-row">
-              <span class="trx-title">${u.full_name} (@${u.username})</span>
+              <span class="trx-title">${escapeHtml(u.full_name)} (@${escapeHtml(u.username)})</span>
               <span class="badge-tag ${u.role === 'super_admin' ? 'paid' : 'neutral'}">${u.role}</span>
             </div>
             <div class="trx-row" style="margin-top:6px;">
               <select class="form-control" style="flex:1;" onchange="updateUserRole(${u.id}, this.value, this)">${opts}</select>
-              <button class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="deleteUser(${u.id}, '${u.username}')">ሰርዝ</button>
+              <button class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="deleteUser(${u.id}, '${escapeHtml(u.username)}')">ሰርዝ</button>
             </div>
           </div>
         `;
@@ -3543,7 +3549,7 @@ async function runModernReport() {
 function populateCategoryDropdowns() {
   const npCat = document.getElementById('np-category');
   if (npCat) {
-    npCat.innerHTML = globalCategories.map((c) => `<option value="${c.id}">${c.name_am} (${c.name_en})</option>`).join('');
+    npCat.innerHTML = globalCategories.map((c) => `<option value="${c.id}">${escapeHtml(c.name_am)} (${escapeHtml(c.name_en)})</option>`).join('');
   }
   populateExpenseDropdowns();
 }
@@ -3552,11 +3558,11 @@ function populateCategoryDropdowns() {
 function populateExpenseDropdowns() {
   const expCat = document.getElementById('exp-category');
   if (expCat) {
-    expCat.innerHTML = globalExpenseCategories.map((c) => `<option value="${c.id}">${c.name_am}</option>`).join('');
+    expCat.innerHTML = globalExpenseCategories.map((c) => `<option value="${c.id}">${escapeHtml(c.name_am)}</option>`).join('');
   }
   const expAcc = document.getElementById('exp-account');
   if (expAcc) {
-    expAcc.innerHTML = globalAccounts.map((a) => `<option value="${a.id}">${a.name_am} (${formatMoney(a.current_balance)})</option>`).join('');
+    expAcc.innerHTML = globalAccounts.map((a) => `<option value="${a.id}">${escapeHtml(a.name_am)} (${formatMoney(a.current_balance)})</option>`).join('');
   }
 }
 
@@ -3565,7 +3571,7 @@ function populateSupplierDropdowns() {
   if (sel) {
     let opts = '<option value="">-- ነባር አቅራቢ ይምረጡ --</option>';
     globalSuppliers.forEach((s) => {
-      opts += `<option value="${s.id}">${s.name} (${s.phone || 'ስልክ የለም'})</option>`;
+      opts += `<option value="${s.id}">${escapeHtml(s.name)} (${s.phone || 'ስልክ የለም'})</option>`;
     });
     opts += '<option value="NEW">+ አዲስ አቅራቢ መመዝገብ</option>';
     sel.innerHTML = opts;
@@ -3579,7 +3585,7 @@ function populateCustomerDropdowns(selectedId = null) {
     globalCustomers.forEach((c) => {
       const isSel = (selectedId && c.id == selectedId) ? 'selected' : '';
       const debtText = parseFloat(c.outstanding_balance || 0) > 0 ? ` [ዕዳ፡ ${formatMoney(c.outstanding_balance)}]` : '';
-      opts += `<option value="${c.id}" ${isSel}>${c.name} (${c.phone || 'ስልክ የለም'})${debtText}</option>`;
+      opts += `<option value="${c.id}" ${isSel}>${escapeHtml(c.name)} (${c.phone || 'ስልክ የለም'})${debtText}</option>`;
     });
     sel.innerHTML = opts;
   }
@@ -3587,7 +3593,7 @@ function populateCustomerDropdowns(selectedId = null) {
 
 function populateAccountDropdowns() {
   const ids = ['rec-payment-account', 'sp-account-id', 'wth-account', 'exp-account', 'cust-pay-account-id'];
-  const accOptions = globalAccounts.map((a) => `<option value="${a.id}">${a.name_am} (${formatMoney(a.current_balance)})</option>`).join('');
+  const accOptions = globalAccounts.map((a) => `<option value="${a.id}">${escapeHtml(a.name_am)} (${formatMoney(a.current_balance)})</option>`).join('');
 
   ids.forEach((id) => {
     const el = document.getElementById(id);
@@ -3596,7 +3602,7 @@ function populateAccountDropdowns() {
 
   const adjProd = document.getElementById('adj-product');
   if (adjProd) {
-    adjProd.innerHTML = globalProducts.map((p) => `<option value="${p.id}">${p.name_am} (ያለ: ${p.total_stock} ${p.unit})</option>`).join('');
+    adjProd.innerHTML = globalProducts.map((p) => `<option value="${p.id}">${escapeHtml(p.name_am)} (ያለ: ${p.total_stock} ${p.unit})</option>`).join('');
   }
 }
 

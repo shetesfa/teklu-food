@@ -13,6 +13,72 @@ require_once __DIR__ . '/../helpers/accounting.php';
 require_once __DIR__ . '/../helpers/audit.php';
 require_once __DIR__ . '/../helpers/cards.php';
 
+
+/**
+ * ከመስመር ውጭ የመጣ ሽያጭን ዋጋ/ድምር ከሰርቨር ዳታቤዝ ማስተካከል (የደንበኛው መሳሪያ ዋጋ አይታመንም)
+ */
+function normalize_sync_sale(PDO $pdo, array &$payload): void {
+    $items = $payload['items'] ?? [];
+    if (!is_array($items) || count($items) === 0) {
+        throw new Exception('የሽያጭ እቃዎች አልተገኙም');
+    }
+    $subtotal = 0.0;
+    foreach ($items as $k => $it) {
+        $pid = (int)($it['product_id'] ?? 0);
+        $qty = (float)($it['quantity'] ?? 0);
+        if ($pid <= 0 || $qty <= 0) {
+            throw new Exception('የሽያጭ እቃ ወይም መጠን ትክክል አይደለም');
+        }
+        $st = $pdo->prepare('SELECT selling_price, purchase_cost FROM products WHERE id = :id');
+        $st->execute([':id' => $pid]);
+        $p = $st->fetch();
+        if (!$p) {
+            throw new Exception('ምርቱ በሰርቨር አልተገኘም (id ' . $pid . ')');
+        }
+        $price = (float)$p['selling_price'];
+        $stR = $pdo->prepare('SELECT r.quantity_needed, i.purchase_cost FROM recipes r JOIN products i ON i.id = r.ingredient_product_id WHERE r.parent_product_id = :id');
+        $stR->execute([':id' => $pid]);
+        $rec = $stR->fetchAll();
+        if ($rec) {
+            $cost = 0.0;
+            foreach ($rec as $r) { $cost += (float)$r['quantity_needed'] * (float)$r['purchase_cost']; }
+        } else {
+            $cost = (float)$p['purchase_cost'];
+        }
+        $items[$k]['unit_price'] = $price;
+        $items[$k]['total_price'] = round($qty * $price, 2);
+        $items[$k]['unit_cost'] = round($cost, 2);
+        $subtotal += $items[$k]['total_price'];
+    }
+    $subtotal = round($subtotal, 2);
+    $discount = max(0.0, round((float)($payload['discount'] ?? 0.0), 2));
+    if ($discount > $subtotal) {
+        throw new Exception('ቅናሹ ከንዑስ ድምር በላይ ነው');
+    }
+    $grand = round($subtotal - $discount, 2);
+    $paid = 0.0;
+    foreach (($payload['payments'] ?? []) as $pay) {
+        $a = (float)($pay['amount'] ?? 0);
+        if ($a > 0) { $paid += $a; }
+    }
+    $isPrepaid = (($payload['payment_method'] ?? '') === 'prepaid_card');
+    if (!$isPrepaid && $paid > $grand + 0.005) {
+        throw new Exception('የተከፈለው ገንዘብ ከጠቅላላ ድምር በላይ ነው');
+    }
+    $unpaid = $isPrepaid ? 0.0 : max(0.0, round($grand - $paid, 2));
+    $cid = isset($payload['customer_id']) && is_numeric($payload['customer_id']) ? (int)$payload['customer_id'] : 0;
+    if ($unpaid > 0 && $cid <= 0) {
+        throw new Exception('በብድር ለተሸጠ ሽያጭ ደንበኛ ያስፈልጋል');
+    }
+    $payload['items'] = $items;
+    $payload['subtotal'] = $subtotal;
+    $payload['discount'] = $discount;
+    $payload['grand_total'] = $grand;
+    $payload['unpaid_balance'] = $unpaid;
+    $payload['payment_status'] = $unpaid > 0 ? 'credit' : 'paid';
+    $payload['customer_id'] = $cid > 0 ? $cid : null;
+}
+
 $user = get_authenticated_user();
 $pdo = get_db_connection();
 
@@ -59,6 +125,15 @@ try {
         // server-side (attempts count toward the 10x lockout, like online).
         // Customer is forced to the card owner, total recomputed from
         // items, payments[]/unpaid_balance ignored (no wallet+account+debt).
+        if ($tx_type === 'sale') {
+            try {
+                normalize_sync_sale($pdo, $payload);
+            } catch (Exception $nEx) {
+                $errors[] = ['uuid' => $tx_uuid, 'error' => $nEx->getMessage()];
+                continue;
+            }
+        }
+
         $syncPrepaid = null;
         if ($tx_type === 'sale' && (($payload['payment_method'] ?? '') === 'prepaid_card')) {
             $stmtExist = $pdo->prepare("SELECT id FROM sales WHERE uuid = :uuid");
@@ -282,6 +357,7 @@ try {
             // እንደገና መላክ ቢሆንም (retry) ምግቡ/ሬሲፒው እንዳይደገም UUID
             // ይረጋገጣል፤ ሬሲፒዎቹ ከመግባታቸው በፊት ይሰረዛሉ።
             elseif ($tx_type === 'create_recipe') {
+                $errBefore = count($errors);
                 $food_uuid = trim($payload['uuid'] ?? '');
                 $food_id = !empty($payload['food_id']) ? (int)$payload['food_id'] : 0;
                 $name_am = trim($payload['name_am'] ?? '');
@@ -404,7 +480,9 @@ try {
                 } else {
                     $errors[] = ['uuid' => $tx_uuid, 'error' => 'የምግብ ስም ወይም ግብዓቶች አልተገኙም (create_recipe)'];
                 }
-                $synced_uuids[] = $tx_uuid;
+                if (count($errors) === $errBefore) {
+                    $synced_uuids[] = $tx_uuid;
+                }
             }
 
             // 2. እቃ መረከቢያ (Goods Receiving / Purchase Sync)
@@ -412,6 +490,48 @@ try {
                 $stmtCheck = $pdo->prepare("SELECT id FROM purchases WHERE uuid = :uuid");
                 $stmtCheck->execute([':uuid' => $tx_uuid]);
                 if (!$stmtCheck->fetch()) {
+                    $pItems = $payload['items'] ?? [];
+                    if (!is_array($pItems) || count($pItems) === 0) {
+                        throw new Exception('የርክክብ እቃዎች አልተገኙም');
+                    }
+                    $pTotal = 0.0;
+                    foreach ($pItems as $pi) {
+                        $pq = (float)($pi['quantity'] ?? 0);
+                        $pp = (float)($pi['unit_price'] ?? 0);
+                        if ((int)($pi['product_id'] ?? 0) <= 0 || $pq <= 0 || $pp < 0) {
+                            throw new Exception('የርክክብ እቃ መጠን ወይም ዋጋ ትክክል አይደለም');
+                        }
+                        $pTotal += round($pq * $pp, 2);
+                    }
+                    $pAdd = max(0.0, (float)($payload['additional_cost'] ?? 0.0));
+                    $pGrand = round($pTotal + $pAdd, 2);
+                    $pPaid = max(0.0, (float)($payload['paid_amount'] ?? 0.0));
+                    if ($pPaid > $pGrand + 0.005) {
+                        throw new Exception('የተከፈለው ገንዘብ ከጠቅላላ የግዢ ዋጋ በላይ ነው');
+                    }
+                    $pUnpaid = max(0.0, round($pGrand - $pPaid, 2));
+                    if (empty($payload['supplier_id']) && !empty($payload['new_supplier_name'])) {
+                        $pdo->prepare("INSERT INTO contacts (uuid, type, name, phone, address, outstanding_balance, created_at) VALUES (:uuid, 'supplier', :name, :phone, :addr, 0, NOW())")
+                            ->execute([
+                                ':uuid'  => 'sup-' . bin2hex(random_bytes(8)),
+                                ':name'  => trim((string)$payload['new_supplier_name']),
+                                ':phone' => trim((string)($payload['new_supplier_phone'] ?? '')),
+                                ':addr'  => trim((string)($payload['new_supplier_address'] ?? ''))
+                            ]);
+                        $payload['supplier_id'] = (int)$pdo->lastInsertId();
+                    }
+                    if ($pUnpaid > 0 && empty($payload['supplier_id'])) {
+                        throw new Exception('ያልተከፈለ ዕዳ ላለው ርክክብ አቅራቢ ያስፈልጋል');
+                    }
+                    if ($pPaid > 0 && empty($payload['payment_account_id'])) {
+                        throw new Exception('የተከፈለበት አካውንት አልተገለጸም');
+                    }
+                    $payload['total_amount'] = round($pTotal, 2);
+                    $payload['additional_cost'] = $pAdd;
+                    $payload['grand_total'] = $pGrand;
+                    $payload['paid_amount'] = $pPaid;
+                    $payload['unpaid_balance'] = $pUnpaid;
+                    $payload['payment_status'] = $pUnpaid <= 0 ? 'paid' : ($pPaid > 0 ? 'partial' : 'credit');
                     $stmtPur = $pdo->prepare("
                         INSERT INTO purchases (uuid, supplier_id, purchase_date, total_amount, additional_cost, grand_total, paid_amount, unpaid_balance, payment_status, payment_account_id, notes, created_by, created_at)
                         VALUES (:uuid, :sup_id, :pdate, :tot, :add_cost, :grand, :paid, :unpaid, :p_status, :acc_id, :notes, :created_by, NOW())
@@ -530,6 +650,9 @@ try {
                 $stmtCheck = $pdo->prepare("SELECT id FROM expenses WHERE uuid = :uuid");
                 $stmtCheck->execute([':uuid' => $tx_uuid]);
                 if (!$stmtCheck->fetch()) {
+                    if ((float)($payload['amount'] ?? 0) <= 0 || (int)($payload['category_id'] ?? 0) <= 0 || (int)($payload['account_id'] ?? 0) <= 0) {
+                        throw new Exception('የወጪ መጠን፣ ምድብ ወይም አካውንት ትክክል አይደለም');
+                    }
                     $stmtExp = $pdo->prepare("
                         INSERT INTO expenses (uuid, category_id, account_id, amount, expense_date, department, description, created_by, created_at)
                         VALUES (:uuid, :cat_id, :acc_id, :amt, :edate, 'general', :desc, :created_by, NOW())
@@ -563,6 +686,9 @@ try {
                 $stmtCheck = $pdo->prepare("SELECT id FROM withdrawals WHERE uuid = :uuid");
                 $stmtCheck->execute([':uuid' => $tx_uuid]);
                 if (!$stmtCheck->fetch()) {
+                    if ((float)($payload['amount'] ?? 0) <= 0 || (int)($payload['account_id'] ?? 0) <= 0) {
+                        throw new Exception('የመውጣት መጠን ወይም አካውንት ትክክል አይደለም');
+                    }
                     $stmtWth = $pdo->prepare("
                         INSERT INTO withdrawals (uuid, account_id, amount, withdrawal_date, reason, recipient_name, notes, created_by, created_at)
                         VALUES (:uuid, :acc_id, :amt, :wdate, :reason, :rec, :notes, :created_by, NOW())

@@ -15,6 +15,9 @@ $pdo = get_db_connection();
 $action = $_GET['action'] ?? 'status';
 
 $closing_date = $_GET['date'] ?? date('Y-m-d');
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$closing_date)) {
+    send_error('ትክክለኛ ቀን ያስገቡ (YYYY-MM-DD)');
+}
 
 // 1. የዕለቱን የሂሳብ ሁኔታ ማጠቃለያ (Get Daily Status) — የዕለት ሠራተኞች ሁሉ (worker ጭምር)
 if ($action === 'status') {
@@ -118,6 +121,12 @@ if ($action === 'close') {
     $stmtWth = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM withdrawals WHERE DATE(withdrawal_date) = :d");
     $stmtWth->execute([':d' => $closing_date]);
     $day_withdrawals = (float)$stmtWth->fetchColumn();
+
+    $stmtAlready = $pdo->prepare('SELECT id FROM daily_closings WHERE closing_date = :d AND is_reopened = 0');
+    $stmtAlready->execute([':d' => $closing_date]);
+    if ($stmtAlready->fetch()) {
+        send_error('የዚህ ቀን ሂሳብ አስቀድሞ ተዘግቷል፤ እንደገና ለመዝጋት ዋና አስተዳዳሪ መጀመሪያ ዳግም መክፈት አለበት');
+    }
 
     $uuid = 'cls-' . bin2hex(random_bytes(8));
 

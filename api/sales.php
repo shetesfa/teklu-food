@@ -104,7 +104,7 @@ if ($action === 'create') {
     $uuid = $data['uuid'] ?? ('sal-' . bin2hex(random_bytes(8)));
     $customer_id = !empty($data['customer_id']) ? (int)$data['customer_id'] : null;
     $sale_date = $data['sale_date'] ?? date('Y-m-d H:i:s');
-    $discount = (float)($data['discount'] ?? 0.0);
+    $discount = max(0.0, round((float)($data['discount'] ?? 0.0), 2));
     $items = $data['items'] ?? [];
     $payments = $data['payments'] ?? []; // [{'account_id': 1, 'amount': 250}, ...]
     $payment_method = $data['payment_method'] ?? 'cash';
@@ -156,7 +156,7 @@ if ($action === 'create') {
         }
 
         $prodInfo = $dbProducts[$pid];
-        $u_price = isset($it['unit_price']) ? (float)$it['unit_price'] : (float)$prodInfo['selling_price'];
+        $u_price = (float)$prodInfo['selling_price']; // ዋጋ ሁልጊዜ ከሰርቨር ዳታቤዝ ነው (ከደንበኛው መሳሪያ አይታመንም)
         $item_total = round($qty * $u_price, 2);
         $subtotal += $item_total;
 
@@ -239,7 +239,11 @@ if ($action === 'create') {
         }
     }
 
-    $grand_total = max(0.0, $subtotal - $discount);
+    if ($discount > $subtotal + 0.005) {
+        send_error('ቅናሹ ከንዑስ ድምር መብለጥ የለበትም');
+    }
+    $subtotal = round($subtotal, 2);
+    $grand_total = max(0.0, round($subtotal - $discount, 2));
 
     // የተከፈለ ድምር
     $total_paid = 0.0;
@@ -250,6 +254,9 @@ if ($action === 'create') {
         }
     }
 
+    if ($payment_method !== 'prepaid_card' && $total_paid > $grand_total + 0.005) {
+        send_error('የተከፈለው ገንዘብ ከጠቅላላ ድምር መብለጥ የለበትም');
+    }
     $payment_status = ($total_paid >= $grand_total) ? 'paid' : 'credit';
     $unpaid_balance = max(0.0, $grand_total - $total_paid);
 
@@ -270,7 +277,7 @@ if ($action === 'create') {
         // PIN ማረጋገጥ (10 ጊዜ ከተሳሳተ ካርዱ ከዚህ Transaction ውጭ በራስ-ሰር ይታገዳል)
         $pinCheck = verify_card_pin_and_track($pdo, $prepaidCard, $cardPin, $user['id']);
         if (!$pinCheck['ok']) {
-            send_error($pinCheck['error'], $pinCheck['blocked'] ? 403 : 401);
+            send_error($pinCheck['error'], $pinCheck['blocked'] ? 403 : 422);
         }
 
         $customer_id = (int)$prepaidCard['customer_id'];

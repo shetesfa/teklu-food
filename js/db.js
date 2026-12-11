@@ -1,3 +1,9 @@
+function localNow() {
+  const n = new Date();
+  const p = (v) => String(v).padStart(2, '0');
+  return n.getFullYear() + '-' + p(n.getMonth() + 1) + '-' + p(n.getDate()) + ' ' + p(n.getHours()) + ':' + p(n.getMinutes()) + ':' + p(n.getSeconds());
+}
+
 /**
  * ተክሉ ፉድ እና ቢዝነስ ማኔጅመንት (Teklu Food & Business Management)
  * የአካባቢ ዳታቤዝ እና የኦፍላይን ማከማቻ ሞተር (IndexedDB Manager - Offline-First)
@@ -478,7 +484,7 @@ const DB = {
     const offlineSaleRecord = {
       id: 'local-' + Date.now(),
       receipt_number: 'REC-OFF-' + Math.floor(1000 + Math.random() * 9000),
-      sale_date: new Date().toISOString().replace('T', ' ').substring(0, 19),
+      sale_date: localNow(),
       grand_total: parseFloat(salePayload.grand_total),
       paid_amount: paid,
       total_paid: paid, // showReceipt() reads total_paid for the receipt
@@ -520,8 +526,8 @@ const DB = {
 
     // 2. የተከፈለውን ከፋይናንስ አካውንት መቀነስ
     const paid = parseFloat(receivingPayload.paid_amount || 0);
-    if (paid > 0 && receivingPayload.account_id) {
-      await this._adjustAccountBalance(parseInt(receivingPayload.account_id), -paid);
+    if (paid > 0 && (receivingPayload.account_id || receivingPayload.payment_account_id)) {
+      await this._adjustAccountBalance(parseInt(receivingPayload.account_id || receivingPayload.payment_account_id), -paid);
     }
 
     // 3. ያልተከፈለውን ዕዳ በአቅራቢው ላይ መደመር
@@ -535,7 +541,7 @@ const DB = {
       id: 'local-rec-' + Date.now(),
       supplier_name: receivingPayload.supplier_name || 'አቅራቢ',
       supplier_id: receivingPayload.supplier_id,
-      purchase_date: new Date().toISOString().replace('T', ' ').substring(0, 19),
+      purchase_date: localNow(),
       grand_total: parseFloat(receivingPayload.grand_total),
       paid_amount: paid,
       unpaid_balance: unpaid,
@@ -579,7 +585,7 @@ const DB = {
       recipient_name: withdrawalPayload.recipient_name,
       reason: withdrawalPayload.reason,
       account_name: withdrawalPayload.account_name || 'ጥሬ ገንዘብ',
-      withdrawal_date: new Date().toISOString().replace('T', ' ').substring(0, 19),
+      withdrawal_date: localNow(),
       is_offline: true,
       created_at: new Date().toISOString()
     };
@@ -617,7 +623,7 @@ const DB = {
       category_name: expensePayload.category_name || 'የስራ ማስኬጃ',
       description: expensePayload.description,
       account_name: expensePayload.account_name || 'ጥሬ ገንዘብ',
-      expense_date: new Date().toISOString().replace('T', ' ').substring(0, 19),
+      expense_date: localNow(),
       is_offline: true,
       created_at: new Date().toISOString()
     };

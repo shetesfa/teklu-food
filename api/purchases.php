@@ -140,7 +140,13 @@ if ($action === 'create') {
         }
         $total_items_amount += round($qty * $price, 2);
     }
+    if ($additional_cost < 0 || $paid_amount < 0) {
+        send_error('የተጨማሪ ወጪ ወይም የተከፈለ መጠን አሉታዊ መሆን አይችልም');
+    }
     $grand_total = round($total_items_amount + $additional_cost, 2);
+    if ($paid_amount > $grand_total + 0.005) {
+        send_error('የተከፈለው ገንዘብ ከጠቅላላ የግዢ ዋጋ መብለጥ የለበትም');
+    }
 
     // የክፍያ እና የዕዳ ስሌት
     $unpaid_balance = max(0.0, round($grand_total - $paid_amount, 2));

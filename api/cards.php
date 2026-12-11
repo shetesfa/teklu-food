@@ -77,7 +77,7 @@ if ($action === 'public_verify_pin') {
 
     $check = verify_card_pin_and_track($pdo, $card, $pin, null);
     if (!$check['ok']) {
-        send_error($check['error'], $check['blocked'] ? 403 : 401);
+        send_error($check['error'], $check['blocked'] ? 403 : 422);
     }
 
     // የቅርብ ጊዜ 15 ግብይቶች (ለደንበኛው ብቻ)

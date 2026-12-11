@@ -254,6 +254,18 @@ if ($action === 'adjust_stock') {
         send_error('እባክዎ ምርት፣ መጠን እና የማስተካከያ ምክንያት ማስገባት ግዴታ ነው');
     }
 
+    if (!in_array($adjustment_type, ['increase', 'decrease', 'wastage'], true)) {
+        send_error('የማስተካከያ ዓይነት ትክክል አይደለም');
+    }
+    if ($adjustment_type !== 'increase') {
+        $stmtAv = $pdo->prepare('SELECT COALESCE(SUM(quantity), 0) FROM stock_levels WHERE product_id = :id');
+        $stmtAv->execute([':id' => $product_id]);
+        $avail = (float)$stmtAv->fetchColumn();
+        if ($quantity > $avail + 0.0001) {
+            send_error('ያለው ክምችት ' . $avail . ' ብቻ ነው፤ ከዚህ በላይ መቀነስ አይቻልም');
+        }
+    }
+
     $company_loc_id = 1;
     $pdo->beginTransaction();
     try {

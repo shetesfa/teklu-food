@@ -297,6 +297,9 @@ if ($action === 'make_payment') {
     }
 
     // በፋይናንስ አካውንቱ በቂ ገንዘብ መኖሩን ማረጋገጥ
+    if ($amount > $currentDebt + 0.005) {
+        send_error('የሚከፈለው መጠን ከቀሪው ዕዳ (' . number_format($currentDebt, 2) . ' ETB) መብለጥ የለበትም');
+    }
     $stmtBal = $pdo->prepare("SELECT current_balance, name_am FROM financial_accounts WHERE id = :id");
     $stmtBal->execute([':id' => $account_id]);
     $accRow = $stmtBal->fetch();

@@ -169,6 +169,14 @@ if ($action === 'save_recipe') {
         ];
     }
 
+        if ($food_id > 0) {
+        $stmtFood = $pdo->prepare('SELECT COUNT(*) FROM recipes WHERE parent_product_id = :id');
+        $stmtFood->execute([':id' => $food_id]);
+        if ((int)$stmtFood->fetchColumn() === 0) {
+            send_error('ይህ ምርት ምግብ አይደለም፤ እንደ ምግብ ማስተካከል አይቻልም');
+        }
+    }
+
     $pdo->beginTransaction();
     try {
         if ($food_id > 0) {
