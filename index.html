@@ -82,7 +82,7 @@
       <button class="sidebar-link" id="nav-pos" onclick="switchPage('page-pos', this)">
         <span data-i18n="navSales">ሽያጭ (POS)</span>
       </button>
-      <button class="sidebar-link" id="nav-debts" onclick="switchPage('page-customer-debts', this)">
+      <button class="sidebar-link" id="nav-debts" style="display:none" onclick="switchPage('page-customer-debts', this)">
         <span data-i18n="navCustomerDebts">የደንበኛ ዱቤ</span>
       </button>
       <button class="sidebar-link" id="nav-prepaid-cards" onclick="switchPage('page-prepaid-cards', this)">
@@ -354,7 +354,6 @@
               <option value="telebirr">ቴሌብር (Telebirr)</option>
               <option value="cbe">የኢትዮጵያ ንግድ ባንክ (CBE)</option>
               <option value="mixed">ድብልቅ ክፍያ (Mixed)</option>
-              <option value="credit">በብድር (Credit Sale)</option>
             </select>
           </div>
 
@@ -651,7 +650,7 @@
         <div style="display:flex; flex-direction:column; gap:8px;">
           <button class="btn btn-secondary" id="btn-reports-menu" onclick="showSubModule('sub-reports')">የፋይናንስና የትርፍ ሪፖርቶች (P&L)</button>
           <button class="btn btn-secondary" id="btn-closing-menu" onclick="showSubModule('sub-closing')">ዕለታዊ ሂሳብ መዝጊያ (Daily Closing)</button>
-          <button class="btn btn-secondary" id="btn-customers-menu" onclick="switchPage('page-customer-debts')">የደንበኛ ዱቤ</button>
+          <button class="btn btn-secondary" id="btn-customers-menu" style="display:none" onclick="switchPage('page-customer-debts')">የደንበኛ ዱቤ</button>
           <button class="btn btn-secondary" id="btn-prepaid-cards-menu" onclick="switchPage('page-prepaid-cards')">የቅድመ-ክፍያ ካርዶች (Prepaid Cards)</button>
           <button class="btn btn-secondary" id="btn-cash-withdrawal-menu" onclick="switchPage('page-withdrawals')">ገንዘብ መውጣት</button>
           <button class="btn btn-secondary" id="btn-expenses-menu" onclick="switchPage('page-expenses')">ወጪዎች</button>

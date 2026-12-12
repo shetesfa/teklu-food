@@ -86,8 +86,9 @@ function openPosQrScanner() {
       _posQrScanner.stop().catch(() => {});
     }
     _posQrScanner = new Html5Qrcode('pos-qr-reader');
+    const camCfg = { facingMode: 'environment' };
     _posQrScanner.start(
-      { facingMode: 'environment' },
+      camCfg,
       { fps: 10, qrbox: { width: 220, height: 220 } },
       async (decodedText) => {
         const token = extractQrToken(decodedText);
@@ -97,8 +98,24 @@ function openPosQrScanner() {
         }
       },
       () => {}
-    ).catch(() => {
-      if (msgEl) msgEl.textContent = 'ካሜራ መክፈት አልተቻለም (ፈቃድ ይስጡ ወይም ከታች የካርድ ቁጥር ያስገቡ)';
+    ).catch(async () => {
+      // የኋላ ካሜራ ካልተገኘ (ኮምፒውተር/ሌላ ስልክ) ማንኛውንም ካሜራ ሞክር
+      try {
+        const cams = await Html5Qrcode.getCameras();
+        if (cams && cams.length > 0) {
+          _posQrScanner = new Html5Qrcode('pos-qr-reader');
+          await _posQrScanner.start(cams[cams.length - 1].id, { fps: 10, qrbox: { width: 220, height: 220 } },
+            async (decodedText) => {
+              const token = extractQrToken(decodedText);
+              if (token) { await closePosQrScanner(); await lookupPosCardByQr(token); }
+            }, () => {});
+          return;
+        }
+      } catch (e2) {}
+      const secure = window.isSecureContext;
+      if (msgEl) msgEl.textContent = secure
+        ? 'ካሜራ መክፈት አልተቻለም (ለአሳሹ የካሜራ ፈቃድ ይስጡ ወይም ከታች የካርድ ቁጥር ያስገቡ)'
+        : 'ካሜራ የሚሰራው በ https ብቻ ነው፤ ከታች የካርድ ቁጥር ያስገቡ';
     });
   } catch (e) {
     if (msgEl) msgEl.textContent = 'ካሜራ አልተገኘም፤ ከታች የካርድ ቁጥር ያስገቡ።';

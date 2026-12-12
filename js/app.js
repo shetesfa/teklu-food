@@ -726,11 +726,6 @@ async function submitSale() {
     return;
   }
 
-  if (method === 'credit' && !customerId) {
-    _activeSubmitLocks.delete('sale');
-    showPosStatus('በብድር ለመሸጥ እባክዎ ደንበኛ ይምረጡ', true);
-    return;
-  }
 
   // ክፍያዎችን ማዘጋጀት
   let payments = [];
@@ -770,6 +765,11 @@ async function submitSale() {
   });
 
   const paidAmount = payments.reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+  if (paidAmount < grandTotal - 0.005) {
+    alert('ዱቤ አይፈቀድም፤ ሙሉ ክፍያ ያስፈልጋል (ወይም የቅድመ-ክፍያ ካርድ ይጠቀሙ)');
+    _activeSubmitLocks.delete('sale');
+    return;
+  }
   if (paidAmount > grandTotal + 0.005) {
     alert('የተከፈለው ገንዘብ ከጠቅላላ ድምር መብለጥ የለበትም');
     _activeSubmitLocks.delete('sale');

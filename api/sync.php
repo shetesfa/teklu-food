@@ -67,8 +67,8 @@ function normalize_sync_sale(PDO $pdo, array &$payload): void {
     }
     $unpaid = $isPrepaid ? 0.0 : max(0.0, round($grand - $paid, 2));
     $cid = isset($payload['customer_id']) && is_numeric($payload['customer_id']) ? (int)$payload['customer_id'] : 0;
-    if ($unpaid > 0 && $cid <= 0) {
-        throw new Exception('በብድር ለተሸጠ ሽያጭ ደንበኛ ያስፈልጋል');
+    if ($unpaid > 0) {
+        throw new Exception('ዱቤ አይፈቀድም፤ ሽያጩ ሙሉ ክፍያ ያስፈልገዋል');
     }
     $payload['items'] = $items;
     $payload['subtotal'] = $subtotal;

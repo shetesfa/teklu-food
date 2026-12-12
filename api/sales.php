@@ -257,6 +257,9 @@ if ($action === 'create') {
     if ($payment_method !== 'prepaid_card' && $total_paid > $grand_total + 0.005) {
         send_error('የተከፈለው ገንዘብ ከጠቅላላ ድምር መብለጥ የለበትም');
     }
+    if ($payment_method !== 'prepaid_card' && $total_paid < $grand_total - 0.005) {
+        send_error('ዱቤ አይፈቀድም፤ ሙሉ ክፍያ ያስፈልጋል ወይም የቅድመ-ክፍያ ካርድ ይጠቀሙ');
+    }
     $payment_status = ($total_paid >= $grand_total) ? 'paid' : 'credit';
     $unpaid_balance = max(0.0, $grand_total - $total_paid);
 
