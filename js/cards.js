@@ -16,9 +16,14 @@ function escHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+// QR በስልክ ካሜራ ሲቃኝ ገጽ እንዲከፍት ሙሉ https አድራሻ ያስፈልጋል።
+// ሲስተሙ በኮምፒውተር (localhost) ከተከፈተ የሚታተመው የ Render አድራሻ ነው።
+const CARD_PUBLIC_BASE = 'https://teklu-food.onrender.com';
 function buildCardQrUrl(qrToken) {
+  const isLocal = /^(localhost|127\.|192\.168\.|10\.)/.test(window.location.hostname) || window.location.protocol === 'file:';
   const basePath = window.location.pathname.replace(/\/[^/]*$/, '');
-  return `${window.location.origin}${basePath}/card.html?token=${encodeURIComponent(qrToken)}`;
+  const base = isLocal ? CARD_PUBLIC_BASE : `${window.location.origin}${basePath}`;
+  return `${base}/card.html?token=${encodeURIComponent(qrToken)}`;
 }
 
 function extractQrToken(rawText) {
