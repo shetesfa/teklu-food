@@ -671,57 +671,194 @@ async function handleReplaceCard(e) {
 // =========================================================================
 // 5. PVC የፕላስቲክ ካርድ ዲዛይን እና CR80 Print-Ready PDF Generator
 // =========================================================================
-function openCardDesignModal(cardId) {
-  const card = (window.globalPrepaidCards || []).find((c) => c.id === cardId);
-  if (!card) return;
-  _currentDesignCard = card;
+const CARD_PX_W = 1011; // 85.6mm @ 300dpi
+const CARD_PX_H = 638;  // 53.98mm @ 300dpi
+const CARD_FONT = '"Noto Sans Ethiopic","Abyssinica SIL","Nyala","Segoe UI",Roboto,Arial,sans-serif';
 
-  document.getElementById('preview-card-name').textContent = card.customer_name || '';
-  document.getElementById('preview-card-phone').textContent = card.customer_phone || '';
-  document.getElementById('preview-card-number').textContent = card.card_number || '';
-
-  const img = document.getElementById('preview-card-photo');
-  const av = document.getElementById('preview-card-avatar');
-  if (card.photo_url) {
-    img.src = './' + card.photo_url;
-    img.style.display = 'block';
-    av.style.display = 'none';
-  } else {
-    img.style.display = 'none';
-    av.style.display = 'flex';
-    av.textContent = (card.customer_name || '?').charAt(0).toUpperCase();
-  }
-
-  const qrEl = document.getElementById('preview-card-qr');
-  qrEl.innerHTML = '';
-  if (typeof QRCode !== 'undefined') {
-    new QRCode(qrEl, {
-      text: buildCardQrUrl(card.qr_token),
-      width: 66,
-      height: 66,
-      colorDark: '#0f172a',
-      colorLight: '#ffffff',
-      correctLevel: QRCode.CorrectLevel.M
-    });
-  }
-
-  openModal('modal-card-design');
+function _rr(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }
 
-function _loadImgAsDataUrl(url) {
+function _spaced(ctx, text, x, y, spacing, align) {
+  if ('letterSpacing' in ctx) {
+    ctx.letterSpacing = spacing + 'px';
+    ctx.textAlign = align || 'left';
+    ctx.fillText(text, x, y);
+    ctx.letterSpacing = '0px';
+  } else {
+    ctx.textAlign = align || 'left';
+    ctx.fillText(text, x, y);
+  }
+}
+
+function _loadImg(url) {
   return new Promise((resolve) => {
     if (!url) return resolve(null);
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      c.getContext('2d').drawImage(img, 0, 0);
-      resolve(c.toDataURL('image/jpeg', 0.92));
-    };
+    img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = url;
+  });
+}
+
+function _makeQrCanvas(text, size) {
+  return new Promise((resolve) => {
+    if (typeof QRCode === 'undefined') return resolve(null);
+    const holder = document.createElement('div');
+    holder.style.cssText = 'position:fixed; left:-9999px; top:0;';
+    document.body.appendChild(holder);
+    new QRCode(holder, { text, width: size, height: size, colorDark: '#0b1220', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+    setTimeout(() => {
+      const cv = holder.querySelector('canvas');
+      const im = holder.querySelector('img');
+      const done = (src) => { holder.remove(); resolve(src); };
+      if (cv) return done(cv);
+      if (im && im.complete) return done(im);
+      if (im) { im.onload = () => done(im); return; }
+      done(null);
+    }, 60);
+  });
+}
+
+async function renderCardFace(card, side, rounded) {
+  const W = CARD_PX_W, H = CARD_PX_H, R = rounded ? 38 : 0;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  if (R) { _rr(ctx, 0, 0, W, H, R); ctx.clip(); }
+
+  if (side === 'front') {
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, '#022c22'); g.addColorStop(0.5, '#065f46'); g.addColorStop(1, '#0b1220');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // ሞገድ ዲዛይን
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.beginPath(); ctx.arc(W - 120, -40, 360, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(52,211,153,0.10)';
+    ctx.beginPath(); ctx.arc(W - 40, H + 60, 300, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 2;
+    for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.arc(W - 120, -40, 380 + k * 34, 0.2, Math.PI * 0.9); ctx.stroke(); }
+
+    // ሎጎ
+    ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(92, 88, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#022c22'; ctx.font = `800 40px ${CARD_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('T', 92, 90);
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#ffffff'; ctx.font = `800 40px ${CARD_FONT}`;
+    _spaced(ctx, 'TEKLU FOOD HOUSE', 146, 88, 3, 'left');
+    ctx.fillStyle = 'rgba(209,250,229,0.85)'; ctx.font = `500 23px ${CARD_FONT}`;
+    ctx.fillText('ተክሉ ምግብ ቤት', 148, 120);
+
+    // PREPAID መለያ
+    _rr(ctx, W - 250, 52, 190, 58, 29);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.font = `800 26px ${CARD_FONT}`;
+    _spaced(ctx, 'PREPAID', W - 155, 91, 3, 'center');
+
+    // EMV ቺፕ
+    const cx = 70, cy = 218, cw = 124, ch = 94;
+    const cg = ctx.createLinearGradient(cx, cy, cx + cw, cy + ch);
+    cg.addColorStop(0, '#fde68a'); cg.addColorStop(0.5, '#fbbf24'); cg.addColorStop(1, '#b45309');
+    _rr(ctx, cx, cy, cw, ch, 16); ctx.fillStyle = cg; ctx.fill();
+    ctx.strokeStyle = 'rgba(120,53,15,0.55)'; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + ch / 3); ctx.lineTo(cx + cw, cy + ch / 3);
+    ctx.moveTo(cx, cy + 2 * ch / 3); ctx.lineTo(cx + cw, cy + 2 * ch / 3);
+    ctx.moveTo(cx + cw / 2, cy); ctx.lineTo(cx + cw / 2, cy + ch);
+    ctx.stroke();
+    _rr(ctx, cx + 38, cy + 26, 48, 42, 8); ctx.stroke();
+    // Contactless
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    for (let k = 0; k < 3; k++) {
+      ctx.beginPath(); ctx.arc(236, 265, 20 + k * 17, -Math.PI / 3.2, Math.PI / 3.2); ctx.stroke();
+    }
+
+    // የካርድ ቁጥር
+    ctx.fillStyle = '#ecfdf5'; ctx.font = `700 56px "Courier New",monospace`;
+    ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+    _spaced(ctx, String(card.card_number || ''), 70, 400, 5, 'left');
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+    // ስም እና ስልክ
+    ctx.fillStyle = 'rgba(167,243,208,0.85)'; ctx.font = `600 19px ${CARD_FONT}`;
+    _spaced(ctx, 'CARD HOLDER / ባለካርድ', 70, 462, 2, 'left');
+    ctx.fillStyle = '#ffffff'; ctx.font = `800 44px ${CARD_FONT}`;
+    ctx.fillText(String(card.customer_name || '').toUpperCase().slice(0, 24), 70, 520);
+    ctx.fillStyle = 'rgba(209,250,229,0.9)'; ctx.font = `500 28px "Courier New",monospace`;
+    ctx.fillText(String(card.customer_phone || ''), 70, 566);
+
+    // ፎቶ
+    const px = W - 140, py = H - 140, pr = 78;
+    const photo = card.photo_url ? await _loadImg('./' + card.photo_url) : null;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(px, py, pr + 7, 0, Math.PI * 2); ctx.fillStyle = '#a7f3d0'; ctx.fill();
+    ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.clip();
+    if (photo) {
+      const s = Math.max((pr * 2) / photo.naturalWidth, (pr * 2) / photo.naturalHeight);
+      ctx.drawImage(photo, px - (photo.naturalWidth * s) / 2, py - (photo.naturalHeight * s) / 2, photo.naturalWidth * s, photo.naturalHeight * s);
+    } else {
+      ctx.fillStyle = '#10b981'; ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+      ctx.fillStyle = '#ffffff'; ctx.font = `800 80px ${CARD_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText((card.customer_name || '?').charAt(0).toUpperCase(), px, py + 4);
+      ctx.textBaseline = 'alphabetic';
+    }
+    ctx.restore();
+  } else {
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, '#0f172a'); g.addColorStop(1, '#111827');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(16,185,129,0.07)';
+    ctx.beginPath(); ctx.arc(120, H + 40, 320, 0, Math.PI * 2); ctx.fill();
+    // ማግኔቲክ ስትሪፕ
+    ctx.fillStyle = '#020617'; ctx.fillRect(0, 56, W, 110);
+    // ፊርማ ስትሪፕ
+    _rr(ctx, 56, 200, 560, 74, 8); ctx.fillStyle = '#f8fafc'; ctx.fill();
+    ctx.fillStyle = '#334155'; ctx.font = `italic 600 28px ${CARD_FONT}`; ctx.textAlign = 'left';
+    ctx.fillText(String(card.customer_name || ''), 76, 248);
+    _rr(ctx, 636, 200, 130, 74, 8); ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.fillStyle = '#0f172a'; ctx.font = `800 26px "Courier New",monospace`; ctx.textAlign = 'center';
+    ctx.fillText('PIN', 701, 248);
+    // ህጎች
+    ctx.textAlign = 'left'; ctx.fillStyle = '#cbd5e1'; ctx.font = `500 23px ${CARD_FONT}`;
+    ctx.fillText('1. ይህ ካርድ ቅድመ-ክፍያ ብቻ ነው (ዱቤ የለውም)።', 56, 336);
+    ctx.fillText('2. PIN ሚስጥር ይጠብቁ፤ 10 ጊዜ ከተሳሳተ ካርዱ ይታገዳል።', 56, 376);
+    ctx.fillText('3. ካርዱ ከጠፋ ወዲያውኑ ምግብ ቤቱን ያሳውቁ።', 56, 416);
+    ctx.fillStyle = '#34d399'; ctx.font = `700 26px "Courier New",monospace`;
+    _spaced(ctx, 'ID: ' + String(card.card_number || ''), 56, 566, 2, 'left');
+    ctx.fillStyle = '#64748b'; ctx.font = `500 20px ${CARD_FONT}`;
+    ctx.fillText('Teklu Food House · Prepaid Membership', 56, 600);
+    // QR
+    const qrSize = 210;
+    _rr(ctx, W - 56 - qrSize - 28, 320, qrSize + 28, qrSize + 28, 18);
+    ctx.fillStyle = '#ffffff'; ctx.fill();
+    const qr = await _makeQrCanvas(buildCardQrUrl(card.qr_token), 256);
+    if (qr) ctx.drawImage(qr, W - 56 - qrSize - 14, 334, qrSize, qrSize);
+    ctx.fillStyle = '#94a3b8'; ctx.font = `600 18px ${CARD_FONT}`; ctx.textAlign = 'center';
+    ctx.fillText('ቀሪ ሂሳብ ለማየት ይቃኙ', W - 56 - (qrSize + 28) / 2, 570);
+  }
+  return cv;
+}
+
+async function openCardDesignModal(cardId) {
+  const card = (window.globalPrepaidCards || []).find((c) => c.id === cardId);
+  if (!card) return;
+  _currentDesignCard = card;
+  const wrap = document.getElementById('pvc-preview-wrap');
+  wrap.innerHTML = '<div style="color:#64748b; font-size:0.85rem; padding:20px;">በመዘጋጀት ላይ...</div>';
+  openModal('modal-card-design');
+  const [front, back] = await Promise.all([renderCardFace(card, 'front', true), renderCardFace(card, 'back', true)]);
+  wrap.innerHTML = '';
+  [front, back].forEach((cv) => {
+    cv.style.cssText = 'width:100%; max-width:400px; height:auto; border-radius:16px; box-shadow:0 12px 28px rgba(2,6,23,0.28);';
+    wrap.appendChild(cv);
   });
 }
 
@@ -731,110 +868,14 @@ async function downloadPvcCardPdf() {
     alert('የPDF ላይብረሪ አልተጫነም');
     return;
   }
-
   const card = _currentDesignCard;
   const { jsPDF } = window.jspdf;
-  // CR80 መደበኛ የፕላስቲክ ባንክ ካርድ መጠን: 85.6mm × 53.98mm
-  const doc = new jsPDF({
-    orientation: 'landscape',
-    unit: 'mm',
-    format: [85.6, 53.98]
-  });
-
-  // --- ገጽ 1: የካርዱ ፊት (Front Side) ---
-  doc.setFillColor(6, 78, 59); // Deep Emerald
-  doc.rect(0, 0, 85.6, 53.98, 'F');
-  doc.setFillColor(5, 150, 105);
-  doc.rect(0, 0, 85.6, 15, 'F');
-
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10.5);
-  doc.text('TEKLU FOOD HOUSE', 5, 7.5);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.5);
-  doc.text('PREPAID MEMBERSHIP CARD', 5, 11.8);
-
-  doc.setFillColor(255, 255, 255);
-  doc.roundedRect(64, 4, 17, 6, 1.5, 1.5, 'F');
-  doc.setTextColor(6, 78, 59);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(6.5);
-  doc.text('PREPAID', 66.5, 8.1);
-
-  // የደንበኛ ፎቶ
-  if (card.photo_url) {
-    const photoData = await _loadImgAsDataUrl('./' + card.photo_url);
-    if (photoData) {
-      doc.setFillColor(255, 255, 255);
-      doc.roundedRect(4.5, 19.5, 19, 22, 2, 2, 'F');
-      doc.addImage(photoData, 'JPEG', 5, 20, 18, 21);
-    }
-  } else {
-    doc.setFillColor(16, 185, 129);
-    doc.roundedRect(5, 20, 18, 21, 2, 2, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(14);
-    doc.text((card.customer_name || '?').charAt(0).toUpperCase(), 11.5, 33);
-  }
-
-  // የደንበኛ መረጃ
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
-  doc.text(String(card.customer_name || ''), 26, 25, { maxWidth: 34 });
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
-  doc.setTextColor(209, 250, 229);
-  doc.text(String(card.customer_phone || ''), 26, 31);
-
-  doc.setFont('courier', 'bold');
-  doc.setFontSize(8.2);
-  doc.setTextColor(167, 243, 208);
-  doc.text(String(card.card_number || ''), 26, 39);
-
-  // QR ኮድ (ከ Preview canvas ወይም img)
-  const qrCanvas = document.querySelector('#preview-card-qr canvas');
-  const qrImg = document.querySelector('#preview-card-qr img');
-  let qrDataUrl = null;
-  if (qrCanvas) qrDataUrl = qrCanvas.toDataURL('image/png');
-  else if (qrImg && qrImg.src) qrDataUrl = qrImg.src;
-
-  if (qrDataUrl) {
-    doc.setFillColor(255, 255, 255);
-    doc.roundedRect(61.5, 19, 20, 20, 1.5, 1.5, 'F');
-    doc.addImage(qrDataUrl, 'PNG', 62.5, 20, 18, 18);
-  }
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(5.8);
-  doc.setTextColor(167, 243, 208);
-  doc.text('Scan QR to check balance with PIN | Valid at Teklu Food House', 5, 49.5);
-
-  // --- ገጽ 2: የካርዱ ጀርባ (Back Side) ---
+  // CR80 መደበኛ የፕላስቲክ ካርድ: 85.6mm × 53.98mm
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [85.6, 53.98] });
+  const front = await renderCardFace(card, 'front', false);
+  doc.addImage(front.toDataURL('image/png'), 'PNG', 0, 0, 85.6, 53.98);
   doc.addPage([85.6, 53.98], 'landscape');
-  doc.setFillColor(15, 23, 42);
-  doc.rect(0, 0, 85.6, 53.98, 'F');
-  doc.setFillColor(30, 41, 59);
-  doc.rect(0, 6, 85.6, 9, 'F');
-
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  doc.text('TEKLU FOOD HOUSE - PREPAID CARD', 5, 22);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.5);
-  doc.setTextColor(203, 213, 225);
-  doc.text('1. This card is strictly PREPAID ONLY (No credit/postpaid).', 5, 28);
-  doc.text('2. Keep your PIN confidential. 10 wrong PINs will block the card.', 5, 32.5);
-  doc.text('3. If lost, contact Teklu Food House immediately to block & replace.', 5, 37);
-
-  doc.setFont('courier', 'bold');
-  doc.setFontSize(8);
-  doc.setTextColor(52, 211, 153);
-  doc.text(`CARD ID: ${card.card_number}`, 5, 47);
-
+  const back = await renderCardFace(card, 'back', false);
+  doc.addImage(back.toDataURL('image/png'), 'PNG', 0, 0, 85.6, 53.98);
   doc.save(`Teklu-Card-${card.card_number}.pdf`);
 }
