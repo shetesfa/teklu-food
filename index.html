@@ -82,9 +82,6 @@
       <button class="sidebar-link" id="nav-pos" onclick="switchPage('page-pos', this)">
         <span data-i18n="navSales">ሽያጭ (POS)</span>
       </button>
-      <button class="sidebar-link" id="nav-debts" style="display:none" onclick="switchPage('page-customer-debts', this)">
-        <span data-i18n="navCustomerDebts">የደንበኛ ዱቤ</span>
-      </button>
       <button class="sidebar-link" id="nav-prepaid-cards" onclick="switchPage('page-prepaid-cards', this)">
         <span>የቅድመ-ክፍያ ካርዶች</span>
         <span id="nav-cards-alert-badge" class="badge-count" style="display:none; background:#dc2626; color:#fff; margin-left:4px;">0</span>
@@ -257,10 +254,6 @@
             <div class="stat-label" data-i18n="supplierDebt">ለአቅራቢ የሚከፈል ዕዳ</div>
             <div id="dash-supplier-debt" class="stat-value danger">0.00 ETB</div>
           </div>
-          <div class="stat-box highlight">
-            <div class="stat-label" data-i18n="customerDebt">ከደንበኛ የሚሰበሰብ ዱቤ</div>
-            <div id="dash-customer-debt" class="stat-value primary">0.00 ETB</div>
-          </div>
         </div>
       </div>
     </section>
@@ -373,58 +366,11 @@
             </div>
           </div>
 
-          <!-- ደንበኛ (በብድር ሲሸጥ ብቻ የሚታይ) -->
-          <div id="pos-customer-box" style="display:none; margin-top:10px; background:#fef2f2; border:1px solid #fecaca; padding:10px; border-radius:var(--radius-sm);">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-              <label class="form-label" style="color:#991b1b; font-weight:700; margin-bottom:0;">የዱቤ ደንበኛ ይምረጡ (ግዴታ)</label>
-            </div>
-            <select id="pos-customer-select" class="form-control" style="background:#fff;">
-              <option value="">-- ደንበኛ ይምረጡ --</option>
-            </select>
-            <button type="button" class="btn btn-outline-primary btn-sm" onclick="openModal('modal-new-customer')" style="margin-top:6px; width:100%; font-size:0.8rem;">+ አዲስ ደንበኛ መዝግብ</button>
-          </div>
-
           <div style="margin-top:14px;">
             <button id="btn-confirm-sale" class="btn btn-primary" onclick="submitSale()" data-i18n="confirmSale">ሽያጩን አረጋግጥ</button>
           </div>
           <!-- የሽያጭ ሁኔታ መልእክት (ከመስመር ውጭ ሲሆን alert() ምትክ እዚህ ይታያል) -->
           <div id="pos-status-msg" style="margin-top:10px; font-size:0.9rem; font-weight:700;"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- -----------------------------------------------------------------------
-         ገጽ 2.1: የደንበኛ ዱቤ መቆጣጠሪያ (Customer Debts & Credit Ledger Page)
-         ----------------------------------------------------------------------- -->
-    <section id="page-customer-debts" class="page">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
-        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-main);">የደንበኞች ዱቤ እና የብድር መቆጣጠሪያ</h3>
-        <button class="btn btn-primary btn-sm" onclick="openModal('modal-new-customer')">+ አዲስ ደንበኛ መዝግብ</button>
-      </div>
-
-      <!-- የዱቤ ማጠቃለያ ካርዶች -->
-      <div class="stats-grid" style="margin-bottom:12px;">
-        <div class="stat-box danger-highlight">
-          <div class="stat-label">ጠቅላላ በደንበኞች ላይ ያለ ቀሪ ዱቤ</div>
-          <div id="cust-total-unpaid-debt" class="stat-value danger" style="font-size:1.2rem;">0.00 ETB</div>
-        </div>
-        <div class="stat-box highlight">
-          <div class="stat-label">የዱቤ ደንበኞች ብዛት</div>
-          <div id="cust-total-debtors-count" class="stat-value primary">0 ደንበኞች</div>
-        </div>
-      </div>
-
-      <!-- የደንበኞች ዝርዝር ካርድ -->
-      <div class="card">
-        <div class="card-header-clean">
-          <div class="card-title"><span>የደንበኞች እና የዱቤ መዝገብ</span></div>
-          <span id="cust-badge-count" class="badge-tag neutral">0 ደንበኞች</span>
-        </div>
-
-        <input type="text" id="cust-search-input" class="form-control" placeholder="ደንበኛ በስም ወይም በስልክ ፈልግ..." oninput="filterCustomerDebtsList()" style="margin-bottom:10px;">
-
-        <div id="customer-debts-list-container">
-          <!-- በ JS በካርድ መልክ ይሞላል -->
         </div>
       </div>
     </section>
@@ -650,7 +596,6 @@
         <div style="display:flex; flex-direction:column; gap:8px;">
           <button class="btn btn-secondary" id="btn-reports-menu" onclick="showSubModule('sub-reports')">የፋይናንስና የትርፍ ሪፖርቶች (P&L)</button>
           <button class="btn btn-secondary" id="btn-closing-menu" onclick="showSubModule('sub-closing')">ዕለታዊ ሂሳብ መዝጊያ (Daily Closing)</button>
-          <button class="btn btn-secondary" id="btn-customers-menu" style="display:none" onclick="switchPage('page-customer-debts')">የደንበኛ ዱቤ</button>
           <button class="btn btn-secondary" id="btn-prepaid-cards-menu" onclick="switchPage('page-prepaid-cards')">የቅድመ-ክፍያ ካርዶች (Prepaid Cards)</button>
           <button class="btn btn-secondary" id="btn-cash-withdrawal-menu" onclick="switchPage('page-withdrawals')">ገንዘብ መውጣት</button>
           <button class="btn btn-secondary" id="btn-expenses-menu" onclick="switchPage('page-expenses')">ወጪዎች</button>
@@ -719,20 +664,6 @@
           </div>
           <button id="btn-close-day" class="btn btn-primary" onclick="submitDailyClosing()">የዕለቱን ሂሳብ ዝጋ</button>
           <div id="closing-status-msg" style="margin-top:10px; font-size:0.9rem; font-weight:700;"></div>
-        </div>
-      </div>
-
-      <!-- ንዑስ ሞጁል 3: ደንበኞች -->
-      <div id="sub-customers" class="sub-module" style="display:none;">
-        <div class="card">
-          <div class="card-header-clean">
-            <div class="card-title"><span>ደንበኞች እና የብድር ዝርዝር</span></div>
-            <button class="btn btn-secondary btn-sm" onclick="hideSubModules()">ዝጋ</button>
-          </div>
-          <button class="btn btn-primary btn-sm" style="margin-bottom:10px;" onclick="openModal('modal-new-customer')">+ አዲስ ደንበኛ</button>
-          <div id="customers-cards-container">
-            <!-- በ JS ይሞላል -->
-          </div>
         </div>
       </div>
 
@@ -1299,74 +1230,6 @@
       <div style="display:flex; gap:8px;">
         <button class="btn btn-secondary" onclick="closeModal('modal-receipt')" data-i18n="close">ዝጋ</button>
         <button class="btn btn-primary" onclick="window.print()">አትም (Print)</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal 12: የደንበኛ ሙሉ የዱቤ ዝርዝር እና ክፍያ መቀበያ (Customer Debt Statement & Settle Modal) -->
-  <div id="modal-customer-statement" class="modal-overlay">
-    <div class="modal-sheet" style="max-width:600px;">
-      <div class="modal-header">
-        <div>
-          <div class="modal-title" id="cust-stmt-name">የደንበኛ ዱቤ መግለጫ</div>
-          <div id="cust-stmt-phone" style="font-size:0.8rem; color:var(--text-muted);">ስልክ፡ -</div>
-        </div>
-        <button class="modal-close" onclick="closeModal('modal-customer-statement')">&times;</button>
-      </div>
-
-      <!-- የገንዘብ ማጠቃለያ ሳጥኖች -->
-      <div class="stats-grid" style="margin-bottom:12px;">
-        <div class="stat-box highlight">
-          <div class="stat-label">ጠቅላላ የተበደረው</div>
-          <div id="cust-stmt-total-credit" class="stat-value primary">0.00 ETB</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">የተከፈለ ዕዳ</div>
-          <div id="cust-stmt-total-paid" class="stat-value">0.00 ETB</div>
-        </div>
-        <div class="stat-box danger-highlight">
-          <div class="stat-label">ቀሪ ያልተከፈለ ዕዳ</div>
-          <div id="cust-stmt-unpaid-debt" class="stat-value danger" style="font-size:1.15rem;">0.00 ETB</div>
-        </div>
-      </div>
-
-      <!-- የዕዳ ክፍያ መቀበያ ቅጽ (Settle Debt Form - Supports Partial Payment) -->
-      <div class="card" style="background:#f0fdf4; border:1px solid #bbf7d0; padding:10px; margin-bottom:12px;">
-        <div style="font-size:0.85rem; font-weight:800; color:#166534; margin-bottom:8px; display:flex; align-items:center; gap:6px;">
-          <span>የዕዳ ክፍያ መቀበያ (ሙሉ ወይም ከፊል ክፍያ)</span>
-        </div>
-        <form onsubmit="handleCustomerDebtPayment(event)">
-          <input type="hidden" id="cust-pay-contact-id" value="">
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-            <div class="form-group" style="margin-bottom:6px; min-width:0;">
-              <label class="form-label" style="font-size:0.78rem;">የሚከፈለው መጠን (ETB)</label>
-              <input type="number" id="cust-pay-amount" class="form-control" step="0.01" required min="0.01" placeholder="0.00" oninput="calculateRemainingCustomerDebt()">
-            </div>
-            <div class="form-group" style="margin-bottom:6px; min-width:0;">
-              <label class="form-label" style="font-size:0.78rem;">የተከፈለበት ሂሳብ</label>
-              <select id="cust-pay-account-id" class="form-control" style="width:100%; text-overflow:ellipsis;" required></select>
-            </div>
-          </div>
-          <div class="form-group" style="margin-bottom:8px;">
-            <label class="form-label" style="font-size:0.78rem;">ማስታወሻ / ማጣቀሻ</label>
-            <input type="text" id="cust-pay-notes" class="form-control" placeholder="ምሳሌ፡ በጥሬ ገንዘብ የተከፈለ ከፊል ክፍያ">
-          </div>
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span id="cust-pay-remaining-preview" style="font-size:0.8rem; font-weight:700; color:#b45309;">ቀሪ እዳ፡ -</span>
-            <button type="submit" class="btn btn-primary btn-sm" style="padding:6px 16px;">ክፍያውን ተቀበል & ደረሰኝ አውጣ</button>
-          </div>
-        </form>
-      </div>
-
-      <!-- የምግብ ዱቤ ታሪክ — አንድ የጊዜ መስመር (Meal-Credit Ledger Timeline) -->
-      <div class="card">
-        <div class="card-header-clean">
-          <div class="card-title-sm"><span>የምግብ ዱቤ ታሪክ (Ledger) — ምግቦችና ክፍያዎች በአንድ የጊዜ መስመር</span></div>
-          <span id="cust-stmt-timeline-badge" class="badge-tag info">0 ግብዓቶች</span>
-        </div>
-        <div id="cust-stmt-timeline-container" style="max-height:320px; overflow-y:auto;">
-          <!-- በ JS ይሞላል -->
-        </div>
       </div>
     </div>
   </div>

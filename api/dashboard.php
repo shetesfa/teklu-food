@@ -155,16 +155,14 @@ foreach ($low_stock_products as &$lsp) {
     $lsp['current_stock'] = (float)$lsp['current_stock'];
 }
 
-// 8. ያልተከፈሉ የአቅራቢ እና የደንበኛ ዕዳዎች
+// 8. ያልተከፈለ የአቅራቢ ዕዳ
 $stmtDebt = $pdo->query("
     SELECT 
-        COALESCE(SUM(CASE WHEN type = 'supplier' THEN outstanding_balance ELSE 0 END), 0) as supplier_debt,
-        COALESCE(SUM(CASE WHEN type = 'customer' THEN outstanding_balance ELSE 0 END), 0) as customer_debt
+        COALESCE(SUM(CASE WHEN type = 'supplier' THEN outstanding_balance ELSE 0 END), 0) as supplier_debt
     FROM contacts
 ");
 $debtData = $stmtDebt->fetch();
 $supplier_debt = (float)$debtData['supplier_debt'];
-$customer_debt = (float)$debtData['customer_debt'];
 
 send_success('ዳሽቦርድ መረጃ', [
     'period' => [
@@ -196,7 +194,6 @@ send_success('ዳሽቦርድ መረጃ', [
     ],
     'debts' => [
         'supplier_debt' => round($supplier_debt, 2),
-        'customer_debt' => round($customer_debt, 2),
     ],
     'accounts' => $accounts
 ]);

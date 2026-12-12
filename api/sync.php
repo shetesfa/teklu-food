@@ -68,14 +68,14 @@ function normalize_sync_sale(PDO $pdo, array &$payload): void {
     $unpaid = $isPrepaid ? 0.0 : max(0.0, round($grand - $paid, 2));
     $cid = isset($payload['customer_id']) && is_numeric($payload['customer_id']) ? (int)$payload['customer_id'] : 0;
     if ($unpaid > 0) {
-        throw new Exception('ዱቤ አይፈቀድም፤ ሽያጩ ሙሉ ክፍያ ያስፈልገዋል');
+        throw new Exception('ሽያጩ ሙሉ ክፍያ ያስፈልገዋል');
     }
     $payload['items'] = $items;
     $payload['subtotal'] = $subtotal;
     $payload['discount'] = $discount;
     $payload['grand_total'] = $grand;
     $payload['unpaid_balance'] = $unpaid;
-    $payload['payment_status'] = $unpaid > 0 ? 'credit' : 'paid';
+    $payload['payment_status'] = 'paid';
     $payload['customer_id'] = $cid > 0 ? $cid : null;
 }
 
@@ -109,8 +109,6 @@ try {
             'supplier_payment'    => 'receiving',
             'expense'             => 'expenses_add',
             'withdrawal'          => 'withdrawals',
-            'customer_settlement' => 'contacts_manage',
-            'customer_debt_settlement' => 'contacts_manage',
             'create_customer'     => 'contacts_manage',
         ];
         if (isset($syncPermissions[$tx_type]) && !check_permission($user, $syncPermissions[$tx_type])) {
@@ -307,12 +305,6 @@ try {
                         }
                     }
 
-                    // የደንበኛ እዳ ካለ
-                    $unpaid = (float)($payload['unpaid_balance'] ?? 0.0);
-                    if ($unpaid > 0 && !empty($payload['customer_id'])) {
-                        $pdo->prepare("UPDATE contacts SET outstanding_balance = outstanding_balance + :amt WHERE id = :cid")
-                            ->execute([':amt' => $unpaid, ':cid' => (int)$payload['customer_id']]);
-                    }
                 }
                 $synced_uuids[] = $tx_uuid;
             }
@@ -714,40 +706,6 @@ try {
                         $user['id'],
                         false
                     );
-                }
-                $synced_uuids[] = $tx_uuid;
-            }
-
-            // 6. የደንበኛ ዕዳ ክፍያ (Customer Credit Settlement Sync)
-            elseif ($tx_type === 'customer_settlement' || $tx_type === 'customer_debt_settlement') {
-                $stmtCheck = $pdo->prepare("SELECT id FROM payments WHERE reference_id = :ref");
-                $stmtCheck->execute([':ref' => $tx_uuid]);
-                if (!$stmtCheck->fetch()) {
-                    $cid = (int)($payload['customer_id'] ?? $payload['contact_id'] ?? 0);
-                    $acc_id = (int)($payload['account_id'] ?? 0);
-                    $amt = (float)($payload['amount'] ?? 0.0);
-                    $pdate = $payload['payment_date'] ?? date('Y-m-d H:i:s');
-                    $notes = trim($payload['notes'] ?? '');
-
-                    if ($cid > 0 && $acc_id > 0 && $amt > 0) {
-                        record_payment(
-                            $pdo,
-                            'customer_credit_settlement',
-                            $tx_uuid,
-                            $acc_id,
-                            $amt,
-                            $pdate,
-                            'የተመሳሰለ የደንበኛ ዕዳ ክፍያ: ' . $notes,
-                            $user['id'],
-                            true
-                        );
-
-                        $pdo->prepare("
-                            UPDATE contacts
-                            SET outstanding_balance = GREATEST(0, outstanding_balance - :amt), updated_at = NOW()
-                            WHERE id = :cid
-                        ")->execute([':amt' => $amt, ':cid' => $cid]);
-                    }
                 }
                 $synced_uuids[] = $tx_uuid;
             }

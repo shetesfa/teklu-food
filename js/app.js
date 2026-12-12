@@ -81,11 +81,8 @@ function initAppLayout() {
     if (!isAdmin) hideEl('btn-users-management');
     // ሪፖርቶች + ዕለታዊ መዝጊያ: super_admin + admin + worker (worker የዕለት ሥራውን ሁሉ ያደርጋል)
     if (!isAdmin && role !== 'worker') { hideEl('btn-reports-menu'); hideEl('btn-closing-menu'); }
-    // ደንበኞች: worker አይችልም (admin_worker ማየት ይችላል)
-    if (!isAdminWorker) hideEl('btn-customers-menu');
-    // የደንበኛ ዱቤ እና የቅድመ-ክፍያ ካርዶች ገጽ: super_admin + admin ብቻ
+    // የቅድመ-ክፍያ ካርዶች ገጽ: super_admin + admin ብቻ
     if (!isAdmin) {
-      hideEl('nav-debts');
       hideEl('nav-prepaid-cards');
       hideEl('btn-prepaid-cards-menu');
     }
@@ -132,7 +129,6 @@ async function loadInitialData() {
   }
   if (localCusts && localCusts.length > 0) {
     globalCustomers = localCusts;
-    populateCustomerDropdowns();
   }
   if (localAccs && localAccs.length > 0) {
     globalAccounts = localAccs;
@@ -192,8 +188,7 @@ async function loadInitialData() {
     if (ok(custRes)) {
       globalCustomers = custRes.data.contacts || [];
       DB.cacheContacts(globalCustomers).catch(() => {});
-      populateCustomerDropdowns();
-    }
+      }
 
     // አካውንቶች
     if (ok(accRes)) {
@@ -237,8 +232,8 @@ async function loadInitialData() {
 
 // 3. ገጾችን መቀየር (Page Switching - Mobile & Desktop Synced)
 function switchPage(pageId, btnEl) {
-  // የዱቤ እና የቅድመ-ክፍያ ካርዶች ገጽ: super_admin + admin ብቻ
-  if (pageId === 'page-customer-debts' || pageId === 'page-prepaid-cards') {
+  // የቅድመ-ክፍያ ካርዶች ገጽ: super_admin + admin ብቻ
+  if (pageId === 'page-prepaid-cards') {
     const role = currentRole();
     if (role !== 'super_admin' && role !== 'admin') {
       alert('ይህ ገጽ ለአስተዳዳሪ (Admin) እና ከዚያ በላይ ብቻ ነው');
@@ -265,7 +260,6 @@ function switchPage(pageId, btnEl) {
   // ገጹ ሲቀየር ተዛማጅ ዳታ ማደስ
   if (pageId === 'page-dashboard') loadDashboard('today');
   else if (pageId === 'page-pos') refreshPosProducts();
-  else if (pageId === 'page-customer-debts') loadCustomerDebts();
   else if (pageId === 'page-prepaid-cards') { if (typeof loadPrepaidCardsPage === 'function') loadPrepaidCardsPage(); }
   else if (pageId === 'page-receiving') loadReceivingData();
   else if (pageId === 'page-recipes') loadFoodRecipes();
@@ -422,7 +416,6 @@ function renderDashboardUI(d) {
   // ዕዳዎች
   if (d.debts) {
     document.getElementById('dash-supplier-debt').textContent = formatMoney(d.debts.supplier_debt);
-    document.getElementById('dash-customer-debt').textContent = formatMoney(d.debts.customer_debt);
   }
 }
 
@@ -618,11 +611,7 @@ function updateCartTotals() {
 function togglePosPaymentDetails() {
   const method = document.getElementById('pos-payment-method').value;
   const mixedBox = document.getElementById('pos-mixed-payment-box');
-  const custBox = document.getElementById('pos-customer-box');
   mixedBox.style.display = method === 'mixed' ? 'block' : 'none';
-  if (custBox) {
-    custBox.style.display = method === 'credit' ? 'block' : 'none';
-  }
 }
 
 // የሽያጭ ሁኔታን በገጹ ላይ ማሳየት (blocking alert() ምትክ — alert ሲከፈት
@@ -674,33 +663,6 @@ async function deleteProduct(productId, btnEl) {
   }
 }
 
-// ሽያጭ መሰረዝ ከደንበኛ መዝገብ (ሁለት ጊዜ መጫን) — Admin ብቻ
-async function cancelSaleFromTimeline(saleId, btnEl) {
-  if (!btnEl || btnEl.dataset.armed !== '1') {
-    if (btnEl) {
-      btnEl.dataset.armed = '1';
-      btnEl.textContent = 'እርግጠኛ ነህ? ሰርዝ';
-      setTimeout(() => { if (btnEl.isConnected) { btnEl.dataset.armed = ''; btnEl.textContent = 'ሽያጭ ሰርዝ'; } }, 5000);
-    }
-    showToast('ሽያጩን ለመሰረዝ እንደገና ይጫኑ', true);
-    return;
-  }
-  btnEl.disabled = true;
-  const res = await API.request('sales.php?action=cancel', { method: 'POST', body: JSON.stringify({ sale_id: saleId, reason: 'ከደንበኛ መዝገብ ተሰርዟል' }) });
-  if (res.success) {
-    showToast('ሽያጩ ተሰርዟል');
-    loadInitialData();
-    loadDashboard('today');
-    const cid = document.getElementById('cust-pay-contact-id')?.value;
-    if (cid) viewCustomerDebtDetail(parseInt(cid));
-  } else {
-    showToast(res.error || 'ሽያጩን መሰረዝ አልተሳካም', true);
-    btnEl.disabled = false;
-    btnEl.dataset.armed = '';
-    btnEl.textContent = 'ሽያጭ ሰርዝ';
-  }
-}
-
 const _activeSubmitLocks = new Set();
 
 async function submitSale() {
@@ -716,7 +678,6 @@ async function submitSale() {
   const grandTotal = Math.max(0, subtotal - discount);
 
   const method = document.getElementById('pos-payment-method').value;
-  const customerId = document.getElementById('pos-customer-select').value;
 
   if (method === 'prepaid_card') {
     _activeSubmitLocks.delete('sale');
@@ -766,7 +727,7 @@ async function submitSale() {
 
   const paidAmount = payments.reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
   if (paidAmount < grandTotal - 0.005) {
-    alert('ዱቤ አይፈቀድም፤ ሙሉ ክፍያ ያስፈልጋል (ወይም የቅድመ-ክፍያ ካርድ ይጠቀሙ)');
+    alert('ሙሉ ክፍያ ያስፈልጋል (ወይም የቅድመ-ክፍያ ካርድ ይጠቀሙ)');
     _activeSubmitLocks.delete('sale');
     return;
   }
@@ -775,21 +736,19 @@ async function submitSale() {
     _activeSubmitLocks.delete('sale');
     return;
   }
-  const customerObj = customerId ? (globalCustomers || []).find((c) => parseInt(c.id) === parseInt(customerId)) : null;
-
   const payload = {
     uuid: 'sal-' + bin2hex(8),
     sale_date: localNow(),
-    customer_id: customerId ? parseInt(customerId) : null,
-    customer_name: customerObj ? (customerObj.name_am || customerObj.name_en || '') : '',
+    customer_id: null,
+    customer_name: '',
     items,
     discount,
     subtotal,
     grand_total: grandTotal,
     paid_amount: paidAmount,
-    unpaid_balance: Math.max(0, Math.round((grandTotal - paidAmount) * 100) / 100),
+    unpaid_balance: 0,
     account_id: payments.length > 0 ? payments[0].account_id : null,
-    payment_status: (grandTotal - paidAmount) <= 0 ? 'paid' : (paidAmount > 0 ? 'partial' : 'credit'),
+    payment_status: 'paid',
     payments,
     payment_method: method
   };
@@ -2269,487 +2228,9 @@ async function handleCreateCustomer(e) {
     document.getElementById('cust-phone').value = '';
     document.getElementById('cust-address').value = '';
 
-    // በ POS dropdown ውስጥ መምረጥ
-    populateCustomerDropdowns(createdId);
-
-    // የደንበኛ ዱቤ ገጽ ላይ ማደስ
-    loadCustomerDebts();
   } catch (err) {
     alert('ስህተት: ' + err.message);
   }
-}
-
-// =========================================================================
-// 13.1 የደንበኞች ዱቤ እና የብድር መቆጣጠሪያ (Customer Debt & Credit Management Controller)
-// =========================================================================
-let currentCustomerStatementData = null;
-
-async function loadCustomerDebts() {
-  // 1. መጀመሪያ ከአካባቢው (IndexedDB)
-  const localCusts = await DB.getLocalContacts('customer');
-  if (localCusts && localCusts.length > 0) {
-    globalCustomers = localCusts;
-    renderCustomerDebtsUI(globalCustomers);
-  }
-
-  // 2. ኦንላይን ከሆንን ከሰርቨር API ማምጣት
-  if (API.isOnline) {
-    try {
-      const res = await API.request('contacts.php?action=list&type=customer');
-      if (res.success) {
-        globalCustomers = res.data.contacts || [];
-        await DB.cacheContacts(globalCustomers);
-        renderCustomerDebtsUI(globalCustomers);
-      }
-    } catch (e) {
-      console.error('Customer debts load error:', e);
-    }
-  }
-}
-
-function renderCustomerDebtsUI(customers) {
-  const container = document.getElementById('customer-debts-list-container');
-  const totalDebtEl = document.getElementById('cust-total-unpaid-debt');
-  const debtorsCountEl = document.getElementById('cust-total-debtors-count');
-  const badgeCountEl = document.getElementById('cust-badge-count');
-
-  if (!container) return;
-
-  const list = customers || [];
-  let totalDebt = 0;
-  let debtorsCount = 0;
-
-  list.forEach((c) => {
-    const bal = parseFloat(c.outstanding_balance || 0);
-    if (bal > 0) {
-      totalDebt += bal;
-      debtorsCount++;
-    }
-  });
-
-  if (totalDebtEl) totalDebtEl.textContent = formatMoney(totalDebt);
-  if (debtorsCountEl) debtorsCountEl.textContent = debtorsCount + ' ደንበኞች';
-  if (badgeCountEl) badgeCountEl.textContent = list.length + ' ደንበኞች';
-
-  if (list.length === 0) {
-    container.innerHTML = '<p style="color:var(--text-muted); text-align:center; padding:20px; font-size:0.85rem;">ምንም የተመዘገበ ደንበኛ የለም። አዲስ ደንበኛ ይመዝግቡ።</p>';
-    return;
-  }
-
-  // ዕዳ ያለባቸውን ደንበኞች አስቀድሞ ማሳየት
-  const sorted = [...list].sort((a, b) => parseFloat(b.outstanding_balance || 0) - parseFloat(a.outstanding_balance || 0));
-
-  let html = '<div style="display:flex; flex-direction:column; gap:8px;">';
-  sorted.forEach((c) => {
-    const bal = parseFloat(c.outstanding_balance || 0);
-    const hasDebt = bal > 0;
-    html += `
-      <div class="trx-card" style="border-left: 4px solid ${hasDebt ? 'var(--danger)' : 'var(--primary)'};">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-          <div>
-            <div style="font-weight:800; font-size:0.95rem; color:var(--text-main);">${escapeHtml(c.name)}</div>
-            <div style="font-size:0.8rem; color:var(--text-secondary); margin-top:2px;">
-              ${c.phone || 'ስልክ የለም'} ${c.address ? ' | ' + c.address : ''}
-            </div>
-          </div>
-          <div style="text-align:right;">
-            <div style="font-size:0.75rem; color:var(--text-muted);">ቀሪ ያልተከፈለ ዕዳ</div>
-            <div style="font-size:1.05rem; font-weight:800; color:${hasDebt ? 'var(--danger)' : 'var(--primary)'};">
-              ${formatMoney(bal)}
-            </div>
-            <span class="badge-tag ${hasDebt ? 'unpaid' : 'paid'}" style="margin-top:4px;">
-              ${hasDebt ? 'ዱቤ አለበት' : 'ንጹህ ሂሳብ'}
-            </span>
-          </div>
-        </div>
-
-        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px; border-top:1px dashed var(--border-color); padding-top:8px;">
-          <button class="btn btn-primary btn-sm" onclick="viewCustomerDebtDetail(${c.id})" style="font-size:0.8rem;">
-            ዝርዝር እና ክፍያ
-          </button>
-        </div>
-      </div>
-    `;
-  });
-  html += '</div>';
-  container.innerHTML = html;
-}
-
-function filterCustomerDebtsList() {
-  const q = document.getElementById('cust-search-input')?.value.toLowerCase().trim() || '';
-  if (!q) {
-    renderCustomerDebtsUI(globalCustomers);
-    return;
-  }
-  const filtered = globalCustomers.filter((c) => {
-    const nameMatch = (c.name || '').toLowerCase().includes(q);
-    const phoneMatch = (c.phone || '').toLowerCase().includes(q);
-    return nameMatch || phoneMatch;
-  });
-  renderCustomerDebtsUI(filtered);
-}
-
-async function viewCustomerDebtDetail(customerId) {
-  const cust = globalCustomers.find((c) => c.id == customerId);
-  if (!cust) return;
-
-  // ሞዳሉን ከፍተን ርዕሱን እንሙላ
-  openModal('modal-customer-statement');
-  document.getElementById('cust-stmt-name').textContent = cust.name + ' - የዱቤ ሂሳብ መግለጫ';
-  document.getElementById('cust-stmt-phone').textContent = 'ስልክ፡ ' + (cust.phone || 'የለም') + (cust.address ? ' | አድራሻ፡ ' + cust.address : '');
-  document.getElementById('cust-pay-contact-id').value = cust.id;
-  document.getElementById('cust-pay-notes').value = '';
-
-  const unpaidBal = parseFloat(cust.outstanding_balance || 0);
-  document.getElementById('cust-stmt-unpaid-debt').textContent = formatMoney(unpaidBal);
-  document.getElementById('cust-pay-amount').value = unpaidBal > 0 ? unpaidBal : '';
-  calculateRemainingCustomerDebt();
-
-  // አካውንቶች dropdown መሙላት
-  populateAccountDropdowns();
-
-  // መረጃዎችን ከ API ማምጣት
-  const timelineContainer = document.getElementById('cust-stmt-timeline-container');
-  timelineContainer.innerHTML = '<p style="text-align:center; padding:12px; font-size:0.8rem; color:var(--text-muted);">መረጃዎች በመጫን ላይ...</p>';
-
-  if (API.isOnline) {
-    try {
-      const res = await API.request(`contacts.php?action=customer_statement&customer_id=${customerId}`);
-      if (res.success) {
-        currentCustomerStatementData = res.data;
-        renderCustomerStatementDetails(res.data);
-        return;
-      }
-    } catch (e) {
-      console.error('Customer statement error:', e);
-    }
-  }
-
-  // ከመስመር ውጭ ከሆነ (Offline Fallback)
-  renderOfflineCustomerStatementDetails(cust);
-}
-
-function renderCustomerStatementDetails(data) {
-  const summary = data.summary || {};
-  document.getElementById('cust-stmt-total-credit').textContent = formatMoney(summary.total_sales_amount || 0);
-  document.getElementById('cust-stmt-total-paid').textContent = formatMoney(summary.total_payments_received || 0);
-  document.getElementById('cust-stmt-unpaid-debt').textContent = formatMoney(summary.outstanding_balance || 0);
-  // አንድ የጊዜ መስመር (Meal-Credit Ledger Timeline): ምግቦች + የዱቤ ሰፈራ ክፍያዎች አንድ ላይ፣ ከድሮ ወደ አዲስ
-  const sales = data.sales || [];
-  const payments = data.payments || [];
-
-  // በሽያጭ ጊዜ የተከፈለውን መጠን ማስላት (transaction_type='sale', reference_id = የሽያጩ uuid)
-  const paidAtSale = {};
-  payments.forEach((p) => {
-    if (p.transaction_type === 'sale' && p.reference_id) {
-      paidAtSale[p.reference_id] = (paidAtSale[p.reference_id] || 0) + parseFloat(p.amount || 0);
-    }
-  });
-
-  const entries = [];
-  sales.forEach((s) => {
-    const paid = paidAtSale[s.uuid] || 0;
-    const effect = s.status === 'completed' ? Math.max(0, parseFloat(s.grand_total || 0) - paid) : 0;
-    entries.push({ kind: 'meal', date: s.sale_date, sale: s, paid, effect });
-  });
-  payments.forEach((p) => {
-    // የዱቤ ሰፈራ ክፍያዎች ብቻ በጊዜ መስመሩ ውስጥ ይታያሉ (በሽያጭ ጊዜ የተከፈለው በምግብ ግብዓቱ ውስጥ ተካቷል)
-    if (p.transaction_type === 'customer_credit_settlement') {
-      entries.push({ kind: 'payment', date: p.payment_date, payment: p, effect: -parseFloat(p.amount || 0) });
-    }
-  });
-  // ከድሮ ወደ አዲስ (chronological)፤ በተመሳሳይ ቀን ምግብ ከክፍያ በፊት
-  entries.sort((a, b) => {
-    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-    if (a.kind === b.kind) return 0;
-    return a.kind === 'meal' ? -1 : 1;
-  });
-
-  document.getElementById('cust-stmt-timeline-badge').textContent = entries.length + ' ግብዓቶች';
-
-  const container = document.getElementById('cust-stmt-timeline-container');
-  if (entries.length === 0) {
-    container.innerHTML = '<p style="text-align:center; padding:12px; font-size:0.8rem; color:var(--text-muted);">ምንም የተመዘገበ ምግብ ወይም ክፍያ የለም</p>';
-    return;
-  }
-
-  let running = 0;
-  let html = '<div style="display:flex; flex-direction:column; gap:6px;">';
-  entries.forEach((e) => {
-    running = Math.round((running + e.effect) * 100) / 100;
-    if (e.kind === 'meal') {
-      const s = e.sale;
-      const cancelled = s.status !== 'completed';
-      const itemsText = (s.items || []).map((it) => `${escapeHtml(it.food_name_am)} x${it.quantity} (${formatMoney(it.total_price)})`).join(', ') || 'ምግብ';
-      html += `
-        <div style="background:#fff; border:1px solid var(--border-color); ${cancelled ? 'opacity:0.65;' : ''} padding:8px 10px; border-radius:var(--radius-sm); font-size:0.82rem;">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span style="font-weight:700; color:var(--text-main);">ደረሰኝ #${s.receipt_number}${cancelled ? ' (ተሰርዟል)' : ''}</span>
-            <span style="font-size:0.75rem; color:var(--text-muted);">${s.sale_date}</span>
-          </div>
-          <div style="color:var(--text-secondary); margin:4px 0; font-size:0.78rem;">
-            <strong>የተወሰዱ ምግቦች፡</strong> ${itemsText}
-          </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
-            <span style="font-weight:800; color:var(--primary);">+${formatMoney(s.grand_total)}${e.paid > 0 ? ` (በቦታው የተከፈለ ${formatMoney(e.paid)})` : ''}</span>
-            <span style="font-size:0.78rem; font-weight:700;">ቀሪ ዕዳ፡ <span style="color:var(--danger);">${formatMoney(running)}</span></span>
-          </div>
-          <div style="text-align:right; margin-top:4px;">
-            <button class="btn btn-outline-primary btn-sm" onclick='showSaleReceiptModal(${JSON.stringify(s).replace(/'/g, "&#39;")})' style="padding:2px 8px; font-size:0.75rem;">
-              የዱቤ ደረሰኝ
-            </button>
-          </div>
-          ${!cancelled && ['super_admin', 'admin'].includes(currentRole()) ? `
-          <div style="text-align:right; margin-top:4px;">
-            <button class="btn btn-outline-danger btn-sm" onclick="cancelSaleFromTimeline(${s.id}, this)" style="padding:2px 8px; font-size:0.75rem;">
-              ሽያጭ ሰርዝ
-            </button>
-          </div>
-          ` : ''}
-        </div>
-      `;
-    } else {
-      const p = e.payment;
-      html += `
-        <div style="background:#f0fdf4; border:1px solid #bbf7d0; padding:8px 10px; border-radius:var(--radius-sm); font-size:0.82rem;">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span style="font-weight:700; color:#166534;">ክፍያ #${p.reference_id}</span>
-            <span style="font-size:0.75rem; color:var(--text-muted);">${p.payment_date}</span>
-          </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
-            <span>በ${p.account_name_am || 'ጥሬ ገንዘብ'} | ${p.notes || 'ዕዳ ክፍያ'}</span>
-            <span style="font-weight:800; color:#059669;">−${formatMoney(p.amount)}</span>
-          </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
-            <span style="font-size:0.78rem; font-weight:700;">ቀሪ ዕዳ፡ <span style="color:var(--danger);">${formatMoney(running)}</span></span>
-            <button class="btn btn-outline-primary btn-sm" onclick='showPaymentVoucherModal(${JSON.stringify(p).replace(/'/g, "&#39;")}, "${data.customer?.name || ''}")' style="padding:2px 8px; font-size:0.75rem;">
-              የክፍያ ደረሰኝ
-            </button>
-          </div>
-        </div>
-      `;
-    }
-  });
-  html += '</div>';
-
-  // የተሰላ ቀሪ ከተመዘገበው ቀሪ ጋር ማወዳደር (reconciliation check)
-  const stored = parseFloat(summary.outstanding_balance || 0);
-  if (Math.abs(running - stored) > 0.01) {
-    html += `<div style="margin-top:8px; padding:8px 10px; background:#fef3c7; border:1px solid #fbbf24; border-radius:var(--radius-sm); font-size:0.78rem; color:#92400e;">የተሰላ ቀሪ (${formatMoney(running)}) ከተመዘገበው ቀሪ (${formatMoney(stored)}) ይለያል — እባክዎ ይመርምሩ</div>`;
-  }
-  container.innerHTML = html;
-}
-
-function renderOfflineCustomerStatementDetails(cust) {
-  const bal = parseFloat(cust.outstanding_balance || 0);
-  document.getElementById('cust-stmt-total-credit').textContent = formatMoney(bal);
-  document.getElementById('cust-stmt-total-paid').textContent = '0.00 ETB';
-  document.getElementById('cust-stmt-unpaid-debt').textContent = formatMoney(bal);
-  document.getElementById('cust-stmt-timeline-badge').textContent = 'ከመስመር ውጭ';
-
-  document.getElementById('cust-stmt-timeline-container').innerHTML = `
-    <div style="padding:10px; font-size:0.82rem; color:var(--text-secondary); text-align:center;">
-      ከመስመር ውጭ (Offline) ሁነታ ላይ ነዎት። የቀደሙ ዝርዝሮች ኢንተርኔት ሲገናኝ ሙሉ በሙሉ ይዘረዘራሉ።
-      <div style="font-weight:800; margin-top:4px; color:var(--danger);">የአሁኑ ቀሪ ዕዳ፡ ${formatMoney(bal)}</div>
-    </div>
-  `;
-}
-
-function calculateRemainingCustomerDebt() {
-  const unpaidBal = parseFloat(document.getElementById('cust-stmt-unpaid-debt').textContent.replace(/[^0-9.-]+/g, '')) || 0;
-  const payAmt = parseFloat(document.getElementById('cust-pay-amount').value) || 0;
-  const rem = Math.max(0, unpaidBal - payAmt);
-  const previewEl = document.getElementById('cust-pay-remaining-preview');
-  if (previewEl) {
-    if (payAmt >= unpaidBal && unpaidBal > 0) {
-      previewEl.innerHTML = '<span style="color:#059669; font-weight:800;">ሙሉ ዕዳው ይዘጋል (ቀሪ: 0.00 ETB)</span>';
-    } else {
-      previewEl.innerHTML = `ቀሪ ያልተከፈለ ዕዳ፡ <strong style="color:var(--danger);">${formatMoney(rem)}</strong> (ከፊል ክፍያ)`;
-    }
-  }
-}
-
-async function handleCustomerDebtPayment(e) {
-  e.preventDefault();
-  const submitBtn = e.target.querySelector('button[type="submit"]');
-  if (submitBtn && submitBtn.disabled) return;
-
-  const contactId = parseInt(document.getElementById('cust-pay-contact-id').value);
-  const amount = parseFloat(document.getElementById('cust-pay-amount').value) || 0;
-  const accountId = parseInt(document.getElementById('cust-pay-account-id').value);
-  const notes = document.getElementById('cust-pay-notes').value.trim();
-
-  if (!contactId || amount <= 0 || !accountId) {
-    alert('እባክዎ ትክክለኛ የክፍያ መጠን እና አካውንት ይምረጡ');
-    return;
-  }
-
-  const origText = submitBtn ? submitBtn.textContent : '';
-  if (submitBtn) {
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'በመመዝገብ ላይ...';
-  }
-
-  const payload = {
-    contact_id: contactId,
-    amount: amount,
-    account_id: accountId,
-    notes: notes,
-    payment_date: localNow()
-  };
-
-  try {
-    let receiptData = null;
-    if (API.isOnline) {
-      const res = await API.request('contacts.php?action=settle_debt', {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      });
-      if (res.success) {
-        receiptData = res.data;
-      } else {
-        alert(res.error || 'ክፍያውን መመዝገብ አልተሳካም');
-        return;
-      }
-    } else {
-      // ከመስመር ውጭ (Offline Settlement)
-      await DB.processLocalCustomerDebtPayment(payload);
-      const cust = globalCustomers.find((c) => c.id == contactId);
-      const prevBal = parseFloat(cust?.outstanding_balance || 0);
-      const newBal = Math.max(0, prevBal - amount);
-      if (cust) cust.outstanding_balance = newBal;
-      receiptData = {
-        contact_id: contactId,
-        contact_name: cust?.name || 'ደንበኛ',
-        contact_phone: cust?.phone || '',
-        previous_balance: prevBal,
-        amount_paid: amount,
-        new_balance: newBal,
-        payment_reference: 'offline-pay-' + Date.now(),
-        payment_date: payload.payment_date,
-        account_name_am: 'ጥሬ ገንዘብ / አካውንት',
-        notes: notes
-      };
-    }
-
-    alert('የ' + formatMoney(amount) + ' የዕዳ ክፍያ በተሳካ ሁኔታ ተመዝግቧል');
-    closeModal('modal-customer-statement');
-
-    // ደረሰኝ ማሳየት
-    if (receiptData) {
-      showPaymentVoucherReceiptModal(receiptData);
-    }
-
-    // መረጃዎችን ማደስ
-    loadCustomerDebts();
-    loadDashboard('today');
-  } catch (err) {
-    alert('ስህተት: ' + err.message);
-  } finally {
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = origText;
-    }
-  }
-}
-
-// =========================================================================
-// 13.2 ሊታተሙ የሚችሉ የዱቤ እና የክፍያ ደረሰኞች (Printable Debt & Payment Receipts)
-// =========================================================================
-function showSaleReceiptModal(sale) {
-  const container = document.getElementById('receipt-content-box');
-  if (!container) return;
-
-  const itemsHtml = (sale.items || []).map((it) => `
-    <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
-      <span>${escapeHtml(it.food_name_am)} x${it.quantity}</span>
-      <span>${formatMoney(it.total_price)}</span>
-    </div>
-  `).join('');
-
-  container.innerHTML = `
-    <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:8px; margin-bottom:8px;">
-      <h3 style="margin:0; font-size:1.15rem; font-weight:800;">ተክሉ ምግብ ቤት</h3>
-      <p style="margin:2px 0; font-size:0.8rem;">የዱቤ ሽያጭ ደረሰኝ (Credit Order Receipt)</p>
-      <div style="font-size:0.75rem; color:#444;">ደረሰኝ #: ${sale.receipt_number || sale.id}</div>
-      <div style="font-size:0.75rem; color:#444;">ቀን: ${sale.sale_date}</div>
-    </div>
-
-    <div style="margin-bottom:8px;">
-      <div style="font-weight:700; font-size:0.82rem;">የተወሰዱ ምግቦች ዝርዝር፡</div>
-      ${itemsHtml}
-    </div>
-
-    <div style="border-top:1px dashed #000; padding-top:6px; margin-top:6px;">
-      <div style="display:flex; justify-content:space-between; font-weight:800; font-size:0.95rem;">
-        <span>ጠቅላላ ድምር፡</span>
-        <span>${formatMoney(sale.grand_total)}</span>
-      </div>
-      <div style="display:flex; justify-content:space-between; color:#b91c1c; font-weight:700; font-size:0.85rem; margin-top:3px;">
-        <span>የክፍያ ሁኔታ፡</span>
-        <span>${(parseFloat(sale.unpaid_balance) > 0 || sale.payment_status === 'credit') ? 'በዱቤ (ያልተከፈለ)' : 'ተከፍሏል'}</span>
-      </div>
-    </div>
-
-    <div style="text-align:center; margin-top:12px; font-size:0.75rem; color:#666;">
-      እናመሰግናለን! እንደገና ይጎብኙን።
-    </div>
-  `;
-  openModal('modal-receipt');
-}
-
-function showPaymentVoucherReceiptModal(payData) {
-  const container = document.getElementById('receipt-content-box');
-  if (!container) return;
-
-  container.innerHTML = `
-    <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:8px; margin-bottom:8px;">
-      <h3 style="margin:0; font-size:1.15rem; font-weight:800;">ተክሉ ምግብ ቤት</h3>
-      <p style="margin:2px 0; font-size:0.82rem; font-weight:700; color:#166534;">የዕዳ ክፍያ ደረሰኝ (Payment Receipt)</p>
-      <div style="font-size:0.75rem; color:#444;">ማመሳከሪያ #: ${payData.payment_reference || '-'}</div>
-      <div style="font-size:0.75rem; color:#444;">ቀን: ${payData.payment_date || new Date().toLocaleString()}</div>
-    </div>
-
-    <div style="margin-bottom:8px; font-size:0.85rem;">
-      <div style="margin-bottom:4px;"><strong>የደንበኛ ስም፡</strong> ${payData.contact_name || 'ደንበኛ'}</div>
-      ${payData.contact_phone ? `<div style="margin-bottom:4px;"><strong>ስልክ፡</strong> ${payData.contact_phone}</div>` : ''}
-      <div style="margin-bottom:4px;"><strong>የተከፈለበት አካውንት፡</strong> ${payData.account_name_am || 'ጥሬ ገንዘብ'}</div>
-      ${payData.notes ? `<div style="margin-bottom:4px;"><strong>ማስታወሻ፡</strong> ${escapeHtml(payData.notes)}</div>` : ''}
-    </div>
-
-    <div style="border-top:1px dashed #000; border-bottom:1px dashed #000; padding:6px 0; margin:8px 0;">
-      <div style="display:flex; justify-content:space-between; font-size:0.85rem;">
-        <span>የቀደመ እዳ፡</span>
-        <span>${formatMoney(payData.previous_balance || 0)}</span>
-      </div>
-      <div style="display:flex; justify-content:space-between; font-weight:800; font-size:1.05rem; color:#059669; margin:4px 0;">
-        <span>አሁን የተከፈለ፡</span>
-        <span>${formatMoney(payData.amount_paid || 0)}</span>
-      </div>
-      <div style="display:flex; justify-content:space-between; font-weight:800; font-size:0.95rem; color:${payData.new_balance > 0 ? '#b91c1c' : '#059669'};">
-        <span>ቀሪ ያልተከፈለ ዕዳ፡</span>
-        <span>${formatMoney(payData.new_balance || 0)}</span>
-      </div>
-    </div>
-
-    <div style="text-align:center; margin-top:12px; font-size:0.75rem; color:#666;">
-      ይህ ደረሰኝ ህጋዊ የዕዳ ክፍያ ማረጋገጫ ነው። እናመሰግናለን!
-    </div>
-  `;
-  openModal('modal-receipt');
-}
-
-function showPaymentVoucherModal(payment, customerName) {
-  showPaymentVoucherReceiptModal({
-    contact_name: customerName,
-    payment_reference: payment.reference_id,
-    payment_date: payment.payment_date,
-    account_name_am: payment.account_name_am,
-    amount_paid: payment.amount,
-    previous_balance: payment.amount,
-    new_balance: 0,
-    notes: payment.notes
-  });
 }
 
 // =========================================================================
@@ -2766,7 +2247,6 @@ function showSubModule(subId) {
     (subId === 'sub-users' && isAdmin) ||
     (subId === 'sub-reports' && (isAdmin || isWorker)) ||
     (subId === 'sub-closing' && (isAdmin || isWorker)) ||
-    (subId === 'sub-customers' && isAdminWorker) ||
     (subId === 'sub-backup' && isSuperAdmin);
   if (!allowed) {
     alert('ይህን ሞጁል ለመክፈት ፈቃድ የለዎትም');
@@ -3379,7 +2859,7 @@ function loadModernReport(btnEl = null) {
         <div class="form-group"><label class="form-label">ምድብ (Category)</label><select id="mr-category" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ምድቦች</option>${prodCats.map((c) => `<option value="${c.id}">${escapeHtml(c.name_am)}</option>`).join('')}</select></div>
         <div class="form-group"><label class="form-label">ምግብ/ምርት (Product)</label><select id="mr-product" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ምርቶች</option>${sellable.map((p) => `<option value="${p.id}">${escapeHtml(p.name_am)}</option>`).join('')}</select></div>
         <div class="form-group"><label class="form-label">አካውንት (Account)</label><select id="mr-account" class="form-control" onchange="runModernReport()"><option value="">ሁሉም አካውንቶች</option>${(globalAccounts || []).map((a) => `<option value="${a.id}">${escapeHtml(a.name_am)}</option>`).join('')}</select></div>
-        <div class="form-group"><label class="form-label">የክፍያ ዘዴ (Payment)</label><select id="mr-payment" class="form-control" onchange="runModernReport()"><option value="all">ሁሉም</option><option value="cash">ጥሬ ገንዘብ (Cash)</option><option value="credit">ብድር (Credit)</option><option value="mixed">ድብልቅ (Mixed)</option><option value="prepaid">ቅድመ-ክፍያ ካርድ (Prepaid)</option></select></div>
+        <div class="form-group"><label class="form-label">የክፍያ ዘዴ (Payment)</label><select id="mr-payment" class="form-control" onchange="runModernReport()"><option value="all">ሁሉም</option><option value="cash">ጥሬ ገንዘብ (Cash)</option><option value="mixed">ድብልቅ (Mixed)</option><option value="prepaid">ቅድመ-ክፍያ ካርድ (Prepaid)</option></select></div>
         <div class="form-group"><label class="form-label">ሠራተኛ (Staff)</label><select id="mr-staff" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ሠራተኞች</option></select></div>
       </div>
       <button class="btn btn-primary btn-sm" onclick="runModernReport()">ሪፖርቱን አሳይ (Show Report)</button>
@@ -3578,21 +3058,8 @@ function populateSupplierDropdowns() {
   }
 }
 
-function populateCustomerDropdowns(selectedId = null) {
-  const sel = document.getElementById('pos-customer-select');
-  if (sel) {
-    let opts = '<option value="">-- ደንበኛ ይምረጡ --</option>';
-    globalCustomers.forEach((c) => {
-      const isSel = (selectedId && c.id == selectedId) ? 'selected' : '';
-      const debtText = parseFloat(c.outstanding_balance || 0) > 0 ? ` [ዕዳ፡ ${formatMoney(c.outstanding_balance)}]` : '';
-      opts += `<option value="${c.id}" ${isSel}>${escapeHtml(c.name)} (${c.phone || 'ስልክ የለም'})${debtText}</option>`;
-    });
-    sel.innerHTML = opts;
-  }
-}
-
 function populateAccountDropdowns() {
-  const ids = ['rec-payment-account', 'sp-account-id', 'wth-account', 'exp-account', 'cust-pay-account-id'];
+  const ids = ['rec-payment-account', 'sp-account-id', 'wth-account', 'exp-account'];
   const accOptions = globalAccounts.map((a) => `<option value="${a.id}">${escapeHtml(a.name_am)} (${formatMoney(a.current_balance)})</option>`).join('');
 
   ids.forEach((id) => {

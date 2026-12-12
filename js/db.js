@@ -474,11 +474,7 @@ const DB = {
       await this._adjustAccountBalance(parseInt(salePayload.account_id), paid);
     }
 
-    // 3. ብድር ካለ በደንበኛው ላይ መደመር
     const unpaid = parseFloat(salePayload.grand_total) - paid;
-    if (unpaid > 0 && salePayload.customer_id) {
-      await this._adjustContactBalance(parseInt(salePayload.customer_id), unpaid);
-    }
 
     // 4. ሽያጩን በአካባቢው የሽያጭ ታሪክ መዝገብ ማስቀመጥ
     const offlineSaleRecord = {
@@ -490,7 +486,7 @@ const DB = {
       total_paid: paid, // showReceipt() reads total_paid for the receipt
       unpaid_balance: unpaid,
       payment_method: salePayload.payment_method || 'cash',
-      payment_status: unpaid <= 0 ? 'paid' : (paid > 0 ? 'partial' : 'credit'),
+      payment_status: 'paid',
       customer_name: salePayload.customer_name || 'ተራ ደንበኛ',
       items: salePayload.items,
       is_offline: true,
@@ -501,8 +497,7 @@ const DB = {
     // 5. ዳሽቦርድ ላይ የቀኑን ሽያጭ መደመር
     await this._adjustDashboardMetrics({
       sales: parseFloat(salePayload.grand_total),
-      liquid: paid,
-      customer_debt: unpaid
+      liquid: paid
     });
 
     // 6. ግብይቱን ወደ ወረፋ ማስገባት
@@ -669,31 +664,6 @@ const DB = {
     await this.enqueueTransaction('supplier_payment', paymentPayload);
   },
 
-  async processLocalCustomerDebtPayment(paymentPayload) {
-    const amount = parseFloat(paymentPayload.amount || 0);
-    const contactId = parseInt(paymentPayload.contact_id || paymentPayload.customer_id);
-    const accountId = parseInt(paymentPayload.account_id);
-
-    // 1. ወደ አካውንቱ ገንዘብ መጨመር
-    if (accountId) {
-      await this._adjustAccountBalance(accountId, amount);
-    }
-
-    // 2. ከደንበኛው ዕዳ መቀነስ
-    if (contactId) {
-      await this._adjustContactBalance(contactId, -amount);
-    }
-
-    // 3. ዳሽቦርድ ላይ የደንበኛ ዕዳ መቀነስ እና ጥሬ ገንዘብ መጨመር
-    await this._adjustDashboardMetrics({
-      customer_debt: -amount,
-      liquid: amount
-    });
-
-    // 4. ወደ ወረፋ ማስገባት
-    await this.enqueueTransaction('customer_debt_settlement', paymentPayload);
-  },
-
   async saveLocalCustomer(customerData) {
     if (!this.instance) await this.init();
     const id = customerData.id || ('cust-off-' + Date.now());
@@ -855,7 +825,6 @@ const DB = {
     if (changes.expenses) d.operations.total_expenses = (parseFloat(d.operations.total_expenses || 0) + changes.expenses).toFixed(2);
     if (changes.withdrawals) d.operations.total_withdrawals = (parseFloat(d.operations.total_withdrawals || 0) + changes.withdrawals).toFixed(2);
     if (changes.supplier_debt) d.debts.supplier_debt = (parseFloat(d.debts.supplier_debt || 0) + changes.supplier_debt).toFixed(2);
-    if (changes.customer_debt) d.debts.customer_debt = (parseFloat(d.debts.customer_debt || 0) + changes.customer_debt).toFixed(2);
     if (changes.liquid) {
       d.actual_balances.total_liquid = (parseFloat(d.actual_balances.total_liquid || 0) + changes.liquid).toFixed(2);
       d.actual_balances.cash = (parseFloat(d.actual_balances.cash || 0) + changes.liquid).toFixed(2);

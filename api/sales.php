@@ -258,9 +258,9 @@ if ($action === 'create') {
         send_error('የተከፈለው ገንዘብ ከጠቅላላ ድምር መብለጥ የለበትም');
     }
     if ($payment_method !== 'prepaid_card' && $total_paid < $grand_total - 0.005) {
-        send_error('ዱቤ አይፈቀድም፤ ሙሉ ክፍያ ያስፈልጋል ወይም የቅድመ-ክፍያ ካርድ ይጠቀሙ');
+        send_error('ሙሉ ክፍያ ያስፈልጋል ወይም የቅድመ-ክፍያ ካርድ ይጠቀሙ');
     }
-    $payment_status = ($total_paid >= $grand_total) ? 'paid' : 'credit';
+    $payment_status = 'paid';
     $unpaid_balance = max(0.0, $grand_total - $total_paid);
 
     $prepaidCard = null;
@@ -288,8 +288,6 @@ if ($action === 'create') {
         $unpaid_balance = 0.0;
         $total_paid = $grand_total;
         $payments = []; // ገንዘቡ አስቀድሞ በTop-up ጊዜ ወደ ፋይናንስ አካውንት ገብቷል
-    } elseif ($payment_status === 'credit' && empty($customer_id)) {
-        send_error('በብድር ለመሸጥ ደንበኛ መምረጥ ግዴታ ነው (Customer Required for Credit Sale)');
     }
 
     // አይደምፖተንሲ ምርመራ
@@ -415,19 +413,6 @@ if ($action === 'create') {
                     true
                 );
             }
-        }
-
-        // 4. በብድር የቀረ ካለ የደንበኛውን ዕዳ መጨመር
-        if ($unpaid_balance > 0 && $customer_id !== null) {
-            $stmtDebt = $pdo->prepare("
-                UPDATE contacts
-                SET outstanding_balance = outstanding_balance + :bal, updated_at = NOW()
-                WHERE id = :c_id
-            ");
-            $stmtDebt->execute([
-                ':bal'  => $unpaid_balance,
-                ':c_id' => $customer_id
-            ]);
         }
 
         $pdo->commit();
