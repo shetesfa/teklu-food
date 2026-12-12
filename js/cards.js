@@ -450,12 +450,6 @@ function renderPrepaidCardTransactions(txs) {
 // 4. Admin Modals: Create, Top-up, Block, Unlock, Replace
 // =========================================================================
 function openCreateCardModal() {
-  const sel = document.getElementById('card-existing-customer');
-  sel.innerHTML = '<option value="0">+ አዲስ ደንበኛ መዝግብ</option>';
-  (globalCustomers || []).forEach((c) => {
-    sel.innerHTML += `<option value="${c.id}">${escHtml(c.name)} (${escHtml(c.phone || '')})</option>`;
-  });
-
   const accSel = document.getElementById('card-create-account');
   accSel.innerHTML = '';
   (globalAccounts || []).forEach((a) => {
@@ -468,13 +462,7 @@ function openCreateCardModal() {
   document.getElementById('card-cust-photo-file').value = '';
   document.getElementById('card-create-pin').value = '';
   document.getElementById('card-create-topup').value = '0';
-  toggleNewCardCustomerFields();
   openModal('modal-create-card');
-}
-
-function toggleNewCardCustomerFields() {
-  const val = parseInt(document.getElementById('card-existing-customer').value || '0');
-  document.getElementById('card-new-cust-fields').style.display = val > 0 ? 'none' : 'block';
 }
 
 function readFileAsDataURL(file) {
@@ -509,7 +497,6 @@ async function handleCreatePrepaidCard(e) {
     }
 
     const payload = {
-      customer_id: parseInt(document.getElementById('card-existing-customer').value || '0'),
       name: document.getElementById('card-cust-name').value.trim(),
       phone: document.getElementById('card-cust-phone').value.trim(),
       address: document.getElementById('card-cust-address').value.trim(),
