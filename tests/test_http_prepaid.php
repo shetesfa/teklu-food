@@ -87,11 +87,11 @@ try {
 
     // B. Public info (no token, no balance leaked)
     $r2 = http_req("$base/cards.php?action=public_card_info&qr_token=" . urlencode($qr));
-    ok('public_card_info hides balance & name', !empty($r2['success']) && !isset($r2['data']['wallet_balance']) && !isset($r2['data']['customer_name']), json_encode($r2));
+    ok('public_card_info disabled (no data for anonymous)', empty($r2['success']) && !isset($r2['data']), json_encode($r2));
 
     // C. Public verify PIN
     $r3 = http_req("$base/cards.php?action=public_verify_pin", 'POST', ['qr_token' => $qr, 'pin' => '2580']);
-    ok('public_verify_pin returns 1000', !empty($r3['success']) && abs((float)$r3['data']['card']['wallet_balance'] - 1000) < 0.01, json_encode($r3));
+    ok('public_verify_pin disabled', empty($r3['success']) && !isset($r3['data']), json_encode($r3));
 
     // D. POS lookup_qr
     $r4 = http_req("$base/cards.php?action=lookup_qr&qr_token=" . urlencode($qr), 'GET', null, $token);

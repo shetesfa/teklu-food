@@ -18,7 +18,26 @@ let globalCart = []; // [{product, quantity}]
 let currentSupplierStatementData = null;
 
 // 1. መተግበሪያውን ማስነሳት (App Initialization)
+// ከQR ካርድ ገጽ (card.html) ለገባ ሠራተኛ የመጣ ቶከን — ካርዱን በPOS ውስጥ ይከፍታል
+function captureScanParam() {
+  try {
+    const t = new URLSearchParams(location.search).get('scan');
+    if (t) {
+      sessionStorage.setItem('teklu_pending_scan', t);
+      history.replaceState(null, '', location.pathname);
+    }
+  } catch (e) {}
+}
+async function handlePendingScan() {
+  let t = '';
+  try { t = sessionStorage.getItem('teklu_pending_scan') || ''; sessionStorage.removeItem('teklu_pending_scan'); } catch (e) {}
+  if (!t || typeof lookupPosCardByQr !== 'function') return;
+  switchPage('page-pos');
+  await lookupPosCardByQr(t);
+}
+
 window.addEventListener('DOMContentLoaded', async () => {
+  captureScanParam();
   API.init();
   I18N.applyTranslations();
 
@@ -64,6 +83,7 @@ function currentRole() {
 }
 
 function initAppLayout() {
+  setTimeout(handlePendingScan, 900);
   document.getElementById('login-screen').classList.remove('active');
   const user = API.user;
   if (user) {
