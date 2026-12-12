@@ -727,122 +727,204 @@ function _makeQrCanvas(text, size) {
   });
 }
 
+// በካርዱ ጀርባ ላይ የሚታተም የድጋፍ መረጃ — እዚህ ጋር የምግብ ቤቱን እውነተኛ ስልክ/ድረ-ገጽ ያስገቡ (ባዶ ከሆነ አይታተምም)
+const CARD_SUPPORT_PHONE = '';
+const CARD_WEBSITE = '';
+
+function _gold(ctx, x0, y0, x1, y1) {
+  const g = ctx.createLinearGradient(x0, y0, x1, y1);
+  g.addColorStop(0, '#fde68a'); g.addColorStop(0.5, '#facc15'); g.addColorStop(1, '#b8860b');
+  return g;
+}
+
+function _swoosh(ctx, pts, width) {
+  ctx.save();
+  ctx.strokeStyle = _gold(ctx, pts[0], pts[1], pts[6], pts[7]);
+  ctx.lineWidth = width; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); ctx.bezierCurveTo(pts[2], pts[3], pts[4], pts[5], pts[6], pts[7]); ctx.stroke();
+  ctx.restore();
+}
+
+function _leaf(ctx, x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = '#4ade80';
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.bezierCurveTo(-30, -10, -34, -46, -6, -62); ctx.bezierCurveTo(8, -34, 6, -12, 0, 0); ctx.fill();
+  ctx.fillStyle = '#22c55e';
+  ctx.beginPath(); ctx.moveTo(2, 0); ctx.bezierCurveTo(30, -8, 40, -40, 22, -58); ctx.bezierCurveTo(4, -40, 0, -16, 2, 0); ctx.fill();
+  ctx.restore();
+}
+
+// ተክሉ ፉድ ሃውስ ሎጎ: ወርቃማ ጨረቃ ቀለበት + ቤት + ማንኪያና ሹካ
+function _drawLogo(ctx, cx, cy, r) {
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = _gold(ctx, cx - r, cy - r, cx + r, cy + r);
+  ctx.lineWidth = r * 0.12;
+  ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI * 0.55, Math.PI * 2.1); ctx.stroke();
+  // ቤት
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = r * 0.10;
+  ctx.beginPath();
+  ctx.moveTo(cx - r * 0.48, cy + r * 0.50); ctx.lineTo(cx - r * 0.48, cy - r * 0.02); ctx.lineTo(cx + r * 0.05, cy - r * 0.50);
+  ctx.lineTo(cx + r * 0.58, cy - r * 0.02); ctx.lineTo(cx + r * 0.58, cy + r * 0.50); ctx.closePath(); ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(cx - r * 0.12, cy + r * 0.04, r * 0.16, r * 0.16);
+  ctx.fillRect(cx + r * 0.10, cy + r * 0.04, r * 0.16, r * 0.16);
+  ctx.fillRect(cx - r * 0.12, cy + r * 0.24, r * 0.16, r * 0.16);
+  ctx.fillRect(cx + r * 0.10, cy + r * 0.24, r * 0.16, r * 0.16);
+  // ማንኪያ እና ሹካ (ወርቃማ)
+  ctx.fillStyle = '#facc15'; ctx.strokeStyle = '#facc15'; ctx.lineWidth = r * 0.07;
+  ctx.beginPath(); ctx.ellipse(cx - r * 0.78, cy - r * 0.05, r * 0.10, r * 0.17, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx - r * 0.78, cy + r * 0.10); ctx.lineTo(cx - r * 0.78, cy + r * 0.55); ctx.stroke();
+  for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(cx - r * 0.52 + k * r * 0.07, cy - r * 0.2); ctx.lineTo(cx - r * 0.52 + k * r * 0.07, cy + r * 0.05); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(cx - r * 0.52, cy + r * 0.05); ctx.lineTo(cx - r * 0.52, cy + r * 0.55); ctx.stroke();
+  ctx.restore();
+}
+
+function _icon(ctx, kind, x, y, s) {
+  ctx.save(); ctx.strokeStyle = '#facc15'; ctx.fillStyle = '#facc15'; ctx.lineWidth = s * 0.12; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (kind === 'qr') {
+    const q = s * 0.36;
+    [[0, 0], [s - q, 0], [0, s - q]].forEach(([dx, dy]) => { ctx.strokeRect(x + dx, y + dy, q, q); });
+    ctx.fillRect(x + s * 0.62, y + s * 0.62, s * 0.3, s * 0.3);
+  } else if (kind === 'lock') {
+    _rr(ctx, x + s * 0.1, y + s * 0.42, s * 0.8, s * 0.56, s * 0.1); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + s * 0.5, y + s * 0.42, s * 0.26, Math.PI, 0); ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.arc(x + s / 2, y + s / 2, s * 0.48, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#064e3b'; ctx.lineWidth = s * 0.12;
+    ctx.beginPath(); ctx.moveTo(x + s * 0.27, y + s * 0.52); ctx.lineTo(x + s * 0.44, y + s * 0.68); ctx.lineTo(x + s * 0.74, y + s * 0.34); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 async function renderCardFace(card, side, rounded) {
   const W = CARD_PX_W, H = CARD_PX_H, R = rounded ? 38 : 0;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
   if (R) { _rr(ctx, 0, 0, W, H, R); ctx.clip(); }
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#0b4a14'); bg.addColorStop(0.55, '#14611d'); bg.addColorStop(1, '#073d12');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  // ለስላሳ ብርሃን
+  const glow = ctx.createRadialGradient(W * 0.75, H * 0.35, 20, W * 0.75, H * 0.35, 420);
+  glow.addColorStop(0, 'rgba(74,222,128,0.20)'); glow.addColorStop(1, 'rgba(74,222,128,0)');
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+  const SANS = `"Segoe UI",Roboto,"Noto Sans Ethiopic","Nyala",Arial,sans-serif`;
 
   if (side === 'front') {
-    const g = ctx.createLinearGradient(0, 0, W, H);
-    g.addColorStop(0, '#022c22'); g.addColorStop(0.5, '#065f46'); g.addColorStop(1, '#0b1220');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    // ሞገድ ዲዛይን
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    ctx.beginPath(); ctx.arc(W - 120, -40, 360, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(52,211,153,0.10)';
-    ctx.beginPath(); ctx.arc(W - 40, H + 60, 300, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 2;
-    for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.arc(W - 120, -40, 380 + k * 34, 0.2, Math.PI * 0.9); ctx.stroke(); }
+    // የምግብ ፎቶ (በቀኝ፣ ጠርዙ ይደበዝዛል)
+    const food = await _loadImg('./img/card-food.jpg');
+    if (food) {
+      const fw = 400, fh = Math.round(400 * food.naturalHeight / food.naturalWidth), fx = W - fw + 10, fy = 236;
+      const t = document.createElement('canvas'); t.width = fw; t.height = fh;
+      const tc = t.getContext('2d'); tc.drawImage(food, 0, 0, fw, fh);
+      tc.globalCompositeOperation = 'destination-in';
+      const m = tc.createRadialGradient(fw * 0.62, fh * 0.55, fw * 0.18, fw * 0.62, fh * 0.55, fw * 0.62);
+      m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(0.7, 'rgba(0,0,0,1)'); m.addColorStop(1, 'rgba(0,0,0,0)');
+      tc.fillStyle = m; tc.fillRect(0, 0, fw, fh);
+      ctx.drawImage(t, fx, fy);
+    }
+    _swoosh(ctx, [W * 0.40, H * 0.80, W * 0.62, H * 0.64, W * 0.82, H * 0.50, W + 20, H * 0.46], 6);
+    _swoosh(ctx, [W * 0.52, H + 10, W * 0.68, H * 0.90, W * 0.84, H * 0.84, W + 20, H * 0.82], 5);
 
-    // ሎጎ
-    ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(92, 88, 34, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#022c22'; ctx.font = `800 40px ${CARD_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('T', 92, 90);
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#ffffff'; ctx.font = `800 40px ${CARD_FONT}`;
-    _spaced(ctx, 'TEKLU FOOD HOUSE', 146, 88, 3, 'left');
-    ctx.fillStyle = 'rgba(209,250,229,0.85)'; ctx.font = `500 23px ${CARD_FONT}`;
-    ctx.fillText('ተክሉ ምግብ ቤት', 148, 120);
+    _drawLogo(ctx, 112, 112, 62);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff'; ctx.font = `800 70px ${SANS}`;
+    ctx.fillText('Teklu', 206, 108);
+    ctx.fillStyle = '#facc15'; ctx.font = `800 56px ${SANS}`;
+    ctx.fillText('Food House', 206, 166);
+    ctx.fillStyle = '#ffffff'; ctx.font = `italic 600 27px ${SANS}`;
+    ctx.fillText('Good Food • Better Life', 208, 208);
+    _swoosh(ctx, [206, 224, 280, 214, 360, 214, 430, 220], 4);
 
-    // PREPAID መለያ
-    _rr(ctx, W - 250, 52, 190, 58, 29);
-    ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = '#ffffff'; ctx.font = `800 26px ${CARD_FONT}`;
-    _spaced(ctx, 'PREPAID', W - 155, 91, 3, 'center');
+    // PREPAID
+    _rr(ctx, W - 262, 44, 212, 62, 31);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.font = `800 30px ${SANS}`; ctx.textAlign = 'center';
+    _spaced(ctx, 'PREPAID', W - 156, 86, 2, 'center');
 
-    // EMV ቺፕ
-    const cx = 70, cy = 218, cw = 124, ch = 94;
-    const cg = ctx.createLinearGradient(cx, cy, cx + cw, cy + ch);
-    cg.addColorStop(0, '#fde68a'); cg.addColorStop(0.5, '#fbbf24'); cg.addColorStop(1, '#b45309');
-    _rr(ctx, cx, cy, cw, ch, 16); ctx.fillStyle = cg; ctx.fill();
-    ctx.strokeStyle = 'rgba(120,53,15,0.55)'; ctx.lineWidth = 2.5;
+    // ቺፕ + contactless
+    const cx = 62, cy = 262, cw = 112, ch = 84;
+    _rr(ctx, cx, cy, cw, ch, 14); ctx.fillStyle = _gold(ctx, cx, cy, cx + cw, cy + ch); ctx.fill();
+    ctx.strokeStyle = 'rgba(120,53,15,0.6)'; ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(cx, cy + ch / 3); ctx.lineTo(cx + cw, cy + ch / 3);
     ctx.moveTo(cx, cy + 2 * ch / 3); ctx.lineTo(cx + cw, cy + 2 * ch / 3);
-    ctx.moveTo(cx + cw / 2, cy); ctx.lineTo(cx + cw / 2, cy + ch);
+    ctx.moveTo(cx + cw * 0.38, cy); ctx.lineTo(cx + cw * 0.38, cy + ch);
+    ctx.moveTo(cx + cw * 0.62, cy); ctx.lineTo(cx + cw * 0.62, cy + ch);
     ctx.stroke();
-    _rr(ctx, cx + 38, cy + 26, 48, 42, 8); ctx.stroke();
-    // Contactless
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-    for (let k = 0; k < 3; k++) {
-      ctx.beginPath(); ctx.arc(236, 265, 20 + k * 17, -Math.PI / 3.2, Math.PI / 3.2); ctx.stroke();
-    }
+    ctx.strokeStyle = '#facc15'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(214, 304, 18 + k * 16, -Math.PI / 3, Math.PI / 3); ctx.stroke(); }
 
-    // የካርድ ቁጥር
-    ctx.fillStyle = '#ecfdf5'; ctx.font = `700 56px "Courier New",monospace`;
-    ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
-    _spaced(ctx, String(card.card_number || ''), 70, 400, 5, 'left');
+    // ቁጥር
+    ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff'; ctx.font = `800 58px ${SANS}`;
+    ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+    _spaced(ctx, String(card.card_number || ''), 62, 424, 3, 'left');
     ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
 
-    // ስም እና ስልክ
-    ctx.fillStyle = 'rgba(167,243,208,0.85)'; ctx.font = `600 19px ${CARD_FONT}`;
-    _spaced(ctx, 'CARD HOLDER / ባለካርድ', 70, 462, 2, 'left');
-    ctx.fillStyle = '#ffffff'; ctx.font = `800 44px ${CARD_FONT}`;
-    ctx.fillText(String(card.customer_name || '').toUpperCase().slice(0, 24), 70, 520);
-    ctx.fillStyle = 'rgba(209,250,229,0.9)'; ctx.font = `500 28px "Courier New",monospace`;
-    ctx.fillText(String(card.customer_phone || ''), 70, 566);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = `600 22px ${SANS}`;
+    _spaced(ctx, 'CARD HOLDER · ባለካርድ', 62, 472, 1, 'left');
+    ctx.fillStyle = '#ffffff'; ctx.font = `800 44px ${SANS}`;
+    ctx.fillText(String(card.customer_name || '').toUpperCase().slice(0, 22), 62, 522);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = `500 24px ${SANS}`;
+    ctx.fillText(String(card.customer_phone || ''), 62, 556);
+    ctx.fillStyle = '#facc15'; ctx.font = `italic 700 30px ${SANS}`;
+    ctx.fillText('Enjoy Your Delicious Experience!', 62, 604);
 
-    // ፎቶ
-    const px = W - 140, py = H - 140, pr = 78;
+    // ታች-ቀኝ: የደንበኛ ፎቶ (ካለ) ወይም ቅጠል + ጽሑፍ
     const photo = card.photo_url ? await _loadImg('./' + card.photo_url) : null;
-    ctx.save();
-    ctx.beginPath(); ctx.arc(px, py, pr + 7, 0, Math.PI * 2); ctx.fillStyle = '#a7f3d0'; ctx.fill();
-    ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.clip();
     if (photo) {
+      const px = W - 84, py = 470, pr = 54;
+      ctx.save(); ctx.beginPath(); ctx.arc(px, py, pr + 5, 0, Math.PI * 2); ctx.fillStyle = '#facc15'; ctx.fill();
+      ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.clip();
       const s = Math.max((pr * 2) / photo.naturalWidth, (pr * 2) / photo.naturalHeight);
       ctx.drawImage(photo, px - (photo.naturalWidth * s) / 2, py - (photo.naturalHeight * s) / 2, photo.naturalWidth * s, photo.naturalHeight * s);
+      ctx.restore();
     } else {
-      ctx.fillStyle = '#10b981'; ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
-      ctx.fillStyle = '#ffffff'; ctx.font = `800 80px ${CARD_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText((card.customer_name || '?').charAt(0).toUpperCase(), px, py + 4);
-      ctx.textBaseline = 'alphabetic';
+      _leaf(ctx, W - 74, 520, 0.9);
     }
-    ctx.restore();
+    ctx.textAlign = 'right'; ctx.fillStyle = '#ffffff'; ctx.font = `700 26px ${SANS}`;
+    ctx.fillText('Teklu Food House', W - 40, 578);
+    ctx.fillStyle = '#facc15'; ctx.font = `800 28px ${SANS}`;
+    ctx.fillText('Prepaid Card', W - 40, 612);
   } else {
-    const g = ctx.createLinearGradient(0, 0, W, H);
-    g.addColorStop(0, '#0f172a'); g.addColorStop(1, '#111827');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(16,185,129,0.07)';
-    ctx.beginPath(); ctx.arc(120, H + 40, 320, 0, Math.PI * 2); ctx.fill();
-    // ማግኔቲክ ስትሪፕ
-    ctx.fillStyle = '#020617'; ctx.fillRect(0, 56, W, 110);
-    // ፊርማ ስትሪፕ
-    _rr(ctx, 56, 200, 560, 74, 8); ctx.fillStyle = '#f8fafc'; ctx.fill();
-    ctx.fillStyle = '#334155'; ctx.font = `italic 600 28px ${CARD_FONT}`; ctx.textAlign = 'left';
-    ctx.fillText(String(card.customer_name || ''), 76, 248);
-    _rr(ctx, 636, 200, 130, 74, 8); ctx.fillStyle = '#ffffff'; ctx.fill();
-    ctx.fillStyle = '#0f172a'; ctx.font = `800 26px "Courier New",monospace`; ctx.textAlign = 'center';
-    ctx.fillText('PIN', 701, 248);
-    // ህጎች
-    ctx.textAlign = 'left'; ctx.fillStyle = '#cbd5e1'; ctx.font = `500 23px ${CARD_FONT}`;
-    ctx.fillText('1. ይህ ካርድ ቅድመ-ክፍያ ብቻ ነው (ዱቤ የለውም)።', 56, 336);
-    ctx.fillText('2. PIN ሚስጥር ይጠብቁ፤ 10 ጊዜ ከተሳሳተ ካርዱ ይታገዳል።', 56, 376);
-    ctx.fillText('3. ካርዱ ከጠፋ ወዲያውኑ ምግብ ቤቱን ያሳውቁ።', 56, 416);
-    ctx.fillStyle = '#34d399'; ctx.font = `700 26px "Courier New",monospace`;
-    _spaced(ctx, 'ID: ' + String(card.card_number || ''), 56, 566, 2, 'left');
-    ctx.fillStyle = '#64748b'; ctx.font = `500 20px ${CARD_FONT}`;
-    ctx.fillText('Teklu Food House · Prepaid Membership', 56, 600);
+    // ጀርባ
+    ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff'; ctx.font = `italic 700 30px ${SANS}`;
+    ctx.fillText('Teklu Food House – Fresh Taste, Always!', 56, 70);
+    _leaf(ctx, W - 80, 86, 0.6);
+    ctx.fillStyle = _gold(ctx, 0, 0, W, 0); ctx.fillRect(0, 98, W, 3);
+    ctx.fillStyle = '#050505'; ctx.fillRect(0, 116, W, 100);
+    // ፊርማ
+    _rr(ctx, 56, 244, 560, 76, 14); ctx.fillStyle = '#f8fafc'; ctx.fill();
+    ctx.fillStyle = '#0f3d1a'; ctx.font = `italic 700 30px ${SANS}`;
+    ctx.fillText(String(card.customer_name || ''), 80, 292);
+    ctx.fillStyle = '#64748b'; ctx.font = `500 15px ${SANS}`;
+    ctx.fillText('AUTHORIZED SIGNATURE · ፊርማ', 80, 310);
+    // 3 ደረጃዎች
+    const steps = [['qr', 'Scan QR at POS', 'QR ኮዱን ያስቃኙ'], ['lock', 'Enter PIN for Payment', 'PIN ያስገቡ'], ['ok', 'Enjoy Your Purchase!', 'ይደሰቱ!']];
+    steps.forEach((st, i) => {
+      const yy = 352 + i * 56;
+      _icon(ctx, st[0], 60, yy, 38);
+      ctx.fillStyle = '#ffffff'; ctx.font = `600 29px ${SANS}`; ctx.fillText(st[1], 118, yy + 30);
+      ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = `500 20px ${SANS}`; ctx.fillText(st[2], 440, yy + 28);
+    });
     // QR
-    const qrSize = 210;
-    _rr(ctx, W - 56 - qrSize - 28, 320, qrSize + 28, qrSize + 28, 18);
-    ctx.fillStyle = '#ffffff'; ctx.fill();
+    const qrSize = 212;
+    _rr(ctx, W - 56 - qrSize - 28, 236, qrSize + 28, qrSize + 28, 20); ctx.fillStyle = '#ffffff'; ctx.fill();
     const qr = await _makeQrCanvas(buildCardQrUrl(card.qr_token), 256);
-    if (qr) ctx.drawImage(qr, W - 56 - qrSize - 14, 334, qrSize, qrSize);
-    ctx.fillStyle = '#94a3b8'; ctx.font = `600 18px ${CARD_FONT}`; ctx.textAlign = 'center';
-    ctx.fillText('ቀሪ ሂሳብ ለማየት ይቃኙ', W - 56 - (qrSize + 28) / 2, 570);
+    if (qr) ctx.drawImage(qr, W - 56 - qrSize - 14, 250, qrSize, qrSize);
+    ctx.fillStyle = '#ffffff'; ctx.font = `600 18px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText('ቀሪ ሂሳብ ለማየት ይቃኙ', W - 56 - (qrSize + 28) / 2, 490);
+    // ግርጌ
+    ctx.fillStyle = _gold(ctx, 0, 0, W, 0); ctx.fillRect(0, 528, W, 3);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff'; ctx.font = `600 24px ${SANS}`;
+    const contact = [CARD_SUPPORT_PHONE ? 'Support: ' + CARD_SUPPORT_PHONE : '', CARD_WEBSITE].filter(Boolean).join('   |   ');
+    ctx.fillText(contact || 'ካርዱ ከጠፋ ወዲያውኑ ለምግብ ቤቱ ያሳውቁ · Report a lost card immediately', 56, 568);
+    ctx.fillStyle = '#facc15'; ctx.font = `700 22px "Courier New",monospace`;
+    _spaced(ctx, 'ID: ' + String(card.card_number || ''), 56, 606, 2, 'left');
+    ctx.textAlign = 'right'; ctx.fillStyle = '#facc15'; ctx.font = `italic 700 28px ${SANS}`;
+    ctx.fillText('Good Food... Better Life!', W - 50, 604);
+    _swoosh(ctx, [W * 0.45, H + 10, W * 0.62, H * 0.93, W * 0.8, H * 0.90, W + 20, H * 0.86], 5);
   }
   return cv;
 }
