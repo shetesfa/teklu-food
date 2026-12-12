@@ -465,11 +465,16 @@ select.form-control {
   background: transparent;
   border: none;
   color: var(--text-secondary);
-  font-size: 0.68rem;
+  /* 7 items (prepaid added): smaller label so all fit at 360px;
+     long labels like ቅድመ-ክፍያ wrap after the hyphen */
+  font-size: 0.6rem;
+  line-height: 1.2;
+  text-align: center;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s;
-  padding: 4px 2px;
+  padding: 4px 0;
+  min-width: 0;
 }
 
 .nav-item .nav-icon {

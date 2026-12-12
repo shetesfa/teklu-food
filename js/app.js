@@ -85,6 +85,7 @@ function initAppLayout() {
     if (!isAdmin) {
       hideEl('nav-prepaid-cards');
       hideEl('btn-prepaid-cards-menu');
+      hideEl('bottom-nav-prepaid');
     }
     // ምትኬ: super_admin ብቻ
     if (!isSuperAdmin) hideEl('btn-backup-menu');
