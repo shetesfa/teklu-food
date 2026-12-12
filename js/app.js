@@ -283,6 +283,7 @@ function switchPage(pageId, btnEl) {
   else if (pageId === 'page-pos') refreshPosProducts();
   else if (pageId === 'page-prepaid-cards') { if (typeof loadPrepaidCardsPage === 'function') loadPrepaidCardsPage(); }
   else if (pageId === 'page-receiving') loadReceivingData();
+  else if (pageId === 'page-history') loadHistoryPage();
   else if (pageId === 'page-recipes') loadFoodRecipes();
   else if (pageId === 'page-stock') renderStockTable();
   else if (pageId === 'page-withdrawals') loadWithdrawals();
@@ -950,21 +951,22 @@ function showReceipt(saleData, cartItems) {
 // =========================================================================
 // 7. እቃ መረከቢያ (Goods Receiving Controller - Offline-First Cache & Sync)
 // =========================================================================
-async function loadReceivingData() {
-  // 1. መጀመሪያ ከአካባቢው (IndexedDB) በማንበብ ወዲያውኑ UI ማሳየት
-  const localList = await DB.getLocalPurchases();
-  if (localList && localList.length > 0) {
-    renderReceivingList(localList);
-  }
+let _recAll = [];
+let _recPreset = 'all';
 
-  // 2. ኦንላይን ከሆንን ከሰርቨር API አዲሱን ዳታ ማምጣት እና ማደስ
+async function loadReceivingData() {
+  const localList = await DB.getLocalPurchases();
+  if (localList && localList.length > 0) { _recAll = localList; refreshRecSuppliers(); renderReceivingList(); }
+  else { renderReceivingList(); }
+
   if (API.isOnline) {
     try {
       const res = await API.request('purchases.php?action=list');
       if (res.success) {
-        const purchases = res.data.purchases || [];
-        renderReceivingList(purchases);
-        await DB.cachePurchases(purchases);
+        _recAll = res.data.purchases || [];
+        await DB.cachePurchases(_recAll);
+        refreshRecSuppliers();
+        renderReceivingList();
       }
     } catch (e) {
       console.error('Receiving list error:', e);
@@ -972,41 +974,110 @@ async function loadReceivingData() {
   }
 }
 
-function renderReceivingList(purchases) {
+function refreshRecSuppliers() {
+  const sel = document.getElementById('rec-filter-supplier');
+  if (!sel) return;
+  const cur = sel.value;
+  const names = [...new Set(_recAll.map((p) => p.supplier_name || 'ተራ አቅራቢ'))].sort();
+  sel.innerHTML = '<option value="">ሁሉም አቅራቢዎች</option>' + names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+  sel.value = names.includes(cur) ? cur : '';
+}
+
+function setRecPreset(p, btn) {
+  _recPreset = p;
+  document.querySelectorAll('#rec-presets .btn').forEach((b) => b.classList.toggle('active', b.dataset.p === p));
+  renderReceivingList();
+}
+
+function _recInPreset(dateStr) {
+  if (_recPreset === 'all') return true;
+  const today = localNow().slice(0, 10);
+  const d = String(dateStr || '').slice(0, 10);
+  if (_recPreset === 'today') return d === today;
+  const t = new Date(today + 'T00:00:00');
+  if (_recPreset === 'week') { const dow = (t.getDay() + 6) % 7; t.setDate(t.getDate() - dow); return d >= localDayStr(t); }
+  if (_recPreset === 'month') return d >= today.slice(0, 8) + '01';
+  return true;
+}
+function localDayStr(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+function renderReceivingList() {
   const container = document.getElementById('receiving-list-container');
   const countBadge = document.getElementById('receiving-count-badge');
+  if (!container) return;
+  const q = (document.getElementById('rec-search')?.value || '').trim().toLowerCase();
+  const sup = document.getElementById('rec-filter-supplier')?.value || '';
+  const st = document.getElementById('rec-filter-status')?.value || '';
+
+  const purchases = _recAll.filter((p) => {
+    if (!_recInPreset(p.purchase_date)) return false;
+    if (sup && (p.supplier_name || 'ተራ አቅራቢ') !== sup) return false;
+    if (st && p.payment_status !== st) return false;
+    if (q) {
+      const hay = ((p.supplier_name || '') + ' ' + (p.notes || '') + ' ' + (p.items || []).map((i) => i.product_name_am || '').join(' ')).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  // ማጠቃለያ
+  const tot = purchases.reduce((a, p) => ({ g: a.g + (+p.grand_total || 0), paid: a.paid + (+p.paid_amount || 0), un: a.un + (+p.unpaid_balance || 0) }), { g: 0, paid: 0, un: 0 });
+  const sumEl = document.getElementById('rec-summary');
+  if (sumEl) {
+    sumEl.innerHTML = `
+      <div class="stat-box"><div class="stat-label">ርክክቦች</div><div class="stat-value">${purchases.length}</div></div>
+      <div class="stat-box highlight"><div class="stat-label">ጠቅላላ ግዢ</div><div class="stat-value primary">${formatMoney(tot.g)}</div></div>
+      <div class="stat-box"><div class="stat-label">የተከፈለ</div><div class="stat-value">${formatMoney(tot.paid)}</div></div>
+      <div class="stat-box ${tot.un > 0 ? 'danger-highlight' : ''}"><div class="stat-label">ያልተከፈለ ዕዳ</div><div class="stat-value ${tot.un > 0 ? 'danger' : ''}">${formatMoney(tot.un)}</div></div>`;
+  }
   countBadge.textContent = `${purchases.length} ርክክቦች`;
 
   if (purchases.length === 0) {
-    container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">ምንም የተመዘገበ የእቃ ርክክብ የለም</p>`;
+    container.innerHTML = `<div class="hist-empty">📦<br>ምንም የእቃ ርክክብ አልተገኘም<br><small>ማጣሪያውን ይቀይሩ ወይም "+ አዲስ ርክክብ" ይጫኑ</small></div>`;
     return;
   }
 
-  let html = '';
-  purchases.forEach((p) => {
-    let itemsText = p.items.map((it) => `${escapeHtml(it.product_name_am)} (${it.quantity} ${it.unit} × ${formatMoney(it.unit_price)})`).join(', ');
+  container.innerHTML = purchases.map((p) => {
     const statusClass = p.payment_status === 'paid' ? 'paid' : (p.payment_status === 'partial' ? 'partial' : 'credit');
-    const statusLabel = p.payment_status === 'paid' ? 'ሙሉ የተከፈለ' : (p.payment_status === 'partial' ? 'በከፊል' : 'በብድር / ያልተከፈለ');
+    const statusLabel = p.payment_status === 'paid' ? 'ሙሉ ተከፍሏል' : (p.payment_status === 'partial' ? 'በከፊል' : 'ያልተከፈለ');
+    const total = +p.grand_total || 0;
+    const pct = total > 0 ? Math.min(100, Math.round(((+p.paid_amount || 0) / total) * 100)) : 100;
+    const chips = (p.items || []).map((it) => `<span class="rec-chip">${escapeHtml(it.product_name_am || '')} · ${it.quantity} ${escapeHtml(it.unit || it.product_unit || '')}</span>`).join('');
+    const name = p.supplier_name || 'ተራ አቅራቢ';
+    return `
+      <div class="rec-card">
+        <div class="rec-card-top">
+          <div class="rec-avatar">${escapeHtml(name.trim().charAt(0).toUpperCase())}</div>
+          <div class="rec-card-main">
+            <div class="rec-card-name">${escapeHtml(name)}</div>
+            <div class="rec-card-date">${escapeHtml(String(p.purchase_date || '').slice(0, 16))}${p.receiver_name ? ' · ' + escapeHtml(p.receiver_name) : ''}</div>
+          </div>
+          <div class="rec-card-amt">${formatMoney(total)}<span class="badge-tag ${statusClass}">${statusLabel}</span></div>
+        </div>
+        <div class="rec-chips">${chips || '<span class="rec-chip">እቃዎች</span>'}</div>
+        <div class="rec-bar"><div style="width:${pct}%"></div></div>
+        <div class="rec-card-foot">
+          <span>የተከፈለ <strong>${formatMoney(p.paid_amount)}</strong></span>
+          ${p.unpaid_balance > 0 ? `<span style="color:var(--danger); font-weight:700;">ዕዳ ${formatMoney(p.unpaid_balance)}</span>` : '<span style="color:var(--primary);">✔ ዕዳ የለም</span>'}
+        </div>
+        ${p.notes ? `<div class="rec-note">📝 ${escapeHtml(p.notes)}</div>` : ''}
+      </div>`;
+  }).join('');
+}
 
-    html += `
-      <div class="trx-card">
-        <div class="trx-row">
-          <span class="trx-title">${p.supplier_name || 'ተራ አቅራቢ'}</span>
-          <span class="badge-tag ${statusClass}">${statusLabel}</span>
-        </div>
-        <div class="trx-items-summary">${itemsText || 'ዕቃዎች'}</div>
-        <div class="trx-row">
-          <span class="trx-date">${p.purchase_date}</span>
-          <span class="trx-amount">${formatMoney(p.grand_total)}</span>
-        </div>
-        <div class="trx-row" style="font-size:0.75rem; color:var(--text-secondary); border-top:1px dashed var(--border-color); padding-top:4px;">
-          <span>የተከፈለ፡ <strong>${formatMoney(p.paid_amount)}</strong></span>
-          ${p.unpaid_balance > 0 ? `<span style="color:var(--danger); font-weight:700;">የቀረ ዕዳ፡ ${formatMoney(p.unpaid_balance)}</span>` : '<span style="color:var(--primary);">ዕዳ የለም</span>'}
-        </div>
-      </div>
-    `;
+function resetReceiveForm() {
+  document.getElementById('rec-items-container').innerHTML = '';
+  ['rec-paid-amount', 'rec-notes', 'rec-new-sup-name', 'rec-new-sup-phone', 'rec-new-sup-address'].forEach((id) => {
+    const el = document.getElementById(id); if (el) el.value = id === 'rec-paid-amount' ? '0' : '';
   });
-  container.innerHTML = html;
+  const sel = document.getElementById('rec-supplier-select'); if (sel) sel.value = '';
+  toggleNewSupplierInputs();
+  calculateReceivingTotals();
+}
+
+function openReceiveModal() {
+  if (!document.querySelector('#rec-items-container > div')) addReceivingItemRow();
+  openModal('modal-receive-goods');
 }
 
 function addReceivingItemRow() {
@@ -1019,13 +1090,16 @@ function addReceivingItemRow() {
   });
 
   const rowHtml = `
-    <div id="${rowId}" style="display:flex; gap:6px; align-items:center; margin-bottom:8px; background:var(--bg-subtle); padding:6px; border-radius:var(--radius-sm);">
-      <select class="form-control rec-item-prod" style="flex:2;" onchange="handleReceivingProductChange(this)" required>
+    <div id="${rowId}" class="rec-item">
+      <select class="form-control rec-item-prod" onchange="handleReceivingProductChange(this)" required>
         ${prodOptions}
       </select>
-      <input type="number" class="form-control rec-item-qty" placeholder="መጠን" step="0.01" style="flex:1;" oninput="calculateReceivingTotals()" required>
-      <input type="number" class="form-control rec-item-cost" placeholder="የአንዱ ዋጋ" step="0.01" style="flex:1;" oninput="calculateReceivingTotals()" required>
-      <button type="button" class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="removeReceivingItemRow('${rowId}')">ሰርዝ</button>
+      <div class="rec-item-nums">
+        <label>መጠን<input type="number" class="form-control rec-item-qty" placeholder="0" step="0.01" min="0" inputmode="decimal" oninput="calculateReceivingTotals()" required></label>
+        <label>የአንዱ ዋጋ<input type="number" class="form-control rec-item-cost" placeholder="0.00" step="0.01" min="0" inputmode="decimal" oninput="calculateReceivingTotals()" required></label>
+        <div class="rec-item-line"><span>ድምር</span><strong class="rec-line-total">0.00 ETB</strong></div>
+        <button type="button" class="rec-item-del" title="ሰርዝ" onclick="removeReceivingItemRow('${rowId}')">🗑</button>
+      </div>
     </div>
   `;
   container.insertAdjacentHTML('beforeend', rowHtml);
@@ -1055,6 +1129,7 @@ function calculateReceivingTotals() {
     const qty = parseFloat(row.querySelector('.rec-item-qty')?.value) || 0;
     const cost = parseFloat(row.querySelector('.rec-item-cost')?.value) || 0;
     grandTotal += (qty * cost);
+    const lt = row.querySelector('.rec-line-total'); if (lt) lt.textContent = formatMoney(qty * cost);
   });
 
   document.getElementById('rec-grand-total-display').textContent = formatMoney(grandTotal);
@@ -1150,7 +1225,7 @@ async function handleReceiveGoods(e) {
     if (res.success) {
       alert(`እቃው በተሳካ ሁኔታ ተረክቧል! ክምችት ጨምሯል።\nየአቅራቢው አሁን ያለ ጠቅላላ ዕዳ: ${formatMoney(res.data.supplier_total_debt)}`);
       closeModal('modal-receive-goods');
-      document.getElementById('rec-items-container').innerHTML = '';
+      resetReceiveForm();
       loadReceivingData();
       loadInitialData(); // ክምችቶችን ማደስ
       loadDashboard('today');
@@ -1161,7 +1236,7 @@ async function handleReceiveGoods(e) {
         API.updateStatusBadge();
         alert('ኢንተርኔት የለም፤ እቃ ርክክቡ ከመስመር ውጭ በተሳካ ሁኔታ ተመዝግቧል! ክምችት ጨምሯል፤ የአቅራቢ ዕዳ ታድሷል። ኢንተርኔት ሲመጣ በራስ-ሰር ይመሳሰላል።');
         closeModal('modal-receive-goods');
-        document.getElementById('rec-items-container').innerHTML = '';
+        resetReceiveForm();
         loadReceivingData(); // በአካባቢው የተመዘገበውን ርክክብ ማሳየት
         loadInitialData(); // በአካባቢው የጨመረውን ክምችት ማደስ
         loadDashboard('today'); // ዳሽቦርድ ማደስ

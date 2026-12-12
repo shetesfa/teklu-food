@@ -89,6 +89,9 @@
       <button class="sidebar-link" onclick="switchPage('page-receiving', this)">
         <span data-i18n="navReceiving">እቃ መረከቢያ</span>
       </button>
+      <button class="sidebar-link" onclick="switchPage('page-history', this)">
+        <span>ታሪክ (ሽያጭ/ግዢ/ክምችት)</span>
+      </button>
       <button class="sidebar-link" onclick="switchPage('page-recipes', this)">
         <span data-i18n="navFoodRecipe">የምግብ ዝርዝር</span>
       </button>
@@ -378,28 +381,76 @@
     <!-- -----------------------------------------------------------------------
          ገጽ 3: እቃ መረከቢያ (Goods Receiving Page - Dedicated Core Module)
          ----------------------------------------------------------------------- -->
+    <!-- ታሪክ (ሽያጭ / ግዢ / ክምችት) -->
+    <section id="page-history" class="page">
+      <div class="pg-head"><h3>ታሪክ <small>ሽያጭ • ግዢ • ክምችት</small></h3>
+        <button class="btn btn-secondary btn-sm" onclick="exportHistoryCsv()">⬇ CSV</button></div>
+
+      <div class="seg" id="hist-tabs">
+        <button class="btn btn-secondary btn-sm active" onclick="setHistoryTab('sales', this)">🧾 የተሸጠ</button>
+        <button class="btn btn-secondary btn-sm" onclick="setHistoryTab('purchases', this)">🛒 የተገዛ</button>
+        <button class="btn btn-secondary btn-sm" onclick="setHistoryTab('stock', this)">📦 የገባ / የወጣ</button>
+      </div>
+
+      <div class="card hist-filter-card">
+        <div class="chips" id="hist-presets">
+          <button class="btn btn-secondary btn-sm active" data-p="today" onclick="setHistoryPreset('today', this)">ዛሬ</button>
+          <button class="btn btn-secondary btn-sm" data-p="yesterday" onclick="setHistoryPreset('yesterday', this)">ትናንት</button>
+          <button class="btn btn-secondary btn-sm" data-p="week" onclick="setHistoryPreset('week', this)">ይህ ሳምንት</button>
+          <button class="btn btn-secondary btn-sm" data-p="month" onclick="setHistoryPreset('month', this)">ይህ ወር</button>
+          <button class="btn btn-secondary btn-sm" data-p="last_month" onclick="setHistoryPreset('last_month', this)">ያለፈው ወር</button>
+          <button class="btn btn-secondary btn-sm" data-p="year" onclick="setHistoryPreset('year', this)">ይህ ዓመት</button>
+          <button class="btn btn-secondary btn-sm" data-p="all" onclick="setHistoryPreset('all', this)">ሁሉም</button>
+          <button class="btn btn-secondary btn-sm" data-p="custom" onclick="document.getElementById('hist-from').focus()">የቀን ገደብ</button>
+        </div>
+        <div class="row-2">
+          <label>ከ<input type="date" id="hist-from" class="form-control" onchange="onHistoryCustomDate()"></label>
+          <label>እስከ<input type="date" id="hist-to" class="form-control" onchange="onHistoryCustomDate()"></label>
+        </div>
+        <input type="search" id="hist-q" class="form-control" placeholder="🔍 ፈልግ: ደረሰኝ ቁጥር፣ ምርት፣ አቅራቢ፣ ደንበኛ፣ ማስታወሻ..." oninput="onHistorySearch()">
+        <div id="hist-filters" class="filter-row"></div>
+        <button class="btn btn-secondary btn-sm" onclick="clearHistoryFilters()">✖ ማጣሪያ አጽዳ</button>
+      </div>
+
+      <div class="stats-grid" id="hist-summary"></div>
+      <div id="hist-extra" class="chips"></div>
+      <div id="hist-list"></div>
+      <div id="hist-more" style="display:none; text-align:center; margin:12px 0;">
+        <button class="btn btn-primary" onclick="histMore()">ተጨማሪ ጫን</button>
+        <div style="font-size:.75rem; color:var(--text-muted); margin-top:4px;" id="hist-shown"></div>
+      </div>
+    </section>
+
+    <!-- እቃ መረከቢያ -->
     <section id="page-receiving" class="page">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-main);" data-i18n="receivingTitle">እቃ መረከቢያ (Goods Receiving)</h3>
-        <button class="btn btn-primary btn-sm" onclick="openModal('modal-receive-goods')">+ አዲስ ርክክብ</button>
+      <div class="pg-head"><h3>እቃ መረከቢያ <small>ከአቅራቢ የገባ እቃ</small></h3>
+        <button class="btn btn-primary" onclick="openReceiveModal()">+ አዲስ ርክክብ</button></div>
+
+      <div class="stats-grid" id="rec-summary"></div>
+
+      <div class="card hist-filter-card">
+        <div class="chips" id="rec-presets">
+          <button class="btn btn-secondary btn-sm active" data-p="all" onclick="setRecPreset('all', this)">ሁሉም</button>
+          <button class="btn btn-secondary btn-sm" data-p="today" onclick="setRecPreset('today', this)">ዛሬ</button>
+          <button class="btn btn-secondary btn-sm" data-p="week" onclick="setRecPreset('week', this)">ይህ ሳምንት</button>
+          <button class="btn btn-secondary btn-sm" data-p="month" onclick="setRecPreset('month', this)">ይህ ወር</button>
+        </div>
+        <input type="search" id="rec-search" class="form-control" placeholder="🔍 አቅራቢ ወይም እቃ ፈልግ..." oninput="renderReceivingList()">
+        <div class="filter-row">
+          <select id="rec-filter-supplier" class="form-control" onchange="renderReceivingList()"><option value="">ሁሉም አቅራቢዎች</option></select>
+          <select id="rec-filter-status" class="form-control" onchange="renderReceivingList()">
+            <option value="">ሁሉም የክፍያ ሁኔታ</option><option value="paid">ሙሉ ተከፍሏል</option>
+            <option value="partial">በከፊል</option><option value="credit">ያልተከፈለ (ዕዳ)</option></select>
+        </div>
       </div>
 
-      <!-- ፈጣን መረጃ ካርድ -->
-      <div class="card" style="padding:10px; background:var(--primary-soft); border-color:var(--primary-border);">
-        <p style="font-size:0.8rem; color:var(--primary-dark); line-height:1.4;">
-          <strong>የእቃ መረከቢያ ደንብ፡</strong> ከአቅራቢዎች የተረከቧቸው እቃዎች በቀጥታ ክምችት ይጨምራሉ። ወዲያው ያልተከፈለ ገንዘብ ካለ እንደ አቅራቢ ዕዳ ይመዘገባል፤ የቀደመው ዕዳ ሳይሰረዝ በታሪክ ውስጥ ይጠበቃል።
-        </p>
-      </div>
-
-      <!-- የቅርብ ጊዜ ርክክቦች ዝርዝር -->
       <div class="card">
         <div class="card-header-clean">
-          <div class="card-title"><span data-i18n="receivingHistory">የቅርብ ጊዜ የእቃ ርክክቦች</span></div>
-          <span id="receiving-count-badge" class="badge-tag neutral">0 ርክክቦች</span>
+          <div class="card-title"><span>የእቃ ርክክቦች</span></div>
+          <span id="receiving-count-badge" class="badge-tag neutral">0</span>
         </div>
-        <div id="receiving-list-container">
-          <!-- በ JS በካርድ መልክ ይሞላል -->
-        </div>
+        <div id="receiving-list-container"></div>
+        <button class="btn btn-secondary btn-sm" style="width:100%; margin-top:8px;" onclick="switchPage('page-history'); setHistoryTab('purchases', document.querySelectorAll('#hist-tabs .btn')[1])">ሙሉ የግዢ ታሪክ በማጣሪያዎች ይመልከቱ →</button>
       </div>
     </section>
 
@@ -594,6 +645,7 @@
       <div class="card">
         <div class="card-title" style="margin-bottom:12px;"><span>ተጨማሪ የድርጅቱ ሞጁሎች</span></div>
         <div style="display:flex; flex-direction:column; gap:8px;">
+          <button class="btn btn-secondary" id="btn-history-menu" onclick="switchPage('page-history')">ታሪክ — የተሸጠ / የተገዛ / የገባ / የወጣ</button>
           <button class="btn btn-secondary" id="btn-reports-menu" onclick="showSubModule('sub-reports')">የፋይናንስና የትርፍ ሪፖርቶች (P&L)</button>
           <button class="btn btn-secondary" id="btn-closing-menu" onclick="showSubModule('sub-closing')">ዕለታዊ ሂሳብ መዝጊያ (Daily Closing)</button>
           <button class="btn btn-secondary" id="btn-prepaid-cards-menu" onclick="switchPage('page-prepaid-cards')">የቅድመ-ክፍያ ካርዶች (Prepaid Cards)</button>
@@ -820,12 +872,13 @@
   <div id="modal-receive-goods" class="modal-overlay">
     <div class="modal-sheet">
       <div class="modal-header">
-        <div class="modal-title" data-i18n="receivingTitle">እቃ መረከቢያ (Goods Receiving)</div>
+        <div class="modal-title">📦 አዲስ እቃ ርክክብ</div>
         <button class="modal-close" onclick="closeModal('modal-receive-goods')">&times;</button>
       </div>
       <form onsubmit="handleReceiveGoods(event)">
         <!-- አቅራቢ መምረጫ -->
         <div class="form-group">
+          <div class="rec-step">1 · አቅራቢ</div>
           <label class="form-label" data-i18n="selectSupplier">አቅራቢ ይምረጡ</label>
           <select id="rec-supplier-select" class="form-control" onchange="toggleNewSupplierInputs()">
             <option value="">-- ነባር አቅራቢ ይምረጡ --</option>
@@ -852,7 +905,7 @@
         <!-- የተረከቧቸው እቃዎች ዝርዝር -->
         <div class="form-group">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <label class="form-label" style="margin-bottom:0;" data-i18n="receivedProducts">የተረከቧቸው እቃዎች</label>
+            <div class="rec-step" style="margin:0;">2 · የተረከቧቸው እቃዎች</div>
             <button type="button" class="btn btn-outline-primary btn-sm" onclick="addReceivingItemRow()" data-i18n="addProductRow">+ እቃ ጨምር</button>
           </div>
           <div id="rec-items-container">
@@ -861,7 +914,8 @@
         </div>
 
         <!-- የገንዘብ ድምር እና ስሌቶች -->
-        <div style="background:var(--bg-subtle); padding:10px; border-radius:var(--radius-sm); margin-bottom:12px;">
+        <div class="rec-step">3 · ክፍያ</div>
+        <div class="rec-totals">
           <div class="receipt-row" style="font-size:0.95rem; font-weight:700;">
             <span data-i18n="totalPurchaseAmount">ጠቅላላ የግዢ ዋጋ፡</span>
             <span id="rec-grand-total-display">0.00 ETB</span>
@@ -1440,6 +1494,7 @@
   <script src="./js/db.js"></script>
   <script src="./js/api.js"></script>
   <script src="./js/cards.js"></script>
+  <script src="./js/history.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>
