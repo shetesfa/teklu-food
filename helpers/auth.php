@@ -10,6 +10,9 @@ require_once __DIR__ . '/response.php';
 
 // ሚስጥራዊ የቶከን ቁልፍ
 $__secretEnv = getenv('AUTH_SECRET_KEY');
+if (($__secretEnv === false || strlen($__secretEnv) < 32) && function_exists('tf_local_cfg')) {
+    $__secretEnv = tf_local_cfg('AUTH_SECRET_KEY') ?? $__secretEnv;
+}
 if ($__secretEnv === false || strlen($__secretEnv) < 32) {
     // Local dev only (CLI / localhost). Production MUST set AUTH_SECRET_KEY (>= 32 chars).
     $__host = $_SERVER['HTTP_HOST'] ?? '';
