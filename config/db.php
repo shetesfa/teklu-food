@@ -22,16 +22,28 @@ declare(strict_types=1);
 date_default_timezone_set('Africa/Addis_Ababa');
 
 // የዳታቤዝ መረጃዎች — environment first, local defaults as fallback.
+// Shared-hosting fallback: config/local.php (not in git) may return an
+// array with DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS, AUTH_SECRET_KEY.
+$__localCfg = [];
+$__localCfgFile = __DIR__ . '/local.php';
+if (is_file($__localCfgFile)) {
+    $__loaded = require $__localCfgFile;
+    if (is_array($__loaded)) $__localCfg = $__loaded;
+}
+function tf_local_cfg(string $key): ?string {
+    global $__localCfg;
+    return isset($__localCfg[$key]) && $__localCfg[$key] !== '' ? (string)$__localCfg[$key] : null;
+}
 $dbHostEnv = getenv('DB_HOST');
-$dbHost = ($dbHostEnv === false || $dbHostEnv === '') ? '127.0.0.1' : $dbHostEnv;
+$dbHost = ($dbHostEnv === false || $dbHostEnv === '') ? (tf_local_cfg('DB_HOST') ?? '127.0.0.1') : $dbHostEnv;
 $dbPortEnv = getenv('DB_PORT');
-$dbPort = ($dbPortEnv === false || $dbPortEnv === '') ? 3306 : (int) $dbPortEnv;
+$dbPort = ($dbPortEnv === false || $dbPortEnv === '') ? (int)(tf_local_cfg('DB_PORT') ?? 3306) : (int) $dbPortEnv;
 $dbNameEnv = getenv('DB_NAME');
-$dbName = ($dbNameEnv === false || $dbNameEnv === '') ? 'teklu_business_db' : $dbNameEnv;
+$dbName = ($dbNameEnv === false || $dbNameEnv === '') ? (tf_local_cfg('DB_NAME') ?? 'teklu_business_db') : $dbNameEnv;
 $dbUserEnv = getenv('DB_USER');
-$dbUser = ($dbUserEnv === false || $dbUserEnv === '') ? 'root' : $dbUserEnv;
+$dbUser = ($dbUserEnv === false || $dbUserEnv === '') ? (tf_local_cfg('DB_USER') ?? 'root') : $dbUserEnv;
 $dbPassEnv = getenv('DB_PASS');
-$dbPass = ($dbPassEnv === false) ? '' : $dbPassEnv;
+$dbPass = ($dbPassEnv === false) ? (tf_local_cfg('DB_PASS') ?? '') : $dbPassEnv;
 $dbCharsetEnv = getenv('DB_CHARSET');
 $dbCharset = ($dbCharsetEnv === false || $dbCharsetEnv === '') ? 'utf8mb4' : $dbCharsetEnv;
 
