@@ -293,16 +293,16 @@ if ($type === 'modern') {
 
     // 4.5 ከፍተኛ ምርቶች በገቢ (top 10)
     $stmt = $pdo->prepare("
-        SELECT p.id, p.name_am, p.name_en, p.unit,
+        SELECT pr.id, pr.name_am, pr.name_en, pr.unit,
                COALESCE(SUM(si.quantity), 0) as sold_qty,
                COALESCE(SUM(si.total_price), 0) as total_sales,
                COALESCE(SUM(si.quantity * si.unit_cost), 0) as total_cost,
                COALESCE(SUM(si.total_price - (si.quantity * si.unit_cost)), 0) as profit
         FROM sale_items si
         JOIN sales s ON s.id = si.sale_id
-        JOIN products p ON p.id = si.product_id
-        WHERE $scope
-        GROUP BY p.id, p.name_am, p.name_en, p.unit
+        JOIN products pr ON pr.id = si.product_id
+        WHERE $scope$itemFilter
+        GROUP BY pr.id, pr.name_am, pr.name_en, pr.unit
         ORDER BY total_sales DESC LIMIT 10
     ");
     $stmt->execute($params);
@@ -367,6 +367,104 @@ if ($type === 'modern') {
         'top_products'         => $topProducts,
         'expenses_by_category' => $expensesByCategory,
         'sales_list'           => $salesList
+    ]);
+}
+
+
+// 5. የግብዓት አጠቃቀም ዝርዝር ሪፖርት (Advanced Ingredient Usage & Dish-to-Ingredient Breakdown)
+// ?type=ingredient_usage&start_date=YYYY-MM-DD&end_date=YYYY-MM-DD&ingredient_id=&product_id=&staff_id=
+if ($type === 'ingredient_usage') {
+    $f_ing   = isset($_GET['ingredient_id']) && $_GET['ingredient_id'] !== '' ? (int)$_GET['ingredient_id'] : null;
+    $f_dish  = isset($_GET['product_id']) && $_GET['product_id'] !== '' ? (int)$_GET['product_id'] : null;
+    $f_staff = isset($_GET['staff_id']) && $_GET['staff_id'] !== '' ? (int)$_GET['staff_id'] : null;
+
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $start_date) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $end_date)) {
+        send_error('ትክክለኛ ቀን ያስገቡ (YYYY-MM-DD)');
+    }
+
+    $w = ["s.status = 'completed'", "DATE(s.sale_date) BETWEEN :start_d AND :end_d"];
+    $p = [':start_d' => $start_date, ':end_d' => $end_date];
+    if ($f_ing !== null)   { $w[] = "r.ingredient_product_id = :ing";  $p[':ing'] = $f_ing; }
+    if ($f_dish !== null)  { $w[] = "si.product_id = :dish";           $p[':dish'] = $f_dish; }
+    if ($f_staff !== null) { $w[] = "s.created_by = :staff";           $p[':staff'] = $f_staff; }
+    $where = implode(' AND ', $w);
+
+    // 5.1 ጠቅላላ የእያንዳንዱ ግብዓት አጠቃቀም (ለምሳሌ: ሽንኩርት 18.5 ኪ.ግ፣ ዘይት 9.2 ሊትር)
+    $stTotals = $pdo->prepare("
+        SELECT
+            ing.id AS ingredient_id,
+            ing.name_am AS ingredient_name_am,
+            ing.name_en AS ingredient_name_en,
+            ing.unit,
+            ing.purchase_cost,
+            ROUND(COALESCE(SUM(si.quantity * r.quantity_needed), 0), 3) AS total_used,
+            ROUND(COALESCE(SUM(si.quantity * r.quantity_needed * ing.purchase_cost), 0), 2) AS estimated_cost,
+            COUNT(DISTINCT si.product_id) AS dishes_count,
+            COALESCE((SELECT SUM(sl.quantity) FROM stock_levels sl WHERE sl.product_id = ing.id), 0) AS current_stock
+        FROM sale_items si
+        JOIN sales s ON s.id = si.sale_id
+        JOIN recipes r ON r.parent_product_id = si.product_id
+        JOIN products ing ON ing.id = r.ingredient_product_id
+        WHERE $where
+        GROUP BY ing.id, ing.name_am, ing.name_en, ing.unit, ing.purchase_cost
+        ORDER BY estimated_cost DESC, total_used DESC
+    ");
+    $stTotals->execute($p);
+    $ingredientTotals = $stTotals->fetchAll();
+    $grandCost = 0.0;
+    foreach ($ingredientTotals as &$it) {
+        $it['total_used'] = (float)$it['total_used'];
+        $it['estimated_cost'] = (float)$it['estimated_cost'];
+        $it['purchase_cost'] = (float)$it['purchase_cost'];
+        $it['current_stock'] = (float)$it['current_stock'];
+        $it['dishes_count'] = (int)$it['dishes_count'];
+        $grandCost += $it['estimated_cost'];
+    }
+    unset($it);
+
+    // 5.2 በየምግቡ የተጠቀመው ግብዓት ዝርዝር (ለምሳሌ: ፍርፍር 45 ሰርቪንግ -> ዘይት 4.5 ሊትር)
+    $stBreak = $pdo->prepare("
+        SELECT
+            dish.id AS dish_id,
+            dish.name_am AS dish_name_am,
+            ing.id AS ingredient_id,
+            ing.name_am AS ingredient_name_am,
+            ing.unit,
+            ROUND(COALESCE(SUM(si.quantity), 0), 2) AS servings_sold,
+            ROUND(COALESCE(SUM(si.quantity * r.quantity_needed), 0), 3) AS ingredient_used,
+            ROUND(COALESCE(SUM(si.quantity * r.quantity_needed * ing.purchase_cost), 0), 2) AS estimated_cost
+        FROM sale_items si
+        JOIN sales s ON s.id = si.sale_id
+        JOIN products dish ON dish.id = si.product_id
+        JOIN recipes r ON r.parent_product_id = si.product_id
+        JOIN products ing ON ing.id = r.ingredient_product_id
+        WHERE $where
+        GROUP BY dish.id, dish.name_am, ing.id, ing.name_am, ing.unit
+        ORDER BY dish.name_am ASC, estimated_cost DESC
+    ");
+    $stBreak->execute($p);
+    $dishBreakdown = $stBreak->fetchAll();
+    foreach ($dishBreakdown as &$db) {
+        $db['servings_sold'] = (float)$db['servings_sold'];
+        $db['ingredient_used'] = (float)$db['ingredient_used'];
+        $db['estimated_cost'] = (float)$db['estimated_cost'];
+    }
+    unset($db);
+
+    // Dropdown filter options
+    $ingredientsOpt = $pdo->query("SELECT DISTINCT ing.id, ing.name_am, ing.unit FROM recipes r JOIN products ing ON ing.id = r.ingredient_product_id ORDER BY ing.name_am")->fetchAll();
+    $dishesOpt = $pdo->query("SELECT DISTINCT d.id, d.name_am FROM recipes r JOIN products d ON d.id = r.parent_product_id ORDER BY d.name_am")->fetchAll();
+
+    send_success('የግብዓት አጠቃቀም ሪፖርት', [
+        'period' => ['start_date' => $start_date, 'end_date' => $end_date],
+        'summary' => [
+            'total_ingredient_cost' => round($grandCost, 2),
+            'unique_ingredients'    => count($ingredientTotals),
+            'breakdown_rows'        => count($dishBreakdown),
+        ],
+        'ingredient_totals' => $ingredientTotals,
+        'dish_breakdown'    => $dishBreakdown,
+        'options'           => ['ingredients' => $ingredientsOpt, 'dishes' => $dishesOpt],
     ]);
 }
 

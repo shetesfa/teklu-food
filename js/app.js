@@ -41,20 +41,43 @@ window.addEventListener('DOMContentLoaded', async () => {
   API.init();
   I18N.applyTranslations();
 
+  // የመግቢያ ገጹ መጀመሪያውኑ active ስለሆነ ትክክለኛ session እስኪረጋገጥ ድረስ ወደ ውስጥ አይገባም (Zero-Flash Login)
   if (!API.token) {
     const cached = await DB.getCachedAuth();
     if (cached && cached.token && cached.user) {
       API.token = cached.token;
       API.user = cached.user;
-      initAppLayout();
     } else {
       document.getElementById('login-screen').classList.add('active');
       showSessionExpiredMessage();
       return;
     }
-  } else {
-    initAppLayout();
   }
+
+  // ኦንላይን ከሆነ ቶከኑ ትክክለኛ መሆኑን መጀመሪያ አረጋግጥ — ካለቀ ሳይገባ ሎጊን ላይ ይቆያል
+  if (API.isOnline && API.token) {
+    try {
+      const meRes = await API.request('auth.php?action=me');
+      if (meRes && meRes.success && meRes.data && meRes.data.user) {
+        API.user = meRes.data.user;
+        localStorage.setItem('teklu_user', JSON.stringify(API.user));
+        initAppLayout();
+        return;
+      }
+      if (meRes && !meRes.offline) {
+        API.token = null;
+        API.user = null;
+        localStorage.removeItem('teklu_token');
+        localStorage.removeItem('teklu_user');
+        document.getElementById('login-screen').classList.add('active');
+        showSessionExpiredMessage();
+        return;
+      }
+    } catch (e) {}
+  }
+
+  // ኦፍላይን ከሆነ በተቀመጠው session ወደ ውስጥ ግባ
+  initAppLayout();
 });
 
 // ሰርቨሩ ቶከኑን ሲreject ሲንክ ሲደረግ — reload ከተደረገ በኋላ በመግቢያ
@@ -79,7 +102,9 @@ function showSessionExpiredMessage() {
 // (migration 002: manager to admin; የድሮ cached session እስኪያልቅ ድረስ)
 function currentRole() {
   const r = (API.user && API.user.role) || 'worker';
-  return r === 'manager' ? 'admin' : r;
+  if (r === 'manager') return 'admin';
+  if (r === 'admin_worker') return 'worker';
+  return r;
 }
 
 function initAppLayout() {
@@ -97,25 +122,44 @@ function initAppLayout() {
     const isAdmin = isSuperAdmin || role === 'admin';
     const isAdminWorker = isAdmin || role === 'admin_worker';
     const hideEl = (id) => { const el = document.getElementById(id); if (el) el.style.display = 'none'; };
-    // የተጠቃሚዎች ቁጥጥር: super_admin + admin ብቻ (worker አይችልም)
-    if (!isAdmin) { hideEl('btn-users-management'); hideEl('sidebar-users'); }
-    // ሪፖርቶች + ዕለታዊ መዝጊያ: super_admin + admin + worker (worker የዕለት ሥራውን ሁሉ ያደርጋል)
-    if (!isAdmin && role !== 'worker') { hideEl('btn-reports-menu'); hideEl('btn-closing-menu'); }
-    // የቅድመ-ክፍያ ካርዶች ገጽ: super_admin + admin ብቻ
+    // አስተዳዳሪ (Admin + Super Admin) ብቻ የሚያዩአቸው ገጾች እና ቁልፎች (worker: POS + ምግብ መመዝገብ + እቃ መረከቢያ + ክምችት ማየት ብቻ)
     if (!isAdmin) {
-      hideEl('nav-prepaid-cards');
-      hideEl('btn-prepaid-cards-menu');
-      hideEl('bottom-nav-prepaid');
+      [
+        'btn-users-management', 'sidebar-users', 'sidebar-audit-log', 'btn-audit-log-menu',
+        'btn-reports-menu', 'btn-closing-menu', 'btn-history-menu', 'btn-edit-history-menu',
+        'btn-cash-withdrawal-menu', 'btn-expenses-menu', 'btn-suppliers-menu'
+      ].forEach(hideEl);
+      // ዳሽቦርድ፣ ወጪ፣ ገንዘብ ማውጣት፣ አቅራቢዎች፣ ታሪክ ከsidebar/bottom-nav ለworker መደበቅ
+      document.querySelectorAll('[onclick*="page-dashboard"], [onclick*="page-history"], [onclick*="page-expenses"], [onclick*="page-withdrawals"], [onclick*="page-suppliers"], [onclick*="page-edit-history"], [onclick*="page-users"], [onclick*="page-audit-log"]').forEach((el) => {
+        el.style.display = 'none';
+      });
+      // ክምችት ገጽ ላይ አዲስ ምርት መፍጠር እና ማስተካከል ለአድሚን ብቻ
+      document.querySelectorAll('#page-stock [onclick*="modal-new-product"], #page-stock [onclick*="modal-adjust-stock"]').forEach((el) => {
+        el.style.display = 'none';
+      });
     }
     // ምትኬ: super_admin ብቻ
     if (!isSuperAdmin) hideEl('btn-backup-menu');
     // ዳሽቦርድ እና "ተጨማሪ" አሰሳ ለሁሉም ሚናዎች ክፍት ናቸው (worker ሪፖርት + መዝጊያ ስላለው)።
   }
 
+  // የአሁኑን የተጠቃሚ role እና ሁኔታ ከሰርቨር ማረጋገጥ
+  if (API.isOnline && API.token) {
+    API.request('auth.php?action=me').then((meRes) => {
+      if (meRes && meRes.success && meRes.data && meRes.data.user) {
+        API.user = meRes.data.user;
+        localStorage.setItem('teklu_user', JSON.stringify(API.user));
+      }
+    }).catch(() => {});
+  }
   // የመነሻ ዳታዎችን መጫን
   loadInitialData();
-  // መግቢያ በኋላ ወደ ዳሽቦርድ (ለሁሉም ሚናዎች — worker ጭምር)
-  loadDashboard('today');
+  // መግቢያ በኋላ: worker ወደ POS ይገባል፤ admin/super_admin ወደ ዳሽቦርድ
+  if (['super_admin', 'admin'].includes(currentRole())) {
+    loadDashboard('today');
+  } else {
+    switchPage('page-pos');
+  }
 }
 
 // 2. የመነሻ መረጃዎችን መጫን (Load Initial Base Data - Offline-First Cache & Sync)
@@ -253,11 +297,16 @@ async function loadInitialData() {
 
 // 3. ገጾችን መቀየር (Page Switching - Mobile & Desktop Synced)
 function switchPage(pageId, btnEl) {
-  // የቅድመ-ክፍያ ካርዶች ገጽ: super_admin + admin ብቻ
-  if (pageId === 'page-prepaid-cards') {
+  // የአስተዳዳሪ (Admin + Super Admin) ገጾች ቁጥጥር
+  const adminOnlyPages = [
+    'page-dashboard', 'page-history', 'page-expenses', 'page-withdrawals',
+    'page-suppliers', 'page-supplier-details', 'page-users', 'page-edit-history',
+    'page-audit-log'
+  ];
+  if (adminOnlyPages.includes(pageId)) {
     const role = currentRole();
     if (role !== 'super_admin' && role !== 'admin') {
-      alert('ይህ ገጽ ለአስተዳዳሪ (Admin) እና ከዚያ በላይ ብቻ ነው');
+      alert('ይህ ገጽ ለአስተዳዳሪ (Admin) እና ለዋና አስተዳዳሪ ብቻ የተፈቀደ ነው');
       return;
     }
   }
@@ -291,6 +340,10 @@ function switchPage(pageId, btnEl) {
   else if (pageId === 'page-withdrawals') loadWithdrawals();
   else if (pageId === 'page-expenses') loadExpenses();
   else if (pageId === 'page-suppliers') loadSuppliers();
+  else if (pageId === 'page-audit-log') { if (typeof loadAuditLogPage === 'function') loadAuditLogPage(); }
+
+  // እያንዳንዱን የተከፈተ ገጽ በኦዲት ሎግ ውስጥ መመዝገብ
+  if (typeof logPageVisit === 'function') logPageVisit(pageId);
 }
 
 // 4. መግቢያ ማስተናገድ (Login)
@@ -918,15 +971,29 @@ function showReceipt(saleData, cartItems) {
       <h3 style="margin:0; font-size:1.1rem;">ተክሉ ፉድ እና ቢዝነስ</h3>
       <p style="margin:2px 0; font-size:0.8rem; color:#64748b;">የሽያጭ ደረሰኝ</p>
       <p style="margin:0; font-size:0.75rem;">ደረሰኝ #: <strong>${saleData.receipt_number || 'REC-XXXX'}</strong></p>
-      <p style="margin:0; font-size:0.75rem;">ቀን: ${new Date().toLocaleString('am-ET')}</p>
+      <p style="margin:0; font-size:0.75rem;">ቀን: ${typeof ethDateTime === 'function' ? escapeHtml(ethDateTime(saleData.sale_date || localNow())) : new Date().toLocaleString('am-ET')}</p>
+      ${saleData.seller_name ? `<p style="margin:0; font-size:0.74rem; color:#475569;">ሻጭ: ${escapeHtml(saleData.seller_name)}</p>` : ''}
+      ${saleData.customer_name ? `<p style="margin:0; font-size:0.74rem; color:#475569;">ደንበኛ: ${escapeHtml(saleData.customer_name)}</p>` : ''}
     </div>
     <hr style="border:none; border-top:1px dashed #cbd5e1; margin:8px 0;">
     <div>${itemsHtml}</div>
     <hr style="border:none; border-top:1px dashed #cbd5e1; margin:8px 0;">
+    ${Number(saleData.discount || 0) > 0 ? `
+      <div style="display:flex; justify-content:space-between; font-size:0.84rem; color:#d97706;">
+        <span>ቅናሽ:</span>
+        <span>−${formatMoney(saleData.discount)}</span>
+      </div>
+    ` : ''}
     <div style="display:flex; justify-content:space-between; font-weight:700;">
       <span>ጠቅላላ ድምር:</span>
       <span>${formatMoney(saleData.grand_total)}</span>
     </div>
+    ${saleData.payment_method ? `
+      <div style="display:flex; justify-content:space-between; font-size:0.82rem; color:#475569;">
+        <span>የክፍያ ዓይነት:</span>
+        <span>${escapeHtml((typeof HIST_METHOD !== 'undefined' && HIST_METHOD[saleData.payment_method]) || saleData.payment_method)}</span>
+      </div>
+    ` : ''}
     <div style="display:flex; justify-content:space-between; font-size:0.85rem; color:#059669;">
       <span>የተከፈለ:</span>
       <span>${formatMoney(saleData.total_paid)}</span>
@@ -1576,7 +1643,7 @@ function renderFoodRecipes(foods) {
 
         <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:8px;">
           <button class="btn btn-secondary btn-sm" onclick="editFoodRecipe(${f.id})">አድስ</button>
-          <button class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="deleteFoodRecipe(${f.id})">ሰርዝ</button>
+          <button class="btn btn-secondary btn-sm" style="color:var(--danger);" style="display:${['super_admin','admin'].includes(currentRole()) ? 'inline-flex' : 'none'};" onclick="deleteFoodRecipe(${f.id})">ሰርዝ</button>
         </div>
       </div>
     `;
@@ -1832,7 +1899,8 @@ function renderStockTable() {
           </div>
         ` : ''}
         ${canManageProducts ? `
-          <div style="text-align:right; margin-top:6px;">
+          <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:6px;">
+            <button class="btn btn-secondary btn-sm" onclick="openEditProductModal(${p.id})" style="padding:2px 10px; font-size:0.75rem;">✏️ አስተካክል</button>
             <button class="btn btn-outline-danger btn-sm" onclick="deleteProduct(${p.id}, this)" style="padding:2px 10px; font-size:0.75rem;">ሰርዝ</button>
           </div>
         ` : ''}
@@ -1966,6 +2034,7 @@ function renderWithdrawalsList(withdrawals) {
           <span class="trx-date">${w.withdrawal_date}</span>
           <span style="font-size:0.72rem; color:var(--text-muted);">መዝጋቢ: ${w.created_by_name || 'Admin'}</span>
         </div>
+        ${['super_admin', 'admin'].includes(currentRole()) && w.id ? `<div style="text-align:right; margin-top:6px;"><button type="button" class="btn btn-outline-danger btn-sm" style="padding:2px 10px; font-size:0.74rem;" onclick="deleteWithdrawalItem(${w.id})">ሰርዝ</button></div>` : ''}
       </div>
     `;
   });
@@ -2123,6 +2192,7 @@ function renderExpensesList(expenses) {
           <span class="trx-date">${ex.expense_date}</span>
           <span style="font-size:0.72rem; color:var(--text-muted);">መዝጋቢ: ${ex.created_by_name || 'Admin'}</span>
         </div>
+        ${['super_admin', 'admin'].includes(currentRole()) && ex.id ? `<div style="text-align:right; margin-top:6px;"><button type="button" class="btn btn-outline-danger btn-sm" style="padding:2px 10px; font-size:0.74rem;" onclick="deleteExpenseItem(${ex.id})">ሰርዝ</button></div>` : ''}
       </div>
     `;
   });
@@ -2342,9 +2412,10 @@ function showSubModule(subId) {
   const isAdminWorker = isAdmin || role === 'admin_worker';
   const isWorker = role === 'worker';
   const allowed =
-    (subId === 'sub-reports' && (isAdmin || isWorker)) ||
-    (subId === 'sub-closing' && (isAdmin || isWorker)) ||
-    (subId === 'sub-backup' && isSuperAdmin);
+    (subId === 'sub-reports' && isAdmin) ||
+    (subId === 'sub-closing' && isAdmin) ||
+    (subId === 'sub-backup' && isSuperAdmin) ||
+    (subId === 'sub-sync-conflicts');
   if (!allowed) {
     alert('ይህን ሞጁል ለመክፈት ፈቃድ የለዎትም');
     return;
@@ -2364,6 +2435,7 @@ function showSubModule(subId) {
       loadDailyClosingStatus();
     }
     else if (subId === 'sub-reports') loadReport('overview');
+    else if (subId === 'sub-sync-conflicts') loadSyncQueuePanel();
   }
 }
 
@@ -2405,7 +2477,7 @@ async function downloadBackup() {
   }
 }
 
-const ROLE_LABEL = { super_admin: 'ዋና አስተዳዳሪ', admin: 'አስተዳዳሪ', admin_worker: 'አስተዳዳሪ ሠራተኛ', worker: 'ሠራተኛ' };
+const ROLE_LABEL = { super_admin: 'ዋና አስተዳዳሪ', admin: 'አስተዳዳሪ', worker: 'ሠራተኛ' };
 
 async function loadUsers() {
   const container = document.getElementById('users-list-container');
@@ -2416,8 +2488,8 @@ async function loadUsers() {
     const users = res.data.users || [];
     const actorIsSuper = currentRole() === 'super_admin';
     const myId = API.user ? parseInt(API.user.id) : 0;
-    const roleOpts = [['worker', 'ሠራተኛ'], ['admin_worker', 'አስተዳዳሪ ሠራተኛ'], ['admin', 'አስተዳዳሪ'], ['super_admin', 'ዋና አስተዳዳሪ']]
-      .filter(([v]) => actorIsSuper || v === 'worker' || v === 'admin_worker');
+    const roleOpts = [['worker', 'ሠራተኛ'], ['admin', 'አስተዳዳሪ'], ['super_admin', 'ዋና አስተዳዳሪ']]
+      .filter(([v]) => actorIsSuper || v === 'worker');
     const active = users.filter((u) => parseInt(u.is_active) === 1).length;
     document.getElementById('users-summary').innerHTML =
       `<div class="stat-box highlight"><div class="stat-label">ጠቅላላ ተጠቃሚዎች</div><div class="stat-value">${users.length}</div></div>` +
@@ -2548,19 +2620,29 @@ async function handleCreateUser(e) {
 
 async function loadDailyClosingStatus() {
   try {
-    const res = await API.request('daily_closing.php?action=status');
+    const dateEl = document.getElementById('closing-date');
+    if (dateEl && !dateEl.value) dateEl.value = localNow().slice(0, 10);
+    const chosenDate = (dateEl && dateEl.value) ? dateEl.value : localNow().slice(0, 10);
+    const res = await API.request('daily_closing.php?action=status&date=' + encodeURIComponent(chosenDate));
     if (res.success) {
       const d = res.data;
       document.getElementById('closing-system-cash').value = formatMoney(d.system_balances.cash);
+      const cbeHint = document.getElementById('closing-system-cbe-hint');
+      const teleHint = document.getElementById('closing-system-telebirr-hint');
+      if (cbeHint) cbeHint.textContent = '(ሲስተም: ' + formatMoney(d.system_balances.cbe) + ')';
+      if (teleHint) teleHint.textContent = '(ሲስተም: ' + formatMoney(d.system_balances.telebirr) + ')';
       calculateClosingDiff();
       const btn = document.getElementById('btn-close-day');
+      const reopenBtn = document.getElementById('btn-reopen-day');
       if (d.is_closed) {
         const by = d.closing_record && d.closing_record.closed_by_name ? ' (' + d.closing_record.closed_by_name + ')' : '';
-        showClosingMsg('የዛሬው ሂሳብ ተዘግቷል' + by, true);
+        showClosingMsg('የ' + chosenDate + ' ሂሳብ ተዘግቷል' + by, true);
         if (btn) btn.disabled = true;
+        if (reopenBtn) reopenBtn.style.display = currentRole() === 'super_admin' ? 'inline-flex' : 'none';
       } else {
         showClosingMsg('', true);
         if (btn) btn.disabled = false;
+        if (reopenBtn) reopenBtn.style.display = 'none';
       }
     } else {
       showClosingMsg('የዕለቱን ሁኔታ ማግኘት አልተሳካም: ' + (res.error || ''), false);
@@ -2571,8 +2653,6 @@ async function loadDailyClosingStatus() {
   }
 }
 
-// Persistent in-page message for the daily-closing panel (alerts alone are
-// easy to miss, and a slow request used to look like "nothing happens").
 function showClosingMsg(msg, ok) {
   const el = document.getElementById('closing-status-msg');
   if (el) {
@@ -2583,17 +2663,19 @@ function showClosingMsg(msg, ok) {
 
 function calculateClosingDiff() {
   const actual = parseFloat(document.getElementById('closing-actual-cash').value) || 0;
-  const sysText = document.getElementById('closing-system-cash').value.replace(/[^\d.]/g, '');
+  const sysText = document.getElementById('closing-system-cash').value.replace(/[^\d.-]/g, '');
   const system = parseFloat(sysText) || 0;
   const diff = actual - system;
 
   const diffEl = document.getElementById('closing-diff');
   diffEl.value = (diff >= 0 ? '+' : '') + formatMoney(diff);
-  diffEl.style.color = diff === 0 ? 'var(--primary)' : 'var(--danger)';
+  diffEl.style.color = Math.abs(diff) < 0.01 ? 'var(--primary)' : 'var(--danger)';
 }
 
 async function submitDailyClosing() {
   const btn = document.getElementById('btn-close-day');
+  const dateEl = document.getElementById('closing-date');
+  const chosenDate = (dateEl && dateEl.value) ? dateEl.value : localNow().slice(0, 10);
   const actualCash = parseFloat(document.getElementById('closing-actual-cash').value) || 0;
   const actualCbe = parseFloat(document.getElementById('closing-actual-cbe').value) || 0;
   const actualTele = parseFloat(document.getElementById('closing-actual-telebirr').value) || 0;
@@ -2601,8 +2683,9 @@ async function submitDailyClosing() {
 
   if (btn) { btn.disabled = true; btn.textContent = 'በመዝጋት ላይ...'; }
   showClosingMsg('የዕለቱ ሂሳብ በመዘጋት ላይ...', true);
+  let closedOk = false;
   try {
-    const res = await API.request('daily_closing.php?action=close', {
+    const res = await API.request('daily_closing.php?action=close&date=' + encodeURIComponent(chosenDate), {
       method: 'POST',
       body: JSON.stringify({
         actual_cash: actualCash,
@@ -2612,9 +2695,10 @@ async function submitDailyClosing() {
       })
     });
     if (res.success) {
+      closedOk = true;
       showClosingMsg('የዕለቱ ሂሳብ በተሳካ ሁኔታ ተዘግቷል!', true);
       alert('የዕለቱ ሂሳብ በተሳካ ሁኔታ ተዘግቷል!');
-      loadDailyClosingStatus();
+      await loadDailyClosingStatus();
     } else {
       showClosingMsg('' + (res.error || 'ሂሳብ መዝጋት አልተሳካም'), false);
       alert(res.error || 'ሂሳብ መዝጋት አልተሳካም');
@@ -2623,7 +2707,28 @@ async function submitDailyClosing() {
     showClosingMsg('ስህተት: ' + err.message, false);
     alert('ስህተት: ' + err.message);
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'የዕለቱን ሂሳብ ዝጋ'; }
+    if (btn) { btn.textContent = 'የዕለቱን ሂሳብ ዝጋ'; if (!closedOk) btn.disabled = false; }
+  }
+}
+
+async function reopenDailyClosing() {
+  const dateEl = document.getElementById('closing-date');
+  const chosenDate = (dateEl && dateEl.value) ? dateEl.value : localNow().slice(0, 10);
+  const reason = prompt(`የ${chosenDate} ሂሳብን ዳግም ለመክፈት ምክንያት ያስገቡ፦`);
+  if (!reason || !reason.trim()) return;
+  try {
+    const res = await API.request('daily_closing.php?action=reopen&date=' + encodeURIComponent(chosenDate), {
+      method: 'POST',
+      body: JSON.stringify({ reopened_reason: reason.trim() })
+    });
+    if (res && res.success) {
+      alert('የዕለቱ ሂሳብ ዳግም ተከፍቷል');
+      await loadDailyClosingStatus();
+    } else {
+      alert((res && res.error) || 'ዳግም መክፈት አልተሳካም');
+    }
+  } catch (err) {
+    alert('ስህተት: ' + err.message);
   }
 }
 
@@ -2994,7 +3099,7 @@ function loadModernReport(btnEl = null) {
     const sel = document.getElementById('mr-staff');
     if (sel && modernStaffList) sel.innerHTML = '<option value="">ሁሉም ሠራተኞች</option>' + modernStaffList.map((u) => `<option value="${u.id}">${escapeHtml(u.full_name)} (@${escapeHtml(u.username)})</option>`).join('');
   };
-  if (!modernStaffList) {
+  if (!modernStaffList && ['super_admin', 'admin'].includes(currentRole())) {
     API.request('auth.php?action=users').then((res) => {
       if (res && res.success) { modernStaffList = res.data.users || []; fillStaff(); }
     }).catch(() => {});
@@ -3295,3 +3400,386 @@ window.addEventListener('appinstalled', () => {
   if (installBtn) installBtn.style.display = 'none';
 });
 
+
+// =========================================================================
+// 16. ምርት ማስተካከያ፣ የይለፍ ቃል መቀየሪያ፣ የኦፍላይን ግብይቶች መቆጣጠሪያ እና መሰረዣዎች
+// =========================================================================
+function openEditProductModal(productId) {
+  const p = (globalProducts || []).find((x) => Number(x.id) === Number(productId));
+  if (!p) return;
+  document.getElementById('edit-prod-id').value = p.id;
+  document.getElementById('edit-prod-name-am').value = p.name_am || '';
+  document.getElementById('edit-prod-name-en').value = p.name_en || '';
+  const catSel = document.getElementById('edit-prod-category');
+  if (catSel) {
+    catSel.innerHTML = (globalCategories || []).map((c) => `<option value="${c.id}" ${Number(c.id) === Number(p.category_id) ? 'selected' : ''}>${escapeHtml(c.name_am)}</option>`).join('');
+  }
+  document.getElementById('edit-prod-unit').value = p.unit || 'piece';
+  document.getElementById('edit-prod-cost').value = p.purchase_cost ?? 0;
+  document.getElementById('edit-prod-price').value = p.selling_price ?? 0;
+  document.getElementById('edit-prod-min-stock').value = p.min_stock_level ?? 0;
+  openModal('modal-edit-product');
+}
+
+async function handleUpdateProduct(e) {
+  e.preventDefault();
+  if (!API.isOnline) { alert('ምርት ለማስተካከል ኢንተርኔት ያስፈልጋል'); return; }
+  const payload = {
+    id: parseInt(document.getElementById('edit-prod-id').value),
+    name_am: document.getElementById('edit-prod-name-am').value.trim(),
+    name_en: document.getElementById('edit-prod-name-en').value.trim(),
+    category_id: parseInt(document.getElementById('edit-prod-category').value),
+    unit: document.getElementById('edit-prod-unit').value.trim(),
+    purchase_cost: parseFloat(document.getElementById('edit-prod-cost').value) || 0,
+    selling_price: parseFloat(document.getElementById('edit-prod-price').value) || 0,
+    min_stock_level: parseFloat(document.getElementById('edit-prod-min-stock').value) || 0
+  };
+  try {
+    const res = await API.request('products.php?action=update', { method: 'POST', body: JSON.stringify(payload) });
+    if (res && res.success) {
+      closeModal('modal-edit-product');
+      await loadInitialData();
+      renderStockTable();
+      alert('የምርቱ መረጃ በተሳካ ሁኔታ ተስተካክሏል');
+    } else {
+      alert((res && res.error) || 'ማስተካከል አልተሳካም');
+    }
+  } catch (err) {
+    alert('ስህተት: ' + err.message);
+  }
+}
+
+async function handleChangePassword(e) {
+  e.preventDefault();
+  const cur = document.getElementById('cp-current').value;
+  const nw = document.getElementById('cp-new').value;
+  const cf = document.getElementById('cp-confirm').value;
+  if (nw.length < 6) { alert('አዲሱ የይለፍ ቃል ቢያንስ 6 ፊደል/ቁጥር መሆን አለበት'); return; }
+  if (nw !== cf) { alert('አዲሱ የይለፍ ቃል እና ማረጋገጫው አይመሳሰሉም'); return; }
+  try {
+    const res = await API.request('auth.php?action=change_password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password: cur, new_password: nw })
+    });
+    if (res && res.success) {
+      document.getElementById('form-change-password').reset();
+      closeModal('modal-change-password');
+      if (API.user && API.user.username) {
+        API.cacheOfflineCredentials(API.user.username, nw, API.user).catch(() => {});
+      }
+      alert('የይለፍ ቃልዎ በተሳካ ሁኔታ ተቀይሯል!');
+    } else {
+      alert((res && res.error) || 'መቀየር አልተሳካም');
+    }
+  } catch (err) {
+    alert('ስህተት: ' + err.message);
+  }
+}
+
+async function loadSyncQueuePanel() {
+  const box = document.getElementById('sync-queue-list');
+  if (!box) return;
+  const pending = await DB.getPendingTransactions();
+  if (!pending.length) {
+    box.innerHTML = '<p style="color:var(--primary); font-weight:700; text-align:center; padding:12px;">✔ ሁሉም ግብይቶች ተመሳስለዋል — የሚጠብቅ የለም</p>';
+    return;
+  }
+  const typeLabel = {
+    sale: 'ሽያጭ (POS)', purchase: 'እቃ ርክክብ', expense: 'ወጪ',
+    withdrawal: 'ገንዘብ መውጣት', supplier_payment: 'የአቅራቢ ክፍያ',
+    create_customer: 'አዲስ ደንበኛ', create_recipe: 'አዲስ ምግብ/ሬሲፒ', card_pin_lock: 'የካርድ መቆለፊያ'
+  };
+  box.innerHTML = pending.map((tx) => {
+    const err = (API.lastSyncErrors && API.lastSyncErrors[tx.uuid]) || '';
+    return `<div class="trx-card" style="margin-bottom:8px; ${err ? 'border-left:3px solid var(--danger);' : ''}">
+      <div class="trx-row">
+        <strong>${escapeHtml(typeLabel[tx.type] || tx.type)}</strong>
+        <span style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(String(tx.created_at || '').slice(0, 19).replace('T', ' '))}</span>
+      </div>
+      ${err ? `<div style="color:var(--danger); font-size:0.8rem; margin-top:4px;">⚠️ ${escapeHtml(err)}</div>` : ''}
+      <div style="text-align:right; margin-top:6px;">
+        <button type="button" class="btn btn-outline-danger btn-sm" style="padding:2px 10px; font-size:0.75rem;" onclick="discardSyncItem('${escapeHtml(tx.uuid)}')">አስወግድ (Discard)</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function retrySyncNow() {
+  if (!API.isOnline) { alert('ኢንተርኔት የለም'); return; }
+  await API.syncPending();
+  await loadSyncQueuePanel();
+}
+
+async function discardSyncItem(uuid) {
+  if (!confirm('ይህን ያልተመሳሰለ ግብይት ከመሳሪያው ማስወገድ ይፈልጋሉ? (ወደ ሰርቨር አይላክም)')) return;
+  await DB.deletePendingTransaction(uuid);
+  if (API.lastSyncErrors) delete API.lastSyncErrors[uuid];
+  await API.updateStatusBadge();
+  await loadSyncQueuePanel();
+}
+
+async function deleteExpenseItem(id) {
+  if (!API.isOnline) { alert('ኢንተርኔት ያስፈልጋል'); return; }
+  if (!confirm('ይህን ወጪ መሰረዝ ይፈልጋሉ? ገንዘቡ ወደ አካውንቱ ይመለሳል።')) return;
+  const res = await API.request('expenses.php?action=delete', { method: 'POST', body: JSON.stringify({ id: Number(id) }) });
+  if (res && res.success) { alert(res.message); loadExpenses(true); loadInitialData(); }
+  else alert((res && res.error) || 'መሰረዝ አልተሳካም');
+}
+
+async function deleteWithdrawalItem(id) {
+  if (!API.isOnline) { alert('ኢንተርኔት ያስፈልጋል'); return; }
+  if (!confirm('ይህን የገንዘብ መውጣት መዝገብ መሰረዝ ይፈልጋሉ? ገንዘቡ ወደ አካውንቱ ይመለሳል።')) return;
+  const res = await API.request('withdrawals.php?action=delete', { method: 'POST', body: JSON.stringify({ id: Number(id) }) });
+  if (res && res.success) { alert(res.message); loadWithdrawals(); loadInitialData(); }
+  else alert((res && res.error) || 'መሰረዝ አልተሳካም');
+}
+
+// =========================================================================
+// 17. የግብዓት አጠቃቀም ዝርዝር ሪፖርት (Advanced Ingredient Usage Report)
+// =========================================================================
+let _lastIngUsageData = null;
+
+function loadIngredientUsageReport(btnEl = null) {
+  if (btnEl) {
+    document.querySelectorAll('#reports-tab-group .btn').forEach((b) => b.classList.remove('active'));
+    btnEl.classList.add('active');
+  }
+  const container = document.getElementById('reports-content-container');
+  const now = new Date();
+  const monthStart = modernDateStr(new Date(now.getFullYear(), now.getMonth(), 1));
+  const today = modernDateStr(now);
+
+  container.innerHTML = `
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <div style="font-weight:800; color:#0f172a;">🧅 የግብዓት አጠቃቀም እና የምግብ ዝርዝር ሪፖርት</div>
+      <div style="font-size:0.8rem; color:#64748b;">ምን ያህል ሽንኩርት፣ ዘይት፣ በርበሬ ወይም ሌላ ግብዓት በየትኛው ምግብ ላይ እንደዋለ በዝርዝር ይመልከቱ።</div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="setIngPreset('today')">ዛሬ</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="setIngPreset('week')">በዚህ ሳምንት</button>
+        <button type="button" class="btn btn-secondary btn-sm active" onclick="setIngPreset('month')">በዚህ ወር</button>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <input type="date" id="ing-from" class="form-control" value="${monthStart}" onchange="runIngredientUsageReport()">
+        <input type="date" id="ing-to" class="form-control" value="${today}" onchange="runIngredientUsageReport()">
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <select id="ing-filter-ingredient" class="form-control" onchange="runIngredientUsageReport()">
+          <option value="">ሁሉም ግብዓቶች (ሽንኩርት፣ ዘይት...)</option>
+        </select>
+        <select id="ing-filter-dish" class="form-control" onchange="runIngredientUsageReport()">
+          <option value="">ሁሉም ምግቦች (ፍርፍር...)</option>
+        </select>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="runIngredientUsageReport()">🔍 ሪፖርት አውጣ</button>
+        <button type="button" class="btn btn-outline-primary btn-sm" onclick="exportIngredientUsageCsv()">⬇️ CSV አውርድ</button>
+      </div>
+      <div id="ing-usage-results"></div>
+    </div>
+  `;
+  runIngredientUsageReport();
+}
+
+function setIngPreset(preset) {
+  const now = new Date();
+  const today = modernDateStr(now);
+  let from = today;
+  if (preset === 'week') {
+    const day = now.getDay() === 0 ? 7 : now.getDay();
+    const monday = new Date(now); monday.setDate(now.getDate() - (day - 1));
+    from = modernDateStr(monday);
+  } else if (preset === 'month') {
+    from = modernDateStr(new Date(now.getFullYear(), now.getMonth(), 1));
+  }
+  const f = document.getElementById('ing-from');
+  const t = document.getElementById('ing-to');
+  if (f) f.value = from;
+  if (t) t.value = today;
+  runIngredientUsageReport();
+}
+
+async function runIngredientUsageReport() {
+  const box = document.getElementById('ing-usage-results');
+  if (!box) return;
+  box.innerHTML = '<p style="text-align:center; color:#64748b; padding:12px;">በመጫን ላይ...</p>';
+  const q = new URLSearchParams({
+    type: 'ingredient_usage',
+    start_date: document.getElementById('ing-from')?.value || modernDateStr(new Date()),
+    end_date: document.getElementById('ing-to')?.value || modernDateStr(new Date()),
+  });
+  const ingId = document.getElementById('ing-filter-ingredient')?.value || '';
+  const dishId = document.getElementById('ing-filter-dish')?.value || '';
+  if (ingId) q.set('ingredient_id', ingId);
+  if (dishId) q.set('product_id', dishId);
+
+  try {
+    const res = await API.request('reports.php?' + q.toString());
+    if (!res || !res.success) {
+      box.innerHTML = `<p style="color:var(--danger);">${escapeHtml((res && res.error) || 'መጫን አልተሳካም')}</p>`;
+      return;
+    }
+    const d = res.data;
+    _lastIngUsageData = d;
+
+    const ingSel = document.getElementById('ing-filter-ingredient');
+    if (ingSel && ingSel.options.length <= 1 && d.options && d.options.ingredients) {
+      ingSel.innerHTML = '<option value="">ሁሉም ግብዓቶች</option>' +
+        d.options.ingredients.map((i) => `<option value="${i.id}">${escapeHtml(i.name_am)} (${escapeHtml(i.unit)})</option>`).join('');
+      if (ingId) ingSel.value = ingId;
+    }
+    const dishSel = document.getElementById('ing-filter-dish');
+    if (dishSel && dishSel.options.length <= 1 && d.options && d.options.dishes) {
+      dishSel.innerHTML = '<option value="">ሁሉም ምግቦች</option>' +
+        d.options.dishes.map((m) => `<option value="${m.id}">${escapeHtml(m.name_am)}</option>`).join('');
+      if (dishId) dishSel.value = dishId;
+    }
+
+    const totalsHtml = (d.ingredient_totals || []).length
+      ? d.ingredient_totals.map((it) => `
+          <div class="trx-card" style="margin-bottom:6px; border-left:3px solid var(--primary);">
+            <div class="trx-row">
+              <strong>${escapeHtml(it.ingredient_name_am)}</strong>
+              <span style="font-weight:800; color:var(--primary);">${it.total_used} ${escapeHtml(it.unit)}</span>
+            </div>
+            <div class="trx-row" style="font-size:0.78rem; color:var(--text-secondary);">
+              <span>የግብዓት ወጪ: <b>${formatMoney(it.estimated_cost)}</b></span>
+              <span>ቀሪ ክምችት: <b>${it.current_stock} ${escapeHtml(it.unit)}</b> • በ ${it.dishes_count} ምግብ ውሏል</span>
+            </div>
+          </div>`).join('')
+      : '<p style="color:var(--text-muted); text-align:center; padding:10px;">በዚህ ጊዜ ውስጥ የተጠቀመ ግብዓት አልተገኘም</p>';
+
+    const breakHtml = (d.dish_breakdown || []).length
+      ? d.dish_breakdown.map((b) => `
+          <div class="trx-card" style="margin-bottom:6px;">
+            <div class="trx-row">
+              <strong>🍲 ${escapeHtml(b.dish_name_am)} <small style="color:var(--text-muted);">(${b.servings_sold} ተሸጠ)</small></strong>
+              <span style="font-weight:700;">${escapeHtml(b.ingredient_name_am)}: ${b.ingredient_used} ${escapeHtml(b.unit)}</span>
+            </div>
+            <div style="font-size:0.76rem; color:var(--text-secondary); text-align:right;">የተገመተ ወጪ: ${formatMoney(b.estimated_cost)}</div>
+          </div>`).join('')
+      : '';
+
+    box.innerHTML = `
+      <div class="stats-grid" style="margin:10px 0;">
+        <div class="stat-box highlight"><div class="stat-label">ጠቅላላ የግብዓት ወጪ</div><div class="stat-value">${formatMoney(d.summary.total_ingredient_cost)}</div></div>
+        <div class="stat-box"><div class="stat-label">የተጠቀሙ ግብዓቶች ዓይነት</div><div class="stat-value">${d.summary.unique_ingredients}</div></div>
+      </div>
+      <div style="font-weight:800; margin:10px 0 6px;">📊 የእያንዳንዱ ግብዓት ጠቅላላ አጠቃቀም</div>
+      ${totalsHtml}
+      ${breakHtml ? `<div style="font-weight:800; margin:14px 0 6px;">🍲 በየምግቡ የተጠቀመው ግብዓት ዝርዝር</div>${breakHtml}` : ''}
+    `;
+  } catch (e) {
+    box.innerHTML = '<p style="color:var(--danger);">ስህተት ተፈጥሯል</p>';
+  }
+}
+
+function exportIngredientUsageCsv() {
+  if (!_lastIngUsageData) { alert('መጀመሪያ ሪፖርቱን ያውጡ'); return; }
+  const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const head = ['ምግብ', 'የተሸጠ ብዛት', 'ግብዓት', 'የተጠቀመ መጠን', 'መለኪያ', 'የተገመተ ወጪ (ETB)'];
+  const lines = (_lastIngUsageData.dish_breakdown || []).map((b) => [
+    b.dish_name_am, b.servings_sold, b.ingredient_name_am, b.ingredient_used, b.unit, b.estimated_cost
+  ]);
+  const csv = '\uFEFF' + [head, ...lines].map((l) => l.map(esc).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `teklu-ingredient-usage-${_lastIngUsageData.period.start_date}_${_lastIngUsageData.period.end_date}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+
+// =========================================================================
+// ምርት ማዘጋጀት / መጋገር (Production / Batch Conversion: ጤፍ -> እንጀራ ወዘተ)
+// =========================================================================
+function openProduceModal() {
+  const sel = document.getElementById('prod-batch-product');
+  const qtyEl = document.getElementById('prod-batch-qty');
+  const notesEl = document.getElementById('prod-batch-notes');
+  const prevEl = document.getElementById('prod-batch-preview');
+  if (!sel) return;
+
+  const foodsWithRecipes = (globalFoodRecipes || []).filter((f) => Array.isArray(f.ingredients) && f.ingredients.length > 0);
+  if (foodsWithRecipes.length === 0) {
+    alert('መጀመሪያ ሬሲፒ ያለው ምርት ይመዝግቡ (ለምሳሌ እንጀራ ← ጤፍ)');
+    return;
+  }
+
+  sel.innerHTML = foodsWithRecipes.map((f) =>
+    `<option value="${f.id}">${escapeHtml(f.name_am)} (${escapeHtml(f.unit || 'ቁጥር')} · ከፍተኛው የሚዘጋጅ: ${f.max_servings ?? 0})</option>`
+  ).join('');
+  if (qtyEl) qtyEl.value = '';
+  if (notesEl) notesEl.value = '';
+  if (prevEl) { prevEl.style.display = 'none'; prevEl.innerHTML = ''; }
+  openModal('modal-produce-batch');
+}
+
+function updateProducePreview() {
+  const sel = document.getElementById('prod-batch-product');
+  const qty = parseFloat(document.getElementById('prod-batch-qty')?.value || '0');
+  const prevEl = document.getElementById('prod-batch-preview');
+  if (!sel || !prevEl) return;
+
+  const fid = parseInt(sel.value || '0', 10);
+  const food = (globalFoodRecipes || []).find((f) => parseInt(f.id, 10) === fid);
+  if (!food || !qty || qty <= 0) {
+    prevEl.style.display = 'none';
+    return;
+  }
+
+  let hasShortage = false;
+  const lines = (food.ingredients || []).map((ing) => {
+    const needed = Math.round((parseFloat(ing.quantity_needed || 0) * qty) * 1000) / 1000;
+    const avail = parseFloat(ing.current_stock || 0);
+    const ok = avail + 0.0001 >= needed;
+    if (!ok) hasShortage = true;
+    return `<div style="display:flex; justify-content:space-between; padding:3px 0; color:${ok ? 'var(--text-main)' : '#b91c1c'};">
+      <span>− ${escapeHtml(ing.ingredient_name_am)}</span>
+      <strong>${needed} ${escapeHtml(ing.ingredient_unit || '')} <small style="font-weight:400;">(ያለው: ${avail})</small></strong>
+    </div>`;
+  }).join('');
+
+  prevEl.style.display = 'block';
+  prevEl.innerHTML = `
+    <div style="font-weight:800; color:var(--primary); margin-bottom:4px;">+ ${qty} ${escapeHtml(food.unit || '')} ${escapeHtml(food.name_am)} ወደ ክምችት ይጨመራል</div>
+    <div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:4px;">የሚቀነሱ ጥሬ እቃዎች፦</div>
+    ${lines}
+    ${hasShortage ? '<div style="margin-top:6px; color:#b91c1c; font-weight:700;">⚠️ በቂ ጥሬ እቃ የለም!</div>' : ''}
+  `;
+}
+
+async function handleProduceBatch(e) {
+  e.preventDefault();
+  if (!API.isOnline) {
+    alert('ምርት ማዘጋጀት (Production) ኢንተርኔት ሲኖር ብቻ ይሰራል');
+    return;
+  }
+  const product_id = parseInt(document.getElementById('prod-batch-product')?.value || '0', 10);
+  const quantity_produced = parseFloat(document.getElementById('prod-batch-qty')?.value || '0');
+  const notes = (document.getElementById('prod-batch-notes')?.value || '').trim();
+  if (!product_id || !quantity_produced || quantity_produced <= 0) {
+    alert('እባክዎ ትክክለኛ ምርት እና መጠን ያስገቡ');
+    return;
+  }
+
+  const btn = document.getElementById('btn-submit-produce');
+  if (btn) { btn.disabled = true; btn.textContent = 'በመመዝገብ ላይ...'; }
+  try {
+    const res = await API.request('recipes.php?action=produce', {
+      method: 'POST',
+      body: JSON.stringify({ product_id, quantity_produced, notes })
+    });
+    if (res && res.success) {
+      closeModal('modal-produce-batch');
+      alert(res.message || 'ምርቱ ተመዝግቦ ጥሬ እቃው ተቀንሷል!');
+      await loadInitialData();
+    } else {
+      alert((res && res.error) || 'ምርት ማዘጋጀት አልተሳካም');
+    }
+  } catch (err) {
+    alert('ስህተት ተፈጥሯል፤ እንደገና ይሞክሩ');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '✓ አዘጋጅ እና ጥሬ እቃውን ቀንስ'; }
+  }
+}

@@ -281,5 +281,32 @@ if ($action === 'create') {
     send_success('እውቂያው በተሳካ ሁኔታ ተመዝግቧል', ['contact_id' => $new_id, 'uuid' => $uuid], 201);
 }
 
+
+// 5. እውቂያ ማስተካከል (Update Contact) — Admin ብቻ
+if ($action === 'update') {
+    if (!check_permission($user, 'contacts_manage')) {
+        send_error('እውቂያ ለማስተካከል ፈቃድ የለዎትም', 403);
+    }
+    $data = get_request_data();
+    $id = (int)($data['id'] ?? 0);
+    $name = trim($data['name'] ?? '');
+    $phone = trim($data['phone'] ?? '');
+    $address = trim($data['address'] ?? '');
+    $notes = trim($data['notes'] ?? '');
+    if ($id <= 0 || $name === '') {
+        send_error('ትክክለኛ መለያ እና ስም ያስገቡ');
+    }
+    $stmtOld = $pdo->prepare("SELECT * FROM contacts WHERE id = :id");
+    $stmtOld->execute([':id' => $id]);
+    $old = $stmtOld->fetch();
+    if (!$old) {
+        send_error('እውቂያው አልተገኘም', 404);
+    }
+    $stmt = $pdo->prepare("UPDATE contacts SET name = :name, phone = :phone, address = :addr, notes = :notes, updated_at = NOW() WHERE id = :id");
+    $stmt->execute([':name' => $name, ':phone' => $phone, ':addr' => $address, ':notes' => $notes, ':id' => $id]);
+    log_audit($user['id'], 'CONTACT_UPDATE', 'contacts', (string)$id, $old, $data);
+    send_success('መረጃው ተስተካክሏል');
+}
+
 send_error('ያልታወቀ ክንውን', 404);
 

@@ -245,6 +245,9 @@ if ($action === 'delete') {
 
 // 4b. ፈጣን ምርት መቀበያ (Quick Receive) — ማንኛውም ሠራተኛ፤ ክምችት ይጨምራል፣ ምንጩ ይመዘገባል
 if ($action === 'receive_stock') {
+    if (!check_permission($user, 'receiving')) {
+        send_error('ምርት ለመቀበል ፈቃድ የለዎትም', 403);
+    }
     $data = get_request_data();
     $product_id = (int)($data['product_id'] ?? 0);
     $quantity = (float)($data['quantity'] ?? 0.0);

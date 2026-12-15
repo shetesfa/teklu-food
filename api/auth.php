@@ -118,7 +118,7 @@ if ($action === 'create_user') {
         send_error('ሁሉንም አስፈላጊ መረጃዎች ያስገቡ');
     }
 
-    if (!in_array($role, ['super_admin', 'admin', 'admin_worker', 'worker'], true)) {
+    if (!in_array($role, ['super_admin', 'admin', 'worker'], true)) {
         send_error('ትክክለኛ ያልሆነ ሚና (Invalid Role)');
     }
 
@@ -173,7 +173,7 @@ if ($action === 'update_permissions') {
         send_error('ትክክለኛ የተጠቃሚ መለያ አልተገለጸም');
     }
 
-    if ($new_role !== null && $new_role !== '' && !in_array($new_role, ['super_admin', 'admin', 'admin_worker', 'worker'], true)) {
+    if ($new_role !== null && $new_role !== '' && !in_array($new_role, ['super_admin', 'admin', 'worker'], true)) {
         send_error('ትክክለኛ ያልሆነ ሚና (Invalid Role)');
     }
 
@@ -249,6 +249,28 @@ if ($action === 'reset_password') {
     send_success('የይለፍ ቃል ተቀይሯል');
 }
 
+
+// 5c. የራስን የይለፍ ቃል መቀየር (Self-Service Change Password — Any Logged-in User)
+if ($action === 'change_password') {
+    $user = get_authenticated_user();
+    $data = get_request_data();
+    $current_password = (string)($data['current_password'] ?? '');
+    $new_password = (string)($data['new_password'] ?? '');
+    if ($current_password === '' || strlen($new_password) < 6) {
+        send_error('የአሁኑን የይለፍ ቃል እና ቢያንስ 6 ፊደል/ቁጥር ያለው አዲስ የይለፍ ቃል ያስገቡ');
+    }
+    $stmtCur = $pdo->prepare("SELECT password_hash FROM users WHERE id = :id");
+    $stmtCur->execute([':id' => $user['id']]);
+    $row = $stmtCur->fetch();
+    if (!$row || !password_verify($current_password, $row['password_hash'])) {
+        send_error('የአሁኑ የይለፍ ቃል ትክክል አይደለም', 401);
+    }
+    $stmtUpd = $pdo->prepare("UPDATE users SET password_hash = :h, updated_at = NOW() WHERE id = :id");
+    $stmtUpd->execute([':h' => password_hash($new_password, PASSWORD_DEFAULT), ':id' => $user['id']]);
+    log_audit($user['id'], 'USER_PASSWORD_CHANGE', 'users', (string)$user['id'], null, ['self' => true]);
+    send_success('የይለፍ ቃልዎ በተሳካ ሁኔታ ተቀይሯል');
+}
+
 // 6. ተጠቃሚ መሰረዝ (Super Admin + Admin)
 // Admin የሚሰርዘው worker እና admin_worker አካውንቶችን ብቻ ነው፤ የራሱን አካውንት ማንም መሰረዝ አይችልም።
 if ($action === 'delete_user') {
@@ -288,6 +310,9 @@ if ($action === 'delete_user') {
         ['stock_movements', 'authorized_by'],
         ['daily_closings', 'closed_by'],
         ['daily_closings', 'reopened_by'],
+        ['customer_cards', 'created_by'],
+        ['card_transactions', 'cashier_id'],
+        ['card_security_alerts', 'resolved_by'],
     ];
     foreach ($businessReferences as [$refTable, $refColumn]) {
         $stmtChk = $pdo->prepare("SELECT COUNT(*) FROM {$refTable} WHERE {$refColumn} = :id");

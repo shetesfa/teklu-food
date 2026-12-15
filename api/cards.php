@@ -98,7 +98,7 @@ if ($action === 'offline_cache') {
 
 // 4. የሁሉም ካርዶች ዝርዝር
 if ($action === 'list') {
-    require_admin($user);
+    require_daily_worker($user);
     $stmt = $pdo->query("
         SELECT c.id, c.uuid, c.customer_id, c.card_number, c.qr_token, c.status,
                c.failed_pin_attempts, c.blocked_at, c.blocked_reason, c.created_at,
@@ -155,7 +155,7 @@ if ($action === 'alerts') {
 
 // 6. የካርድ ግብይት ታሪክ (Transactions History)
 if ($action === 'transactions') {
-    require_admin($user);
+    require_daily_worker($user);
     $customerId = (int)($_GET['customer_id'] ?? 0);
     $cardId = (int)($_GET['card_id'] ?? 0);
 
@@ -198,7 +198,7 @@ if ($action === 'transactions') {
 
 // 7. የደንበኛ ፎቶ መጫኛ (Base64 Image Upload)
 if ($action === 'upload_photo') {
-    require_admin($user);
+    require_daily_worker($user);
     $data = get_request_data();
     $imageData = $data['image_data'] ?? '';
 
@@ -230,7 +230,7 @@ if ($action === 'upload_photo') {
 
 // 8. አዲስ የደንበኛ ካርድ መፍጠር (Create Card + Optional New Customer + Optional Initial Top-up)
 if ($action === 'create_card') {
-    require_admin($user);
+    require_daily_worker($user);
     $data = get_request_data();
 
     $customerId = (int)($data['customer_id'] ?? 0);
@@ -385,7 +385,7 @@ if ($action === 'create_card') {
 
 // 9. ወደ ደንበኛ ዋሌት ገንዘብ መሙላት (Top-up)
 if ($action === 'topup') {
-    require_admin($user);
+    require_daily_worker($user);
     $data = get_request_data();
     $cardId = (int)($data['card_id'] ?? 0);
     $amount = (float)($data['amount'] ?? 0.0);

@@ -81,6 +81,7 @@ if ($action === 'create') {
     $account_id = (int)($data['account_id'] ?? 0);
     $amount = (float)($data['amount'] ?? 0.0);
     $withdrawal_date = $data['withdrawal_date'] ?? date('Y-m-d H:i:s');
+    assert_day_not_closed($pdo, $withdrawal_date);
     $recipient_name = trim($data['recipient_name'] ?? '');
     $reason = trim($data['reason'] ?? '');
     $notes = trim($data['notes'] ?? '');
@@ -148,6 +149,45 @@ if ($action === 'create') {
     } catch (Exception $e) {
         $pdo->rollBack();
         send_error('መውጣቱን መመዝገብ አልተሳካም: ' . $e->getMessage());
+    }
+}
+
+
+// 3. ገንዘብ መውጣት መሰረዝ (Delete Withdrawal & Refund Account Balance) — Admin ብቻ
+if ($action === 'delete') {
+    require_admin($user);
+    $data = get_request_data();
+    $id = (int)($data['id'] ?? 0);
+    if ($id <= 0) {
+        send_error('የመውጣት መለያ አልተገለጸም');
+    }
+    $stmt = $pdo->prepare("SELECT * FROM withdrawals WHERE id = :id");
+    $stmt->execute([':id' => $id]);
+    $wth = $stmt->fetch();
+    if (!$wth) {
+        send_error('መዝገቡ አልተገኘም', 404);
+    }
+    assert_day_not_closed($pdo, (string)$wth['withdrawal_date']);
+    $pdo->beginTransaction();
+    try {
+        record_payment(
+            $pdo,
+            'withdrawal',
+            $wth['uuid'] . '-rev',
+            (int)$wth['account_id'],
+            (float)$wth['amount'],
+            date('Y-m-d H:i:s'),
+            'የተሰረዘ ገንዘብ መውጣት ተመላሽ: ' . $wth['recipient_name'],
+            $user['id'],
+            true
+        );
+        $pdo->prepare("DELETE FROM withdrawals WHERE id = :id")->execute([':id' => $id]);
+        $pdo->commit();
+        log_audit($user['id'], 'WITHDRAWAL_DELETE', 'withdrawals', (string)$id, $wth, null);
+        send_success('መዝገቡ ተሰርዟል፤ ገንዘቡ ወደ አካውንቱ ተመልሷል');
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        send_error('መዝገቡን መሰረዝ አልተሳካም: ' . $e->getMessage());
     }
 }
 

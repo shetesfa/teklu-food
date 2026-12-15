@@ -7,7 +7,7 @@ const HIST = {
   filters: {}, rows: [], offset: 0, pageSize: 100, hasMore: false, options: null, loading: false, summary: null,
 };
 
-const HIST_METHOD = { cash: 'ጥሬ ገንዘብ', prepaid_card: 'ቅድመ-ክፍያ ካርድ', cbe: 'CBE', telebirr: 'ቴሌብር', bank: 'ባንክ' };
+const HIST_METHOD = { cash: 'ጥሬ ገንዘብ', prepaid_card: 'ቅድመ-ክፍያ ካርድ', cbe: 'CBE', telebirr: 'ቴሌብር', bank: 'ባንክ', split: 'ድብልቅ', mixed: 'ድብልቅ', credit: 'ብድር' };
 const HIST_MOVE = { opening: 'መነሻ ክምችት', purchase: 'ግዢ / ርክክብ', production: 'ምርት', sale: 'ሽያጭ', adjustment: 'ማስተካከያ', wastage: 'ብክነት', return: 'ተመላሽ' };
 const HIST_PSTATUS = { paid: 'ሙሉ ተከፍሏል', partial: 'በከፊል', credit: 'ያልተከፈለ' };
 
@@ -133,10 +133,54 @@ function histQuery(offset, limit) {
   return 'history.php?' + p.toString();
 }
 
+async function getOfflineSalesForHistory() {
+  try {
+    if (typeof DB === 'undefined' || typeof DB.getLocalSales !== 'function') return [];
+    const localSales = await DB.getLocalSales();
+    return (localSales || []).filter((s) => s && s.is_offline).map((s) => ({
+      id: 0,
+      is_offline: true,
+      receipt_number: s.receipt_number || 'OFFLINE',
+      sale_date: s.sale_date || s.created_at || localNow(),
+      grand_total: parseFloat(s.grand_total || 0),
+      discount: parseFloat(s.discount || 0),
+      payment_method: s.payment_method || (s.card_id ? 'prepaid_card' : 'cash'),
+      status: 'completed',
+      user_name: (API.user && API.user.full_name) || 'ሠራተኛ',
+      customer_name: s.customer_name || '',
+      items: (s.items || []).map((it) => ({
+        name: it.name_am || it.product_name || ('#' + it.product_id),
+        qty: parseFloat(it.quantity || 0),
+        unit: it.unit || '',
+        price: parseFloat(it.unit_price || 0)
+      }))
+    }));
+  } catch (e) {
+    return [];
+  }
+}
+
 async function fetchHistory(reset) {
   const list = document.getElementById('hist-list');
+  const offlineSales = (HIST.tab === 'sales' && reset) ? await getOfflineSalesForHistory() : [];
   if (!API.isOnline) {
-    list.innerHTML = '<p class="hist-empty">ታሪክን ለማየት ኢንተርኔት ያስፈልጋል</p>';
+    if (HIST.tab === 'sales' && offlineSales.length > 0) {
+      HIST.rows = offlineSales;
+      HIST.hasMore = false;
+      HIST.summary = {
+        count: offlineSales.length,
+        total: offlineSales.reduce((a, b) => a + b.grand_total, 0),
+        discount: offlineSales.reduce((a, b) => a + b.discount, 0),
+        cancelled: 0,
+        withdrawn: 0,
+        by_method: [],
+        daily: []
+      };
+      renderHistorySummary();
+      renderHistoryList();
+      return;
+    }
+    list.innerHTML = '<p class="hist-empty">ኢንተርኔት የለም — ያልተመሳሰለ የኦፍላይን ሽያጭም አልተገኘም</p>';
     return;
   }
   if (HIST.loading) return;
@@ -145,7 +189,7 @@ async function fetchHistory(reset) {
   try {
     const res = await API.request(histQuery(HIST.offset, HIST.pageSize));
     if (!res || !res.success) { list.innerHTML = `<p class="hist-empty">${histEsc((res && res.error) || 'መጫን አልተሳካም')}</p>`; return; }
-    HIST.rows = HIST.rows.concat(res.data.rows);
+    HIST.rows = (reset ? offlineSales : HIST.rows).concat(res.data.rows);
     HIST.offset = HIST.rows.length; HIST.hasMore = !!res.data.has_more; HIST.summary = res.data.summary;
     renderHistorySummary(); renderHistoryList();
   } catch (e) {
@@ -188,15 +232,21 @@ function renderHistoryList() {
   HIST.rows.forEach((r) => {
     if (HIST.tab === 'sales') {
       const bad = r.status !== 'completed';
-      h += `<div class="hist-row ${bad ? 'is-bad' : ''}">
-        <div class="hist-top"><strong>#${histEsc(r.receipt_number)}</strong>
+      h += `<div class="hist-row ${bad ? 'is-bad' : ''}" ${r.is_offline ? 'style="border-left:4px solid #f59e0b; background:#fffbeb;"' : ''}>
+        <div class="hist-top"><strong>#${histEsc(r.receipt_number)} ${r.is_offline ? '<span class="badge-tag partial">📡 ኦፍላይን (ያልተመሳሰለ)</span>' : ''}</strong>
           <span class="hist-amt">${formatMoney(r.grand_total)}</span></div>
         <div class="hist-items">${histItemsText(r.items) || '-'}</div>
         <div class="hist-meta"><span>${histDate(r.sale_date)}</span>
           <span class="badge-tag neutral">${histEsc(HIST_METHOD[r.payment_method] || r.payment_method || 'ጥሬ ገንዘብ')}</span>
           ${bad ? `<span class="badge-tag credit">${r.status === 'cancelled' ? 'ተሰርዟል' : 'ተመልሷል'}</span>` : ''}
           ${r.discount > 0 ? `<span class="badge-tag partial">ቅናሽ ${formatMoney(r.discount)}</span>` : ''}
-          <span>👤 ${histEsc(r.user_name)}</span>${r.customer_name ? `<span>🪪 ${histEsc(r.customer_name)}</span>` : ''}</div></div>`;
+          <span>👤 ${histEsc(r.user_name)}</span>${r.customer_name ? `<span>🪪 ${histEsc(r.customer_name)}</span>` : ''}</div>
+        ${r.is_offline ? '' : `<div style="display:flex; gap:6px; justify-content:flex-end; margin-top:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 10px; font-size:0.76rem;" onclick="reprintHistorySale(${r.id})">🖨️ ደረሰኝ</button>
+          ${!bad && typeof currentRole === 'function' && ['super_admin', 'admin'].includes(currentRole())
+            ? `<button type="button" class="btn btn-outline-danger btn-sm" style="padding:4px 10px; font-size:0.76rem;" onclick="cancelHistorySale(${r.id}, '${histEsc(r.receipt_number)}')">↩️ ሰርዝ</button>`
+            : ''}
+        </div>`}</div>`;
     } else if (HIST.tab === 'purchases') {
       const cls = r.payment_status === 'paid' ? 'paid' : (r.payment_status === 'partial' ? 'partial' : 'credit');
       h += `<div class="hist-row">
@@ -245,4 +295,47 @@ async function exportHistoryCsv() {
   a.download = `teklu-${HIST.tab}-${HIST.from || 'all'}_${HIST.to || 'all'}.csv`;
   document.body.appendChild(a); a.click(); a.remove();
   if (res.data.has_more) alert('ማሳሰቢያ: በአንድ ጊዜ እስከ 500 ረድፍ ተወርዷል። ቀኑን በማጥበብ ቀሪውን ያውርዱ።');
+}
+
+function reprintHistorySale(saleId) {
+  const row = (HIST.rows || []).find((x) => Number(x.id) === Number(saleId));
+  if (!row || typeof showReceipt !== 'function') return;
+  const cartItems = (row.items || []).map((it) => ({
+    product: { name_am: it.name, selling_price: it.price },
+    quantity: it.qty
+  }));
+  showReceipt({
+    receipt_number: row.receipt_number,
+    sale_date: row.sale_date,
+    subtotal: row.subtotal,
+    discount: row.discount,
+    grand_total: row.grand_total,
+    total_paid: row.grand_total,
+    unpaid_balance: 0,
+    payment_method: row.payment_method,
+    seller_name: row.user_name,
+    customer_name: row.customer_name
+  }, cartItems);
+}
+
+async function cancelHistorySale(saleId, receiptNum) {
+  if (!API.isOnline) { alert('ሽያጭ ለመሰረዝ ኢንተርኔት ያስፈልጋል'); return; }
+  const reason = prompt(`ደረሰኝ #${receiptNum}ን ለመሰረዝ (እና ግብዓቶችን ወደ ክምችት ለመመለስ) ምክንያት ያስገቡ፦`, 'የሽያጭ ስረዛ / ተመላሽ');
+  if (reason === null) return;
+  if (!confirm(`እርግጠኛ ነዎት ደረሰኝ #${receiptNum} ይሰረዝ? ሁሉም ግብዓቶችና ክፍያዎች ወደ ነበሩበት ይመለሳሉ።`)) return;
+  try {
+    const res = await API.request('sales.php?action=cancel', {
+      method: 'POST',
+      body: JSON.stringify({ sale_id: Number(saleId), reason: reason.trim() || 'የሽያጭ ስረዛ' })
+    });
+    if (res && res.success) {
+      alert(res.message || 'ሽያጩ ተሰርዟል');
+      fetchHistory(true);
+      if (typeof loadInitialData === 'function') loadInitialData();
+    } else {
+      alert((res && res.error) || 'ሽያጩን መሰረዝ አልተሳካም');
+    }
+  } catch (err) {
+    alert('ስህተት: ' + err.message);
+  }
 }

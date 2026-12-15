@@ -1066,3 +1066,31 @@ select.form-control {
 .user-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
 .user-actions select { flex:1; min-width:140px; }
 .pg-head .btn { width:auto; }
+
+
+/* 15. Mobile-First Touch & Responsive Table Polish (99-100% Mobile Users) */
+@media (max-width: 767px) {
+  .btn:not(.btn-sm) {
+    min-height: 44px;
+  }
+  .form-control {
+    min-height: 44px;
+    font-size: 16px; /* Prevents iOS/Android auto-zoom on focus */
+  }
+  .bottom-nav .nav-item {
+    font-size: 0.72rem;
+    padding: 4px 2px;
+    min-width: 0;
+  }
+  .app-table th,
+  .app-table td {
+    padding: 8px 6px;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+  .modal-sheet {
+    max-height: 92vh;
+    overflow-y: auto;
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+}

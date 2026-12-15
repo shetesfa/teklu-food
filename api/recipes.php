@@ -260,9 +260,7 @@ if ($action === 'save_recipe') {
 
 // 3. ሬሲፒ መሰረዝ — worker አይችልም
 if ($action === 'delete') {
-    if (!check_permission($user, 'food_manage')) {
-        send_error('ምግብ ለመሰረዝ ፈቃድ የለዎትም', 403);
-    }
+    require_admin($user);
     $data = get_request_data();
     $food_id = (int)($data['food_id'] ?? 0);
     if ($food_id > 0) {
@@ -278,6 +276,135 @@ if ($action === 'delete') {
         }
     }
     send_error('የምግብ መለያ አልተገለጸም');
+}
+
+
+// 4. ምርት ማዘጋጀት / መጋገር (Production / Batch Conversion: ለምሳሌ ጤፍ -> እንጀራ)
+if ($action === 'produce') {
+    require_daily_worker($user);
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        send_error('POST ዘዴ ብቻ ይፈቀዳል', 405);
+    }
+
+    $input = get_request_data();
+    $product_id = (int)($input['product_id'] ?? 0);
+    $qty_produced = (float)($input['quantity_produced'] ?? 0);
+    $location_id = (int)($input['location_id'] ?? 1);
+    $notes = trim((string)($input['notes'] ?? ''));
+
+    if ($product_id <= 0 || $qty_produced <= 0) {
+        send_error('እባክዎ የሚዘጋጀውን ምርት እና ትክክለኛ መጠን ያስገቡ');
+    }
+
+    $stmtProd = $pdo->prepare("SELECT id, name_am, unit, purchase_cost FROM products WHERE id = :id AND is_active = 1");
+    $stmtProd->execute([':id' => $product_id]);
+    $prod = $stmtProd->fetch();
+    if (!$prod) {
+        send_error('ምርቱ አልተገኘም', 404);
+    }
+
+    $stmtRec = $pdo->prepare("
+        SELECT r.ingredient_product_id, r.quantity_needed,
+               ing.name_am AS ing_name, ing.unit AS ing_unit, ing.purchase_cost AS ing_cost,
+               COALESCE((SELECT SUM(sl.quantity) FROM stock_levels sl WHERE sl.product_id = ing.id), 0) AS current_stock
+        FROM recipes r
+        JOIN products ing ON r.ingredient_product_id = ing.id
+        WHERE r.parent_product_id = :pid
+    ");
+    $stmtRec->execute([':pid' => $product_id]);
+    $ingredients = $stmtRec->fetchAll();
+
+    if (empty($ingredients)) {
+        send_error('ለዚህ ምርት የጥሬ እቃ ሬሲፒ አልተመዘገበም — መጀመሪያ የጥሬ እቃ ቀመር (ለምሳሌ ጤፍ -> እንጀራ) ይመዝግቡ');
+    }
+
+    $shortages = [];
+    $totalBatchCost = 0.0;
+    foreach ($ingredients as $ing) {
+        $needed = round((float)$ing['quantity_needed'] * $qty_produced, 3);
+        $avail = (float)$ing['current_stock'];
+        $totalBatchCost += round($needed * (float)$ing['ing_cost'], 2);
+        if ($avail + 0.0001 < $needed) {
+            $shortages[] = "{$ing['ing_name']} (ያለው: {$avail} {$ing['ing_unit']}፣ የሚያስፈልገው: {$needed} {$ing['ing_unit']})";
+        }
+    }
+    if (!empty($shortages)) {
+        send_error('በቂ ጥሬ እቃ የለም፦ ' . implode(' | ', $shortages));
+    }
+
+    $unitProducedCost = $qty_produced > 0 ? round($totalBatchCost / $qty_produced, 2) : (float)$prod['purchase_cost'];
+    $batchRef = 'PROD-' . date('Ymd-His');
+    $deducted = [];
+
+    try {
+        $pdo->beginTransaction();
+
+        foreach ($ingredients as $ing) {
+            $ingId = (int)$ing['ingredient_product_id'];
+            $needed = round((float)$ing['quantity_needed'] * $qty_produced, 3);
+            $ingReason = "ለምርት ዝግጅት የወጣ: {$prod['name_am']} ({$qty_produced} {$prod['unit']})" . ($notes !== '' ? " · {$notes}" : '');
+            record_stock_movement(
+                $pdo,
+                $ingId,
+                'production',
+                $needed,
+                $location_id,
+                null,
+                (float)$ing['ing_cost'],
+                $batchRef,
+                $ingReason,
+                (int)$user['id']
+            );
+            $deducted[] = [
+                'ingredient_id' => $ingId,
+                'name_am'       => $ing['ing_name'],
+                'unit'          => $ing['ing_unit'],
+                'deducted_qty'  => $needed
+            ];
+        }
+
+        $prodReason = "ምርት ተዘጋጀ/ተጋገረ: {$qty_produced} {$prod['unit']}" . ($notes !== '' ? " · {$notes}" : '');
+        record_stock_movement(
+            $pdo,
+            $product_id,
+            'production',
+            $qty_produced,
+            null,
+            $location_id,
+            $unitProducedCost,
+            $batchRef,
+            $prodReason,
+            (int)$user['id']
+        );
+
+        log_audit(
+            (int)$user['id'],
+            'PRODUCTION_BATCH',
+            'products',
+            (string)$product_id,
+            null,
+            [
+                'batch_ref'         => $batchRef,
+                'product_name'      => $prod['name_am'],
+                'quantity_produced' => $qty_produced,
+                'unit'              => $prod['unit'],
+                'deducted'          => $deducted,
+                'notes'             => $notes
+            ]
+        );
+
+        $pdo->commit();
+        send_success("{$qty_produced} {$prod['unit']} {$prod['name_am']} ተመዝግቦ ጥሬ እቃው ከክምችት ተቀንሷል!", [
+            'batch_ref'         => $batchRef,
+            'product_id'        => $product_id,
+            'product_name'      => $prod['name_am'],
+            'quantity_produced' => $qty_produced,
+            'deducted'          => $deducted
+        ]);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        send_error('ምርት ማዘጋጀት አልተሳካም: ' . $e->getMessage(), 500);
+    }
 }
 
 send_error('ያልታወቀ ክንውን', 404);

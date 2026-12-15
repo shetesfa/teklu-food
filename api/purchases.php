@@ -98,6 +98,7 @@ if ($action === 'create') {
     $uuid = $data['uuid'] ?? ('pur-' . bin2hex(random_bytes(8)));
     $supplier_id = !empty($data['supplier_id']) ? (int)$data['supplier_id'] : null;
     $purchase_date = $data['purchase_date'] ?? date('Y-m-d H:i:s');
+    assert_day_not_closed($pdo, $purchase_date);
     $additional_cost = (float)($data['additional_cost'] ?? 0.0);
     $paid_amount = (float)($data['paid_amount'] ?? 0.0);
     $payment_account_id = !empty($data['payment_account_id']) ? (int)$data['payment_account_id'] : null;

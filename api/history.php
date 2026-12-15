@@ -40,6 +40,7 @@ $like   = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
 
 // ---------------------------------------------------------------- ሽያጭ
 if ($type === 'sales') {
+    require_admin($user);
     $method = $_GET['method'] ?? '';
     $status = $_GET['status'] ?? '';
     $w = ['1=1']; $p = [];
@@ -119,6 +120,7 @@ if ($type === 'sales') {
 
 // ---------------------------------------------------------------- ግዢ / ርክክብ
 if ($type === 'purchases') {
+    require_admin($user);
     $status = $_GET['status'] ?? '';
     $supId = (int)($_GET['supplier_id'] ?? 0);
     $w = ['1=1']; $p = [];
@@ -174,6 +176,7 @@ if ($type === 'purchases') {
 if ($type === 'stock') {
     $mt = $_GET['move_type'] ?? '';
     $dir = $_GET['direction'] ?? '';
+    if ($dir !== 'in') { require_admin($user); }
     $w = ['1=1']; $p = [];
     $dirSql = "CASE WHEN sm.movement_type IN ('purchase','opening','return') THEN 'in'
                     WHEN sm.movement_type IN ('sale','wastage') THEN 'out'
@@ -213,6 +216,7 @@ if ($type === 'stock') {
 
 // ---------------------------------------------------------------- የምርት ለውጥ ታሪክ (ስም / ዋጋ / ክምችት)
 if ($type === 'edits') {
+    require_admin($user);
     $act = $_GET['act'] ?? '';
     $w = ["a.entity_type = 'products'"]; $p = [];
     if ($from) { $w[] = 'DATE(a.created_at) >= :f'; $p[':f'] = $from; }

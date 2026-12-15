@@ -269,3 +269,18 @@ function calculate_recipe_cost(PDO $pdo, int $product_id): array {
         'ingredients'      => $ingredients
     ];
 }
+
+/**
+ * የተዘጋ ቀን ላይ አዲስ ግብይት እንዳይመዘገብ መከላከል (Daily Closing Lock)
+ */
+function assert_day_not_closed(PDO $pdo, string $dateOrDateTime): void {
+    $day = substr(trim($dateOrDateTime), 0, 10);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) {
+        $day = date('Y-m-d');
+    }
+    $stmt = $pdo->prepare("SELECT id FROM daily_closings WHERE closing_date = :d AND is_reopened = 0 LIMIT 1");
+    $stmt->execute([':d' => $day]);
+    if ($stmt->fetch()) {
+        send_error('የዚህ ቀን (' . $day . ') ሂሳብ ተዘግቷል፤ አዲስ ግብይት ለመመዝገብ ዋና አስተዳዳሪ ቀኑን ዳግም መክፈት አለበት', 423);
+    }
+}

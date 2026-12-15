@@ -104,6 +104,7 @@ if ($action === 'create') {
     $uuid = $data['uuid'] ?? ('sal-' . bin2hex(random_bytes(8)));
     $customer_id = !empty($data['customer_id']) ? (int)$data['customer_id'] : null;
     $sale_date = $data['sale_date'] ?? date('Y-m-d H:i:s');
+    assert_day_not_closed($pdo, $sale_date);
     $discount = max(0.0, round((float)($data['discount'] ?? 0.0), 2));
     $items = $data['items'] ?? [];
     $payments = $data['payments'] ?? []; // [{'account_id': 1, 'amount': 250}, ...]

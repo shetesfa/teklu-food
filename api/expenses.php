@@ -91,6 +91,7 @@ if ($action === 'create') {
     $account_id = (int)($data['account_id'] ?? 0);
     $amount = (float)($data['amount'] ?? 0.0);
     $expense_date = $data['expense_date'] ?? date('Y-m-d H:i:s');
+    assert_day_not_closed($pdo, $expense_date);
     $description = trim($data['description'] ?? '');
 
     if ($category_id <= 0 || $account_id <= 0 || $amount <= 0 || empty($description)) {
@@ -154,6 +155,45 @@ if ($action === 'create') {
     } catch (Exception $e) {
         $pdo->rollBack();
         send_error('ወጪውን መመዝገብ አልተሳካም: ' . $e->getMessage());
+    }
+}
+
+
+// 3. ወጪ መሰረዝ (Delete Expense & Refund Account Balance) — Admin ብቻ
+if ($action === 'delete') {
+    require_admin($user);
+    $data = get_request_data();
+    $id = (int)($data['id'] ?? 0);
+    if ($id <= 0) {
+        send_error('የወጪ መለያ አልተገለጸም');
+    }
+    $stmt = $pdo->prepare("SELECT * FROM expenses WHERE id = :id");
+    $stmt->execute([':id' => $id]);
+    $exp = $stmt->fetch();
+    if (!$exp) {
+        send_error('ወጪው አልተገኘም', 404);
+    }
+    assert_day_not_closed($pdo, (string)$exp['expense_date']);
+    $pdo->beginTransaction();
+    try {
+        record_payment(
+            $pdo,
+            'expense',
+            $exp['uuid'] . '-rev',
+            (int)$exp['account_id'],
+            (float)$exp['amount'],
+            date('Y-m-d H:i:s'),
+            'የተሰረዘ ወጪ ተመላሽ: ' . $exp['description'],
+            $user['id'],
+            true // ተመላሽ ስለሆነ ወደ አካውንቱ ይመለሳል
+        );
+        $pdo->prepare("DELETE FROM expenses WHERE id = :id")->execute([':id' => $id]);
+        $pdo->commit();
+        log_audit($user['id'], 'EXPENSE_DELETE', 'expenses', (string)$id, $exp, null);
+        send_success('ወጪው ተሰርዟል፤ ገንዘቡ ወደ አካውንቱ ተመልሷል');
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        send_error('ወጪውን መሰረዝ አልተሳካም: ' . $e->getMessage());
     }
 }
 

@@ -34,7 +34,12 @@ if ($action === 'export_json') {
 
     foreach ($tables as $tbl) {
         $stmt = $pdo->query("SELECT * FROM `$tbl`");
-        $backupData['tables'][$tbl] = $stmt->fetchAll();
+        $rows = $stmt->fetchAll();
+        if ($tbl === 'users') {
+            foreach ($rows as &$row) { unset($row['password_hash']); }
+            unset($row);
+        }
+        $backupData['tables'][$tbl] = $rows;
     }
 
     log_audit($user['id'], 'BACKUP_EXPORT', 'system', 'all');

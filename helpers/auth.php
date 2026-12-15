@@ -22,7 +22,7 @@ if ($__secretEnv === false || strlen($__secretEnv) < 32) {
         // key until AUTH_SECRET_KEY is set in the host env (Render dashboard
         // / page.gd SetEnv). Once set everywhere, remove this fallback.
         error_log('WARNING: AUTH_SECRET_KEY env var missing/short - using legacy fallback key; set AUTH_SECRET_KEY (>= 32 chars) in host env');
-        $__secretEnv = 'Teklu_Getachew_Farm_Dairy_Secret_Key_2026_Ethio!#';
+        $__secretEnv = 'Teklu_Food_House_Secret_Key_2026_Ethio!#';
     } else {
         $__secretEnv = 'dev-only-secret-do-not-use-in-production-0123456789';
     }
@@ -118,13 +118,14 @@ function get_authenticated_user(): array {
  */
 const ROLE_RANKS = [
     'worker'       => 1,
-    'admin_worker' => 2,
     'admin'        => 3,
     'super_admin'  => 4,
 ];
 
 function normalize_role(string $role): string {
-    return $role === 'manager' ? 'admin' : $role;
+    if ($role === 'manager') return 'admin';
+    if ($role === 'admin_worker') return 'worker';
+    return $role;
 }
 
 function role_rank(string $role): int {
@@ -172,20 +173,20 @@ function check_permission(array $user, string $permission_name): bool {
 
     $rolePermissions = [
         // ሪፖርቶች (P&L) — admin + worker (worker የዕለት ሥራውን ሁሉ ያደርጋል)
-        'can_view_pl'       => ['admin', 'worker'],
+        'can_view_pl'       => ['admin'],
         // ዕለታዊ ሂሳብ መዝጊያ — admin + worker
-        'daily_closing'     => ['admin', 'worker'],
+        'daily_closing'     => ['admin'],
         // የተጠቃሚዎች አስተዳደር — admin ብቻ (ተጨማሪ የዒላማ ሚና ገደብ በ can_manage_user ይፈተናል)
         'user_manage'       => ['admin'],
         // ምትኬ እና ቅንብሮች — super_admin ብቻ (ከላይ ተመልሷል)
         'backup'            => [],
         'settings'          => [],
         // ምግብ/ሬሲፒ መፍጠር እና ማስተካከል — admin_worker እና workerም ጭምር
-        'food_manage'       => ['admin', 'admin_worker', 'worker'],
+        'food_manage'       => ['admin', 'worker'],
         // ወጪ መመዝገብ — admin_worker እና workerም ጭምር
-        'expenses_add'      => ['admin', 'admin_worker', 'worker'],
+        'expenses_add'      => ['admin'],
         // እቃ መረከብ (goods receiving) — admin_worker እና workerም ጭምር
-        'receiving'         => ['admin', 'admin_worker', 'worker'],
+        'receiving'         => ['admin', 'worker'],
         // ገንዘብ መውጣት — admin ብቻ
         'withdrawals'       => ['admin'],
         // አቅራቢ/ደንበኛ መፍጠር እና ማስተካከል — admin ብቻ
@@ -193,10 +194,10 @@ function check_permission(array $user, string $permission_name): bool {
         // ምርት መፍጠር/ማስተካከል/ክምችት ማስተካከል — admin ብቻ
         'products_manage'   => ['admin'],
         // ሽያጭ (POS)፣ ምግብ/ክምችት/አቅራቢ/ደንበኛ ማየት — ሁሉም ሚናዎች
-        'pos'               => ['admin', 'admin_worker', 'worker'],
-        'food_view'         => ['admin', 'admin_worker', 'worker'],
-        'stock_view'        => ['admin', 'admin_worker', 'worker'],
-        'contacts_view'     => ['admin', 'admin_worker', 'worker'],
+        'pos'               => ['admin', 'worker'],
+        'food_view'         => ['admin', 'worker'],
+        'stock_view'        => ['admin', 'worker'],
+        'contacts_view'     => ['admin', 'worker'],
     ];
 
     if (array_key_exists($permission_name, $rolePermissions)) {
@@ -235,6 +236,6 @@ function can_manage_user(array $actor, array $target, ?string $newRole = null): 
 /** can_manage_user ካልተፈቀደ 403 ይልካል */
 function assert_can_manage_user(array $actor, array $target, ?string $newRole = null): void {
     if (!can_manage_user($actor, $target, $newRole)) {
-        send_error('አስተዳዳሪ (Admin) የ worker እና የአስተዳዳሪ ሠራተኛ አካውንቶችን ብቻ ማስተዳደር ይችላል', 403);
+        send_error('አስተዳዳሪ (Admin) የ worker አካውንቶችን ብቻ ማስተዳደር ይችላል', 403);
     }
 }

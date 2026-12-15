@@ -604,14 +604,17 @@
          ገጽ 5: የምግብ ዝርዝር እና ማዘጋጃ (Food Dishes & Preparation Page)
          ----------------------------------------------------------------------- -->
     <section id="page-recipes" class="page">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
         <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-main);" data-i18n="foodRecipeTitle">የምግብ ዝርዝር እና ማዘጋጃ</h3>
-        <button class="btn btn-primary btn-sm" onclick="openNewFoodModal()" data-i18n="createNewRecipe">+ አዲስ ምግብ መዝግብ</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btn btn-secondary btn-sm" onclick="openProduceModal()">🥖 ምርት አዘጋጅ / ጋግር</button>
+          <button class="btn btn-primary btn-sm" onclick="openNewFoodModal()" data-i18n="createNewRecipe">+ አዲስ ምግብ መዝግብ</button>
+        </div>
       </div>
 
       <div class="card" style="padding:10px; background:var(--primary-soft); border-color:var(--primary-border);">
         <p style="font-size:0.8rem; color:var(--primary-dark); line-height:1.4;">
-          <strong>የምግብ አዘገጃጀት መርህ፡</strong> አስቀድመው የተመዘገቡ ጥሬ እቃዎችን (ሽንኩርት፣ ቲማቲም፣ ዘይት፣ ስጋ...) በመጠቀም ምግብ ይፈጠራል። ሽያጭ ሲካሄድ ግብዓቶቹ በራስ-ሰር ከክምችት ይቀነሳሉ!
+          <strong>የምግብና የምርት አዘገጃጀት መርህ፡</strong> ጥሬ እቃዎችን (ጤፍ፣ ሽንኩርት፣ ዘይት...) በሬሲፒ ያገናኙ። <strong>«🥖 ምርት አዘጋጅ / ጋግር»</strong> በመጠቀም (ለምሳሌ 60 እንጀራ ሲጋገር 10 ኪሎ ጤፍ) ጥሬ እቃው በራስ-ሰር ቀንሶ የተዘጋጀው ምርት ወደ ክምችት ይጨመራል!
         </p>
       </div>
 
@@ -707,6 +710,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-main);">የአቅራቢዎች ማውጫ</h3>
         <button class="btn btn-primary btn-sm" onclick="openModal('modal-new-supplier')">+ አዲስ አቅራቢ</button>
+          <button class="btn btn-secondary btn-sm" onclick="openModal('modal-new-customer')">+ አዲስ ደንበኛ</button>
       </div>
 
       <div class="card">
@@ -723,6 +727,51 @@
     <!-- -----------------------------------------------------------------------
          ገጽ 10: ተጨማሪ (More Menu: Reports, Closing, Users, Backup)
          ----------------------------------------------------------------------- -->
+    
+    <!-- -----------------------------------------------------------------------
+         ገጽ 15: የእንቅስቃሴ ኦዲት ሎግ (Activity & Audit Log — Admin & Super Admin)
+         ----------------------------------------------------------------------- -->
+    <section id="page-audit-log" class="page">
+      <div class="card">
+        <div class="card-header-clean" style="margin-bottom:10px;">
+          <div>
+            <div class="card-title"><span>🕵️ የእንቅስቃሴ ኦዲት ሎግ (Audit Log)</span></div>
+            <div style="font-size:0.78rem; color:var(--text-muted);">መግቢያ፣ መውጫ፣ የተከፈቱ ገጾች፣ ሽያጭ፣ ስረዛ እና ማስተካከያዎች በሙሉ</div>
+          </div>
+          <button type="button" class="btn btn-outline-primary btn-sm" onclick="exportAuditCsv()">⬇️ CSV</button>
+        </div>
+
+        <div id="audit-presets" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+          <button type="button" class="btn btn-secondary btn-sm active" data-p="today" onclick="setAuditPreset('today', this)">ዛሬ</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-p="yesterday" onclick="setAuditPreset('yesterday', this)">ትናንት</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-p="week" onclick="setAuditPreset('week', this)">በዚህ ሳምንት</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-p="month" onclick="setAuditPreset('month', this)">በዚህ ወር</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-p="all" onclick="setAuditPreset('all', this)">ሁሉም</button>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
+          <input type="date" id="audit-from" class="form-control" onchange="onAuditCustomDate()">
+          <input type="date" id="audit-to" class="form-control" onchange="onAuditCustomDate()">
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <select id="audit-user-filter" class="form-control" style="flex:1; min-width:140px;" onchange="AUDIT.userId=this.value; fetchAuditLogs(true)">
+            <option value="">ሁሉም ተጠቃሚዎች</option>
+          </select>
+          <select id="audit-action-filter" class="form-control" style="flex:1; min-width:140px;" onchange="AUDIT.actionType=this.value; fetchAuditLogs(true)">
+            <option value="">ሁሉም እንቅስቃሴዎች</option>
+          </select>
+          <input type="text" id="audit-q" class="form-control" style="flex:1; min-width:150px;" placeholder="🔍 ፈልግ (ስም፣ ገጽ፣ ዝርዝር)..." oninput="onAuditSearch()">
+        </div>
+
+        <div id="audit-summary" class="stats-grid" style="margin-bottom:10px;"></div>
+        <div id="audit-list"></div>
+        <div id="audit-more" style="display:none; text-align:center; margin-top:12px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="fetchAuditLogs(false)">ተጨማሪ ጫን (<span id="audit-shown"></span>)</button>
+        </div>
+      </div>
+    </section>
+
     <section id="page-more" class="page">
       <div class="card">
         <div class="card-title" style="margin-bottom:12px;"><span>ተጨማሪ የድርጅቱ ሞጁሎች</span></div>
@@ -736,6 +785,9 @@
           <button class="btn btn-secondary" id="btn-expenses-menu" onclick="switchPage('page-expenses')">ወጪዎች</button>
           <button class="btn btn-secondary" id="btn-suppliers-menu" onclick="switchPage('page-suppliers')">አቅራቢዎች</button>
           <button class="btn btn-secondary" id="btn-users-management" onclick="switchPage('page-users')">የተጠቃሚዎች ቁጥጥር</button>
+          <button class="btn btn-secondary" id="btn-audit-log-menu" onclick="switchPage('page-audit-log')">🕵️ የእንቅስቃሴ ኦዲት ሎግ (Audit Log)</button>
+          <button class="btn btn-secondary" id="btn-sync-queue-menu" onclick="showSubModule('sub-sync-conflicts')">የኦፍላይን ግብይቶች መቆጣጠሪያ (Sync Queue)</button>
+          <button class="btn btn-secondary" id="btn-change-password-menu" onclick="openModal('modal-change-password')">የራስን የይለፍ ቃል ቀይር (Change Password)</button>
           <button class="btn btn-secondary" id="btn-backup-menu" onclick="showSubModule('sub-backup')">የመረጃ ምትኬ (Backup & Export)</button>
         </div>
       </div>
@@ -759,6 +811,7 @@
             <button class="btn btn-secondary btn-sm" onclick="loadReport('product_profitability', this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">የምርቶች አትራፊነት</button>
             <button class="btn btn-secondary btn-sm" onclick="loadReport('cashflow', this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">የገንዘብ ፍሰት</button>
             <button class="btn btn-secondary btn-sm" onclick="loadModernReport(this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">ዝርዝር ማጣሪያ</button>
+            <button class="btn btn-secondary btn-sm" onclick="loadIngredientUsageReport(this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">🧅 የግብዓት አጠቃቀም</button>
           </div>
           <div id="reports-content-container">
             <!-- በ JS ይሞላል -->
@@ -774,6 +827,10 @@
             <button class="btn btn-secondary btn-sm" onclick="hideSubModules()">ዝጋ</button>
           </div>
           <div class="form-group">
+            <label class="form-label">የመዝጊያ ቀን (Date)</label>
+            <input type="date" id="closing-date" class="form-control" onchange="loadDailyClosingStatus()">
+          </div>
+          <div class="form-group">
             <label class="form-label">በእጅ ያለ ትክክለኛ ጥሬ ገንዘብ (Actual Cash)</label>
             <input type="number" id="closing-actual-cash" class="form-control" placeholder="0.00" oninput="calculateClosingDiff()">
           </div>
@@ -786,18 +843,21 @@
             <input type="text" id="closing-diff" class="form-control" readonly style="font-weight:700;">
           </div>
           <div class="form-group">
-            <label class="form-label">በባንክ ያለ ትክክለኛ CBE</label>
+            <label class="form-label">በባንክ ያለ ትክክለኛ CBE <span id="closing-system-cbe-hint" style="font-weight:400; color:var(--text-muted); font-size:0.8rem;"></span></label>
             <input type="number" id="closing-actual-cbe" class="form-control" placeholder="0.00">
           </div>
           <div class="form-group">
-            <label class="form-label">በቴሌብር ያለ ትክክለኛ ሂሳብ</label>
+            <label class="form-label">በቴሌብር ያለ ትክክለኛ ሂሳብ <span id="closing-system-telebirr-hint" style="font-weight:400; color:var(--text-muted); font-size:0.8rem;"></span></label>
             <input type="number" id="closing-actual-telebirr" class="form-control" placeholder="0.00">
           </div>
           <div class="form-group">
             <label class="form-label">የልዩነት ምክንያት</label>
             <textarea id="closing-discrepancy-reason" class="form-control" rows="2"></textarea>
           </div>
-          <button id="btn-close-day" class="btn btn-primary" onclick="submitDailyClosing()">የዕለቱን ሂሳብ ዝጋ</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btn-close-day" class="btn btn-primary" onclick="submitDailyClosing()">የዕለቱን ሂሳብ ዝጋ</button>
+            <button id="btn-reopen-day" class="btn btn-outline-danger" style="display:none;" onclick="reopenDailyClosing()">ቀኑን ዳግም ክፈት (Reopen)</button>
+          </div>
           <div id="closing-status-msg" style="margin-top:10px; font-size:0.9rem; font-weight:700;"></div>
         </div>
       </div>
@@ -813,6 +873,23 @@
             ሁሉንም የኩባንያውን የሽያጭ፣ የእቃ ርክክብ፣ የክምችት፣ የሬሲፒ፣ የፋይናንስ እና የወጪ መረጃዎች በ JSON ፋይል ወደ መሳሪያዎ ያውርዱ።
           </p>
           <button type="button" id="btn-export-backup" class="btn btn-primary" onclick="downloadBackup()">መረጃዎችን አውርድ (Download Backup)</button>
+        </div>
+      </div>
+      <!-- ንዑስ ሞጁል 6: የኦፍላይን ግብይቶች መቆጣጠሪያ (Offline Sync & Conflict Center) -->
+      <div id="sub-sync-conflicts" class="sub-module" style="display:none;">
+        <div class="card">
+          <div class="card-header-clean">
+            <div class="card-title"><span>የኦፍላይን ግብይቶች መቆጣጠሪያ (Sync Queue)</span></div>
+            <button class="btn btn-secondary btn-sm" onclick="hideSubModules()">ዝጋ</button>
+          </div>
+          <p style="font-size:0.83rem; color:var(--text-secondary); margin-bottom:10px;">
+            ኢንተርኔት ሳይኖር የተመዘገቡና ገና ወደ ሰርቨር ያልተላኩ ወይም በስህተት የቆሙ ግብይቶች እዚህ ይታያሉ።
+          </p>
+          <div style="display:flex; gap:8px; margin-bottom:12px;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="retrySyncNow()">🔄 አሁን አመሳስል (Sync Now)</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="loadSyncQueuePanel()">አድስ</button>
+          </div>
+          <div id="sync-queue-list"></div>
         </div>
       </div>
     </section>
@@ -904,7 +981,7 @@
   <!-- =========================================================================
        5. የመግቢያ ስክሪን (Login Screen Modal)
        ========================================================================= -->
-  <div id="login-screen" class="login-screen">
+  <div id="login-screen" class="login-screen active">
     <div class="login-box">
       <div class="login-header">
         <img src="./icons/icon-192.png" alt="Logo" class="login-logo" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='./icons/icon.svg';}else{this.onerror=null;this.src='./img/logo.svg';}">
@@ -1333,7 +1410,6 @@
           <label class="form-label">ሚና (Role)</label>
           <select id="nu-role" class="form-control" required>
             <option value="worker" selected>ሠራተኛ (Worker)</option>
-            <option value="admin_worker">የአስተዳዳሪ ሠራተኛ (Admin Worker)</option>
             <option value="admin">አስተዳዳሪ (Admin)</option>
             <option value="super_admin">ዋና አስተዳዳሪ (Super Admin)</option>
           </select>
@@ -1566,5 +1642,107 @@
   <script src="./js/history.js"></script>
   <script src="./js/receive.js"></script>
   <script src="./js/app.js"></script>
+
+  <!-- ሞዳል: ምርት ማስተካከያ (Edit Product Modal) -->
+  <div id="modal-edit-product" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">ምርት ማስተካከያ (Edit Product)</span>
+        <button class="modal-close" onclick="closeModal('modal-edit-product')">&times;</button>
+      </div>
+      <form onsubmit="handleUpdateProduct(event)">
+        <input type="hidden" id="edit-prod-id">
+        <div class="form-group">
+          <label class="form-label">የምርት ስም (አማርኛ)</label>
+          <input type="text" id="edit-prod-name-am" class="form-control" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">የምርት ስም (English)</label>
+          <input type="text" id="edit-prod-name-en" class="form-control">
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="form-group">
+            <label class="form-label">ምድብ</label>
+            <select id="edit-prod-category" class="form-control" required></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">መለኪያ</label>
+            <input type="text" id="edit-prod-unit" class="form-control" required>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="form-group">
+            <label class="form-label">የግዢ ዋጋ (ETB)</label>
+            <input type="number" step="0.01" min="0" id="edit-prod-cost" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">የመሸጫ ዋጋ (ETB)</label>
+            <input type="number" step="0.01" min="0" id="edit-prod-price" class="form-control" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">ዝቅተኛ የክምችት ማስጠንቀቂያ ገደብ</label>
+          <input type="number" step="0.01" min="0" id="edit-prod-min-stock" class="form-control">
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">ለውጡን አስቀምጥ</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ሞዳል: የራስን የይለፍ ቃል መቀየሪያ (Change Own Password Modal) -->
+  <div id="modal-change-password" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">የይለፍ ቃል ቀይር (Change Password)</span>
+        <button class="modal-close" onclick="closeModal('modal-change-password')">&times;</button>
+      </div>
+      <form id="form-change-password" onsubmit="handleChangePassword(event)">
+        <div class="form-group">
+          <label class="form-label">የአሁኑ የይለፍ ቃል</label>
+          <input type="password" id="cp-current" class="form-control" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">አዲስ የይለፍ ቃል (ቢያንስ 6 ፊደል/ቁጥር)</label>
+          <input type="password" id="cp-new" class="form-control" minlength="6" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">አዲሱን የይለፍ ቃል ድጋሚ ያስገቡ</label>
+          <input type="password" id="cp-confirm" class="form-control" minlength="6" required>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">የይለፍ ቃል ቀይር</button>
+      </form>
+    </div>
+  </div>
+
+
+  <!-- ሞዳል: ምርት ማዘጋጀት / መጋገር (Production Batch: ለምሳሌ ጤፍ -> እንጀራ) -->
+  <div id="modal-produce-batch" class="modal-overlay">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 class="modal-title">🥖 ምርት ማዘጋጀት / መጋገር (Production)</h3>
+        <button class="modal-close" onclick="closeModal('modal-produce-batch')">&times;</button>
+      </div>
+      <form onsubmit="handleProduceBatch(event)">
+        <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:10px; line-height:1.4;">
+          ለምሳሌ <strong>እንጀራ</strong> ከ<strong>ጤፍ</strong> ጋር በሬሲፒ ከተገናኘ (1 ኪሎ ጤፍ = 6 እንጀራ → 0.167 ኪሎ/እንጀራ)፣ የተጋገረውን ብዛት ሲያስገቡ ጤፉ በራስ-ሰር ከክምችት ቀንሶ እንጀራው ይጨመራል።
+        </p>
+        <div class="form-group">
+          <label class="form-label">የሚዘጋጀው / የሚጋገረው ምርት *</label>
+          <select id="prod-batch-product" class="form-control" required onchange="updateProducePreview()"></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">የተዘጋጀው / የተጋገረው ብዛት *</label>
+          <input type="number" step="0.01" min="0.01" id="prod-batch-qty" class="form-control" placeholder="ለምሳሌ: 60" required oninput="updateProducePreview()">
+        </div>
+        <div id="prod-batch-preview" style="background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:10px; margin-bottom:12px; font-size:0.82rem; display:none;"></div>
+        <div class="form-group">
+          <label class="form-label">ማስታወሻ (አማራጭ)</label>
+          <input type="text" id="prod-batch-notes" class="form-control" placeholder="ለምሳሌ: የጠዋት እንጀራ ጋገራ">
+        </div>
+        <button type="submit" id="btn-submit-produce" class="btn btn-primary btn-block">✓ አዘጋጅ እና ጥሬ እቃውን ቀንስ</button>
+      </form>
+    </div>
+  </div>
+
 </body>
 </html>

@@ -354,6 +354,17 @@ const DB = {
     });
   },
 
+  async deletePendingTransaction(uuid) {
+    if (!this.instance) await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = this.instance.transaction('sync_queue', 'readwrite');
+      const store = tx.objectStore('sync_queue');
+      store.delete(uuid);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = (e) => reject(e.target.error);
+    });
+  },
+
   async markTransactionsSynced(syncedUuids) {
     if (!this.instance || !syncedUuids || syncedUuids.length === 0) return;
     return new Promise((resolve, reject) => {
@@ -899,6 +910,23 @@ const DB = {
     return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
   },
 
+  async _pbkdf2Sha256Hex(pin, salt, iterations = 100000) {
+    const enc = new TextEncoder();
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      enc.encode(String(pin)),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveBits']
+    );
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt: enc.encode(String(salt)), iterations, hash: 'SHA-256' },
+      keyMaterial,
+      256
+    );
+    return Array.from(new Uint8Array(bits)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  },
+
   async verifyOfflineCardPin(cardId, pin) {
     const card = await this.getPrepaidCardById(cardId);
     if (!card) {
@@ -911,19 +939,18 @@ const DB = {
       return { ok: false, blocked: true, error: 'ይህ ካርድ አገልግሎት ላይ አይደለም።' };
     }
 
-    // New cards store a bcrypt offline hash; the PWA has no vendored
-    // bcrypt verifier yet, so offline PIN verify is refused WITHOUT
-    // counting an attempt (online verify works normally). Legacy
-    // sha256 hashes below still verify offline.
-    if (/^\$2[aby]\$/.test(card.pin_offline_hash || '')) {
+    let computed = '';
+    if (String(card.pin_salt || '').startsWith('p2$')) {
+      computed = await this._pbkdf2Sha256Hex(pin, card.pin_salt, 100000);
+    } else if (/^\$2[aby]\$/.test(card.pin_offline_hash || '')) {
       return {
         ok: false,
         blocked: false,
-        error: 'ይህ ካርድ ከመስመር ውጭ PIN ማረጋገጥ ገና አይደግፍም — እባክዎ ኢንተርኔት ሲኖር ይሞክሩ (offline PIN not supported for this card yet)'
+        error: 'ይህ ካርድ ኦፍላይን ለመስራት አንድ ጊዜ ኢንተርኔት ሲኖር ይጠቀሙበት (ከዚያ በኋላ ሙሉ በሙሉ ኦፍላይን ይሰራል)'
       };
+    } else {
+      computed = await this._sha256Hex(card.pin_salt + ':' + pin);
     }
-
-    const computed = await this._sha256Hex(card.pin_salt + ':' + pin);
     if (computed === card.pin_offline_hash) {
       if ((card.failed_pin_attempts || 0) > 0) {
         card.failed_pin_attempts = 0;
