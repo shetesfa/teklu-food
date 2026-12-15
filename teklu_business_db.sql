@@ -42,7 +42,7 @@ CREATE TABLE users (
     username VARCHAR(50) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     full_name VARCHAR(100) NOT NULL,
-    role ENUM('super_admin', 'manager') NOT NULL,
+    role ENUM('super_admin', 'admin', 'worker') NOT NULL,
     permissions JSON NULL,
     is_active TINYINT(1) DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -337,7 +337,7 @@ CREATE TABLE audit_logs (
 INSERT INTO users (id, uuid, username, password_hash, full_name, role, permissions, is_active)
 VALUES 
 (1, 'usr-admin-01', 'admin', '$2y$10$w0f5eF1VnBqD6Z9lS5f7xO7xK8aV2qD9w0f5eF1VnBqD6Z9lS5f7x.', 'ተክሉ ጌታቸው (ዋና አስተዳዳሪ)', 'super_admin', '{"all": true}', 1),
-(2, 'usr-mgr-01', 'manager', '$2y$10$8u1dD9w0f5eF1VnBqD6Z9lS5f7xO7xK8aV2qD9w0f5eF1VnBqD6Z.', 'አበበ በቀለ (ስራ አስኪያጅ)', 'manager', '{"can_discount": true, "can_adjust_stock": true, "can_view_pl": true, "can_record_withdrawal": true}', 1);
+(2, 'usr-mgr-01', 'manager', '$2y$10$8u1dD9w0f5eF1VnBqD6Z9lS5f7xO7xK8aV2qD9w0f5eF1VnBqD6Z.', 'አበበ በቀለ (አስተዳዳሪ)', 'admin', '{"can_discount": true, "can_adjust_stock": true, "can_view_pl": true, "can_record_withdrawal": true}', 1);
 
 -- መጋዘን
 INSERT INTO stock_locations (id, uuid, code, name_en, name_am)

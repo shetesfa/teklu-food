@@ -2545,10 +2545,9 @@ function openNewUserModal() {
     const actorIsSuper = currentRole() === 'super_admin';
     const opts = [
       ['worker', 'ሠራተኛ (Worker)'],
-      ['admin_worker', 'የአስተዳዳሪ ሠራተኛ (Admin Worker)'],
       ['admin', 'አስተዳዳሪ (Admin)'],
       ['super_admin', 'ዋና አስተዳዳሪ (Super Admin)']
-    ].filter(([v]) => actorIsSuper || v === 'worker' || v === 'admin_worker');
+    ].filter(([v]) => actorIsSuper || v === 'worker');
     sel.innerHTML = opts.map(([v, label]) => `<option value="${v}"${v === 'worker' ? ' selected' : ''}>${label}</option>`).join('');
   }
   openModal('modal-new-user');
