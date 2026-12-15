@@ -1,3 +1,12 @@
+
+// Safe string argument for inline onclick handlers: JSON-encode, then escape
+// for the double-quoted HTML attribute. Prevents quote-breakout (e.g. a
+// username containing ') from breaking or injecting into the handler JS.
+function jsArg(v) {
+  return JSON.stringify(String(v == null ? '' : v))
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 /**
  * ተክሉ ምግብ ቤት (Teklu Food House)
  * የቅድመ-ክፍያ የደንበኛ ካርድ ሞጁል (POS QR Scanner, PIN Modal, Offline Wallet, Admin & PVC PDF)
@@ -374,8 +383,8 @@ function renderPrepaidCardAlerts(alerts) {
         <div style="font-size:0.75rem; color:#7f1d1d;">ቀን: ${escHtml(a.created_at)}</div>
       </div>
       <div style="display:flex; gap:6px;">
-        <button class="btn btn-primary btn-sm" onclick="openUnlockCardModal(${a.card_id}, '${escHtml(a.card_number)}')">ክፈት (Unlock)</button>
-        <button class="btn btn-secondary btn-sm" onclick="openReplaceCardModal(${a.card_id}, '${escHtml(a.card_number)}')">ተተኪ ስጥ</button>
+        <button class="btn btn-primary btn-sm" onclick="openUnlockCardModal(${a.card_id}, ${jsArg(a.card_number)})">ክፈት (Unlock)</button>
+        <button class="btn btn-secondary btn-sm" onclick="openReplaceCardModal(${a.card_id}, ${jsArg(a.card_number)})">ተተኪ ስጥ</button>
       </div>
     </div>
   `).join('');
@@ -418,9 +427,9 @@ function renderPrepaidCardsList() {
           ${c.status !== 'deactivated' ? `<button class="btn btn-primary btn-sm" onclick="openTopupModal(${c.id})">+ ገንዘብ ሙላ</button>` : ''}
           <button class="btn btn-secondary btn-sm" onclick="openCardDesignModal(${c.id})">PVC ካርድ / PDF</button>
           ${(typeof currentRole === 'function' && ['super_admin', 'admin'].includes(currentRole())) ? `
-            ${c.status === 'active' ? `<button class="btn btn-secondary btn-sm" style="color:#b91c1c;" onclick="blockCardPrompt(${c.id}, '${escHtml(c.card_number)}')">አግድ</button>` : ''}
-            ${c.status === 'blocked' ? `<button class="btn btn-secondary btn-sm" style="color:#059669;" onclick="openUnlockCardModal(${c.id}, '${escHtml(c.card_number)}')">ክፈት</button>` : ''}
-            ${c.status !== 'deactivated' ? `<button class="btn btn-secondary btn-sm" onclick="openReplaceCardModal(${c.id}, '${escHtml(c.card_number)}')">ተተኪ</button>` : ''}
+            ${c.status === 'active' ? `<button class="btn btn-secondary btn-sm" style="color:#b91c1c;" onclick="blockCardPrompt(${c.id}, ${jsArg(c.card_number)})">አግድ</button>` : ''}
+            ${c.status === 'blocked' ? `<button class="btn btn-secondary btn-sm" style="color:#059669;" onclick="openUnlockCardModal(${c.id}, ${jsArg(c.card_number)})">ክፈት</button>` : ''}
+            ${c.status !== 'deactivated' ? `<button class="btn btn-secondary btn-sm" onclick="openReplaceCardModal(${c.id}, ${jsArg(c.card_number)})">ተተኪ</button>` : ''}
           ` : ''}
         </div>
       </div>

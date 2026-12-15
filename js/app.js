@@ -2511,9 +2511,9 @@ async function loadUsers() {
         </div>
         <div class="user-actions">
           ${canEditRole ? `<select class="form-control" onchange="updateUserRole(${u.id}, this.value, this)">${opts}</select>` : ''}
-          <button class="btn btn-secondary btn-sm" onclick="resetUserPassword(${u.id}, '${escapeHtml(u.username)}')">🔑 የይለፍ ቃል</button>
+          <button class="btn btn-secondary btn-sm" onclick="resetUserPassword(${u.id}, ${jsArg(u.username)})">🔑 የይለፍ ቃል</button>
           ${isMe ? '' : `<button class="btn btn-secondary btn-sm" onclick="toggleUserActive(${u.id}, ${on ? 0 : 1})">${on ? '⛔ እገድ' : '✅ አንቃ'}</button>
-          <button class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="deleteUser(${u.id}, '${escapeHtml(u.username)}')">🗑</button>`}
+          <button class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="deleteUser(${u.id}, ${jsArg(u.username)})">🗑</button>`}
         </div></div>`;
     }).join('') || '<p class="hist-empty">ምንም ተጠቃሚ የለም</p>';
   } catch (e) {
@@ -3324,6 +3324,14 @@ function escapeHtml(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// Safe string argument for inline onclick handlers: JSON-encode, then escape
+// for the double-quoted HTML attribute. Prevents quote-breakout (e.g. a
+// username containing ') from breaking or injecting into the handler JS.
+function jsArg(v) {
+  return JSON.stringify(String(v == null ? '' : v))
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 function formatMoney(val) {
   const num = parseFloat(val) || 0;
   return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ETB';
@@ -3498,7 +3506,7 @@ async function loadSyncQueuePanel() {
       </div>
       ${err ? `<div style="color:var(--danger); font-size:0.8rem; margin-top:4px;">⚠️ ${escapeHtml(err)}</div>` : ''}
       <div style="text-align:right; margin-top:6px;">
-        <button type="button" class="btn btn-outline-danger btn-sm" style="padding:2px 10px; font-size:0.75rem;" onclick="discardSyncItem('${escapeHtml(tx.uuid)}')">አስወግድ (Discard)</button>
+        <button type="button" class="btn btn-outline-danger btn-sm" style="padding:2px 10px; font-size:0.75rem;" onclick="discardSyncItem(${jsArg(tx.uuid)})">አስወግድ (Discard)</button>
       </div>
     </div>`;
   }).join('');

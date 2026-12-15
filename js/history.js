@@ -1,3 +1,12 @@
+
+// Safe string argument for inline onclick handlers: JSON-encode, then escape
+// for the double-quoted HTML attribute. Prevents quote-breakout (e.g. a
+// username containing ') from breaking or injecting into the handler JS.
+function jsArg(v) {
+  return JSON.stringify(String(v == null ? '' : v))
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 /**
  * ተክሉ ምግብ ቤት — የታሪክ ገጽ (ሽያጭ / ግዢ / ክምችት እንቅስቃሴ)
  * ቀን + ብዙ ማጣሪያዎች፣ ማጠቃለያ፣ ዝርዝር፣ CSV ማውረድ
@@ -244,7 +253,7 @@ function renderHistoryList() {
         ${r.is_offline ? '' : `<div style="display:flex; gap:6px; justify-content:flex-end; margin-top:8px;">
           <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 10px; font-size:0.76rem;" onclick="reprintHistorySale(${r.id})">🖨️ ደረሰኝ</button>
           ${!bad && typeof currentRole === 'function' && ['super_admin', 'admin'].includes(currentRole())
-            ? `<button type="button" class="btn btn-outline-danger btn-sm" style="padding:4px 10px; font-size:0.76rem;" onclick="cancelHistorySale(${r.id}, '${histEsc(r.receipt_number)}')">↩️ ሰርዝ</button>`
+            ? `<button type="button" class="btn btn-outline-danger btn-sm" style="padding:4px 10px; font-size:0.76rem;" onclick="cancelHistorySale(${r.id}, ${jsArg(r.receipt_number)})">↩️ ሰርዝ</button>`
             : ''}
         </div>`}</div>`;
     } else if (HIST.tab === 'purchases') {
