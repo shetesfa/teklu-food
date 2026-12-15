@@ -1035,3 +1035,27 @@ select.form-control {
 .rec-card-foot { display:flex; justify-content:space-between; font-size:.78rem; margin-top:7px; color:var(--text-secondary); }
 .rec-note { font-size:.75rem; color:var(--text-muted); margin-top:6px; }
 .pg-head h3 { flex:1; min-width:0; } .pg-head .btn { white-space:nowrap; flex:0 0 auto; }
+
+/* ===== ፈጣን መቀበያ + ለውጥ ታሪክ + ቻርቶች ===== */
+.seg-4 { grid-template-columns:repeat(4,1fr); }
+.seg-4 .btn { font-size:.78rem; padding:9px 2px; }
+.rcv-form-card { margin-bottom:12px; }
+.rcv-hint { font-size:.75rem; color:var(--primary-dark,#047857); margin-top:4px; font-weight:700; }
+.rcv-unit { color:var(--primary); font-weight:800; }
+.rcv-row { background:var(--bg-card,#fff); border:1px solid var(--border-color); border-left:4px solid var(--primary); border-radius:12px; padding:10px 12px; margin-bottom:8px; }
+.rcv-main { display:flex; justify-content:space-between; gap:8px; margin-bottom:4px; }
+.hist-greg { color:var(--text-muted); font-size:.7rem; }
+.hist-chart { background:var(--bg-card,#fff); border:1px solid var(--border-color); border-radius:12px; padding:10px 12px; margin-bottom:10px; width:100%; }
+.hist-chart-t { font-weight:800; font-size:.8rem; margin-bottom:8px; }
+.hbar { display:grid; grid-template-columns:96px 1fr auto; gap:8px; align-items:center; font-size:.75rem; margin-bottom:5px; }
+.hbar > div { background:#e2e8f0; border-radius:99px; height:8px; overflow:hidden; }
+.hbar i { display:block; height:100%; background:var(--primary); }
+.hist-cols { display:flex; align-items:flex-end; gap:3px; height:90px; }
+.hist-cols > div { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; }
+.hist-cols i { width:100%; background:var(--primary); border-radius:4px 4px 0 0; display:block; }
+.hist-cols small { font-size:.55rem; color:var(--text-muted); }
+.eh-chg { font-size:.82rem; margin:5px 0; }
+.eh-chg b { margin-right:6px; }
+.eh-old { color:var(--danger); font-weight:700; text-decoration:line-through; text-decoration-thickness:1px; }
+.eh-new { color:var(--primary-dark,#047857); font-weight:800; }
+@media print { .bottom-nav, .sidebar, .pg-head button, .hist-filter-card, header { display:none !important; } }

@@ -171,6 +171,10 @@ if ($action === 'update') {
         send_error('ትክክለኛ የምርት መረጃ ያስገቡ');
     }
 
+    $stmtOld = $pdo->prepare("SELECT name_am, name_en, category_id, unit, purchase_cost, selling_price, min_stock_level FROM products WHERE id = :id");
+    $stmtOld->execute([':id' => $id]);
+    $old_product = $stmtOld->fetch() ?: null;
+
     $stmt = $pdo->prepare("
         UPDATE products
         SET name_am = :name_am, name_en = :name_en, category_id = :cat_id,
@@ -189,7 +193,7 @@ if ($action === 'update') {
         ':id'        => $id
     ]);
 
-    log_audit($user['id'], 'PRODUCT_UPDATE', 'products', (string)$id, null, $data);
+    log_audit($user['id'], 'PRODUCT_UPDATE', 'products', (string)$id, $old_product, $data);
     send_success('የምርቱ መረጃ ተሻሽሏል');
 }
 
@@ -237,6 +241,45 @@ if ($action === 'delete') {
 
     log_audit($user['id'], 'PRODUCT_DELETE', 'products', (string)$id, $prod, null);
     send_success('ምርቱ ተሰርዟል');
+}
+
+// 4b. ፈጣን ምርት መቀበያ (Quick Receive) — ማንኛውም ሠራተኛ፤ ክምችት ይጨምራል፣ ምንጩ ይመዘገባል
+if ($action === 'receive_stock') {
+    $data = get_request_data();
+    $product_id = (int)($data['product_id'] ?? 0);
+    $quantity = (float)($data['quantity'] ?? 0.0);
+    $source = $data['source'] ?? '';
+    $custom = trim((string)($data['custom_source'] ?? ''));
+    $notes = trim((string)($data['notes'] ?? ''));
+    $sources = ['farm' => 'ከፋርም የተላከ', 'purchase' => 'የተገዛ', 'other' => 'ሌላ'];
+    if ($product_id <= 0 || $quantity <= 0 || !isset($sources[$source])) {
+        send_error('እባክዎ ምርት፣ ትክክለኛ መጠን እና ምንጭ ያስገቡ');
+    }
+    if ($quantity > 1000000) { send_error('መጠኑ ትክክል አይደለም'); }
+    if ($source === 'other' && $custom === '') { send_error('ምንጩን ያስገቡ'); }
+    $stmtP = $pdo->prepare('SELECT id FROM products WHERE id = :id AND is_active = 1');
+    $stmtP->execute([':id' => $product_id]);
+    if (!$stmtP->fetchColumn()) { send_error('ምርቱ አልተገኘም'); }
+
+    $label = $source === 'other' ? $custom : $sources[$source];
+    $reason = 'ተቀብሎ · ምንጭ: ' . $label . ($notes !== '' ? ' · ' . $notes : '');
+    $uuid = trim((string)($data['uuid'] ?? ''));
+    if ($uuid !== '') {
+        $stmtDup = $pdo->prepare('SELECT COUNT(*) FROM stock_movements WHERE reference_id = :r');
+        $stmtDup->execute([':r' => 'rv-' . substr($uuid, 0, 30)]);
+        if ((int)$stmtDup->fetchColumn() > 0) { send_success('አስቀድሞ ተመዝግቧል'); }
+    }
+    $pdo->beginTransaction();
+    try {
+        record_stock_movement($pdo, $product_id, 'adjustment', $quantity, null, 1, 0.00,
+            $uuid !== '' ? 'rv-' . substr($uuid, 0, 30) : null, $reason, $user['id']);
+        $pdo->commit();
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        send_error('መቀበል አልተሳካም: ' . $e->getMessage());
+    }
+    log_audit($user['id'], 'STOCK_RECEIVE', 'products', (string)$product_id, null, ['quantity' => $quantity, 'source' => $label, 'notes' => $notes]);
+    send_success('ምርቱ ተቀብሎ ክምችት ጨምሯል');
 }
 
 // 5. የክምችት ማስተካከያ (Manual Stock Adjustment) — Admin ብቻ

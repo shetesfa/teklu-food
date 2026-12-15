@@ -92,13 +92,27 @@ if ($type === 'sales') {
         }
         unset($r);
     }
+    // የዕለቱ ገንዘብ ማውጣት (በተመሳሳይ የቀን ክልል) እና የዕለት አዝማሚያ
+    $wq = ['1=1']; $wp = [];
+    if ($from) { $wq[] = 'DATE(withdrawal_date) >= :f'; $wp[':f'] = $from; }
+    if ($to)   { $wq[] = 'DATE(withdrawal_date) <= :t'; $wp[':t'] = $to; }
+    $st = $pdo->prepare('SELECT COALESCE(SUM(amount),0) FROM withdrawals WHERE ' . implode(' AND ', $wq));
+    $st->execute($wp);
+    $withdrawn = (float)$st->fetchColumn();
+    $st = $pdo->prepare("SELECT DATE(s.sale_date) AS d, SUM(s.grand_total) AS total, COUNT(*) AS cnt
+        FROM sales s LEFT JOIN contacts c ON s.customer_id = c.id WHERE $where AND s.status='completed' GROUP BY DATE(s.sale_date) ORDER BY d DESC LIMIT 31");
+    $st->execute($p);
+    $daily = array_reverse($st->fetchAll());
+    foreach ($daily as &$dd) { $dd['total'] = (float)$dd['total']; $dd['cnt'] = (int)$dd['cnt']; }
+    unset($dd);
+
     foreach ($byMethod as &$b) { $b['cnt'] = (int)$b['cnt']; $b['total'] = (float)$b['total']; }
     unset($b);
 
     send_success('የሽያጭ ታሪክ', [
         'rows' => $rows,
         'summary' => ['count' => (int)$sum['cnt'], 'total' => (float)$sum['total'], 'discount' => (float)$sum['discount'],
-            'cancelled' => (int)$sum['cancelled'], 'by_method' => $byMethod],
+            'cancelled' => (int)$sum['cancelled'], 'by_method' => $byMethod, 'withdrawn' => $withdrawn, 'daily' => $daily],
         'has_more' => ($offset + count($rows)) < (int)$sum['cnt'],
     ]);
 }
@@ -195,6 +209,36 @@ if ($type === 'stock') {
         'summary' => ['count' => (int)$sum['cnt'], 'ins' => (int)$sum['ins'], 'outs' => (int)$sum['outs']],
         'has_more' => ($offset + count($rows)) < (int)$sum['cnt'],
     ]);
+}
+
+// ---------------------------------------------------------------- የምርት ለውጥ ታሪክ (ስም / ዋጋ / ክምችት)
+if ($type === 'edits') {
+    $act = $_GET['act'] ?? '';
+    $w = ["a.entity_type = 'products'"]; $p = [];
+    if ($from) { $w[] = 'DATE(a.created_at) >= :f'; $p[':f'] = $from; }
+    if ($to)   { $w[] = 'DATE(a.created_at) <= :t'; $p[':t'] = $to; }
+    if ($userId) { $w[] = 'a.user_id = :u'; $p[':u'] = $userId; }
+    if ($prodId) { $w[] = 'a.entity_id = :pid'; $p[':pid'] = (string)$prodId; }
+    if (in_array($act, ['PRODUCT_CREATE', 'PRODUCT_UPDATE', 'PRODUCT_DELETE', 'STOCK_ADJUSTMENT', 'STOCK_RECEIVE'], true)) { $w[] = 'a.action = :act'; $p[':act'] = $act; }
+    else { $w[] = "a.action IN ('PRODUCT_CREATE','PRODUCT_UPDATE','PRODUCT_DELETE','STOCK_ADJUSTMENT','STOCK_RECEIVE')"; }
+    if ($q !== '') { $w[] = '(pr.name_am LIKE :q OR pr.name_en LIKE :q OR a.new_values LIKE :q OR a.old_values LIKE :q)'; $p[':q'] = $like; }
+    $where = implode(' AND ', $w);
+    $base = "FROM audit_logs a LEFT JOIN products pr ON pr.id = CAST(a.entity_id AS UNSIGNED) LEFT JOIN users u ON u.id = a.user_id WHERE $where";
+    $st = $pdo->prepare("SELECT COUNT(*) $base"); $st->execute($p); $cnt = (int)$st->fetchColumn();
+    $st = $pdo->prepare("SELECT a.id, a.action, a.old_values, a.new_values, a.created_at, pr.name_am AS product_name, u.full_name AS user_name $base
+        ORDER BY a.created_at DESC, a.id DESC LIMIT $limit OFFSET $offset");
+    $st->execute($p);
+    $rows = $st->fetchAll();
+    foreach ($rows as &$r) {
+        $o = json_decode((string)$r['old_values'], true) ?: [];
+        $n = json_decode((string)$r['new_values'], true) ?: [];
+        unset($r['old_values'], $r['new_values']);
+        $pick = function ($a) { return array_intersect_key($a, array_flip(['name_am', 'name_en', 'unit', 'purchase_cost', 'selling_price', 'min_stock_level', 'quantity', 'source', 'notes', 'adjustment_type', 'reason'])); };
+        $r['old'] = $pick($o); $r['new'] = $pick($n);
+        if (!$r['product_name']) { $r['product_name'] = $o['name_am'] ?? ($n['name_am'] ?? '—'); }
+    }
+    unset($r);
+    send_success('የምርት ለውጥ ታሪክ', ['rows' => $rows, 'summary' => ['count' => $cnt], 'has_more' => ($offset + count($rows)) < $cnt]);
 }
 
 send_error('ያልታወቀ ዓይነት', 400);

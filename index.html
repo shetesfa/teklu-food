@@ -92,6 +92,9 @@
       <button class="sidebar-link" onclick="switchPage('page-history', this)">
         <span>ታሪክ (ሽያጭ/ግዢ/ክምችት)</span>
       </button>
+      <button class="sidebar-link" onclick="switchPage('page-edit-history', this)">
+        <span>የምርት ለውጥ ታሪክ</span>
+      </button>
       <button class="sidebar-link" onclick="switchPage('page-recipes', this)">
         <span data-i18n="navFoodRecipe">የምግብ ዝርዝር</span>
       </button>
@@ -423,9 +426,47 @@
 
     <!-- እቃ መረከቢያ -->
     <section id="page-receiving" class="page">
-      <div class="pg-head"><h3>እቃ መረከቢያ <small>ከአቅራቢ የገባ እቃ</small></h3>
-        <button class="btn btn-primary" onclick="openReceiveModal()">+ አዲስ ርክክብ</button></div>
+      <div class="pg-head"><h3>እቃ መረከቢያ <small>ምርት ተቀብለው ክምችት ይጨምሩ</small></h3>
+        <button class="btn btn-secondary btn-sm" onclick="rcvExportCsv()">⬇ CSV</button></div>
 
+      <div class="card rcv-form-card">
+        <div class="rec-step">➕ አዲስ ምርት መቀበያ</div>
+        <form id="rcv-form" onsubmit="handleQuickReceive(event)" autocomplete="off">
+          <div class="form-group">
+            <label class="form-label">የእቃው ስም (ይጻፉ ወይም ይምረጡ)</label>
+            <input type="text" id="rcv-product" class="form-control" list="rcv-product-list" placeholder="ለምሳሌ: ጤፍ" required oninput="rcvOnProduct()">
+            <datalist id="rcv-product-list"></datalist>
+            <div id="rcv-stock-hint" class="rcv-hint"></div>
+          </div>
+          <div class="row-2">
+            <label>ብዛት <span id="rcv-unit-label" class="rcv-unit"></span>
+              <input type="number" id="rcv-qty" class="form-control" step="0.01" min="0.01" inputmode="decimal" placeholder="ምን ያህል" required></label>
+            <label>ምንጭ
+              <select id="rcv-source" class="form-control" required onchange="document.getElementById('rcv-custom-wrap').style.display = this.value === 'other' ? 'block' : 'none'">
+                <option value="">ምንጭ ይምረጡ</option><option value="farm">ከፋርም የተላከ</option><option value="purchase">የተገዛ</option><option value="other">ሌላ</option>
+              </select></label>
+          </div>
+          <div id="rcv-custom-wrap" style="display:none; margin-top:8px;"><input type="text" id="rcv-custom" class="form-control" placeholder="ምንጩን ያስገቡ"></div>
+          <div class="form-group" style="margin-top:8px;"><label class="form-label">ማስታወሻ (አማራጭ)</label>
+            <input type="text" id="rcv-notes" class="form-control" placeholder="ማስታወሻ ካለ"></div>
+          <button type="submit" class="btn btn-primary" style="width:100%;" id="rcv-submit">✔ ተቀብሎ ክምችት ጨምር</button>
+        </form>
+        <button class="btn btn-secondary btn-sm" style="width:100%; margin-top:8px;" onclick="openReceiveModal()">🛒 ከአቅራቢ ግዢ (ከክፍያና ዕዳ ጋር) ለመመዝገብ ይህን ይጫኑ</button>
+      </div>
+
+      <div class="seg seg-4" id="rcv-tabs">
+        <button class="btn btn-secondary btn-sm active" data-t="today" onclick="setRcvTab('today', this)">ዛሬ (<span id="rcv-c-today">0</span>)</button>
+        <button class="btn btn-secondary btn-sm" data-t="yesterday" onclick="setRcvTab('yesterday', this)">ትናንት (<span id="rcv-c-yesterday">0</span>)</button>
+        <button class="btn btn-secondary btn-sm" data-t="all" onclick="setRcvTab('all', this)">ሁሉም (<span id="rcv-c-all">0</span>)</button>
+        <button class="btn btn-secondary btn-sm" data-t="purchases" onclick="setRcvTab('purchases', this)">🛒 የአቅራቢ ግዢ</button>
+      </div>
+
+      <div id="rcv-log-pane">
+        <div id="rcv-log-list"></div>
+        <div id="rcv-log-more" style="display:none; text-align:center; margin:10px 0;"><button class="btn btn-primary btn-sm" onclick="rcvLoadMore()">ተጨማሪ ጫን</button></div>
+      </div>
+
+      <div id="rec-purchases-pane" style="display:none;">
       <div class="stats-grid" id="rec-summary"></div>
 
       <div class="card hist-filter-card">
@@ -452,6 +493,27 @@
         <div id="receiving-list-container"></div>
         <button class="btn btn-secondary btn-sm" style="width:100%; margin-top:8px;" onclick="switchPage('page-history'); setHistoryTab('purchases', document.querySelectorAll('#hist-tabs .btn')[1])">ሙሉ የግዢ ታሪክ በማጣሪያዎች ይመልከቱ →</button>
       </div>
+      </div>
+    </section>
+
+    <!-- የምርት ለውጥ ታሪክ (ስም / ዋጋ / ክምችት ማን መቼ እንደቀየረ) -->
+    <section id="page-edit-history" class="page">
+      <div class="pg-head"><h3>የምርት ለውጥ ታሪክ <small>ማን፣ መቼ፣ ምን ቀየረ</small></h3>
+        <div style="display:flex; gap:6px;"><button class="btn btn-secondary btn-sm" onclick="exportEditsCsv()">⬇ CSV</button>
+        <button class="btn btn-secondary btn-sm" onclick="window.print()">🖨</button></div></div>
+      <div class="card hist-filter-card">
+        <div class="chips" id="eh-presets">
+          <button class="btn btn-secondary btn-sm active" data-p="today" onclick="setEditsPreset('today', this)">ዛሬ</button>
+          <button class="btn btn-secondary btn-sm" data-p="week" onclick="setEditsPreset('week', this)">ይህ ሳምንት</button>
+          <button class="btn btn-secondary btn-sm" data-p="month" onclick="setEditsPreset('month', this)">ይህ ወር</button>
+          <button class="btn btn-secondary btn-sm" data-p="all" onclick="setEditsPreset('all', this)">ሁሉም</button>
+        </div>
+        <input type="search" id="eh-q" class="form-control" placeholder="🔍 የምርት ስም ፈልግ..." oninput="onEditsSearch()">
+        <div class="filter-row" id="eh-filters"></div>
+      </div>
+      <div class="stats-grid" id="eh-summary"></div>
+      <div id="eh-list"></div>
+      <div id="eh-more" style="display:none; text-align:center; margin:12px 0;"><button class="btn btn-primary" onclick="fetchEdits(false)">ተጨማሪ ጫን</button></div>
     </section>
 
     <!-- -----------------------------------------------------------------------
@@ -646,6 +708,7 @@
         <div class="card-title" style="margin-bottom:12px;"><span>ተጨማሪ የድርጅቱ ሞጁሎች</span></div>
         <div style="display:flex; flex-direction:column; gap:8px;">
           <button class="btn btn-secondary" id="btn-history-menu" onclick="switchPage('page-history')">ታሪክ — የተሸጠ / የተገዛ / የገባ / የወጣ</button>
+          <button class="btn btn-secondary" id="btn-edit-history-menu" onclick="switchPage('page-edit-history')">የምርት ለውጥ ታሪክ — ስም / ዋጋ / ክምችት</button>
           <button class="btn btn-secondary" id="btn-reports-menu" onclick="showSubModule('sub-reports')">የፋይናንስና የትርፍ ሪፖርቶች (P&L)</button>
           <button class="btn btn-secondary" id="btn-closing-menu" onclick="showSubModule('sub-closing')">ዕለታዊ ሂሳብ መዝጊያ (Daily Closing)</button>
           <button class="btn btn-secondary" id="btn-prepaid-cards-menu" onclick="switchPage('page-prepaid-cards')">የቅድመ-ክፍያ ካርዶች (Prepaid Cards)</button>
@@ -1495,6 +1558,7 @@
   <script src="./js/api.js"></script>
   <script src="./js/cards.js"></script>
   <script src="./js/history.js"></script>
+  <script src="./js/receive.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

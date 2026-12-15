@@ -11,6 +11,28 @@ const HIST_METHOD = { cash: 'ጥሬ ገንዘብ', prepaid_card: 'ቅድመ-ክ�
 const HIST_MOVE = { opening: 'መነሻ ክምችት', purchase: 'ግዢ / ርክክብ', production: 'ምርት', sale: 'ሽያጭ', adjustment: 'ማስተካከያ', wastage: 'ብክነት', return: 'ተመላሽ' };
 const HIST_PSTATUS = { paid: 'ሙሉ ተከፍሏል', partial: 'በከፊል', credit: 'ያልተከፈለ' };
 
+
+// ===== የኢትዮጵያ ቀን (ትክክለኛ የጁሊያን-ቀን ስሌት፤ ጳጉሜንና የዘመን መለወጫ ዕለቶችን ያስተናግዳል) =====
+const ETH_MONTHS = ['መስከረም', 'ጥቅምት', 'ኅዳር', 'ታኅሣሥ', 'ጥር', 'የካቲት', 'መጋቢት', 'ሚያዝያ', 'ግንቦት', 'ሰኔ', 'ሐምሌ', 'ነሐሴ', 'ጳጉሜ'];
+function gregToEth(y, m, d) {
+  const a = Math.floor((14 - m) / 12), yy = y + 4800 - a, mm = m + 12 * a - 3;
+  const jdn = d + Math.floor((153 * mm + 2) / 5) + 365 * yy + Math.floor(yy / 4) - Math.floor(yy / 100) + Math.floor(yy / 400) - 32045;
+  const r = (jdn - 1723856) % 1461, n = (r % 365) + 365 * Math.floor(r / 1460);
+  return { year: 4 * Math.floor((jdn - 1723856) / 1461) + Math.floor(r / 365) - Math.floor(r / 1460), month: Math.floor(n / 30) + 1, day: (n % 30) + 1 };
+}
+// "2026-12-15 15:25:00" -> "ታኅሣሥ 6 2019 · 03:25 PM"
+function ethDateTime(s, withTime = true) {
+  const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+  if (!m) return '';
+  const e = gregToEth(+m[1], +m[2], +m[3]);
+  let out = `${ETH_MONTHS[e.month - 1]} ${e.day} ${e.year}`;
+  if (withTime && m[4] !== undefined) {
+    const hh = +m[4], h12 = hh % 12 === 0 ? 12 : hh % 12;
+    out += ` · ${String(h12).padStart(2, '0')}:${m[5]} ${hh >= 12 ? 'PM' : 'AM'}`;
+  }
+  return out;
+}
+
 function histEsc(v) { return typeof escapeHtml === 'function' ? escapeHtml(String(v ?? '')) : String(v ?? ''); }
 function histDay(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function histToday() { const s = (typeof localNow === 'function' ? localNow() : new Date().toISOString()).slice(0, 10); const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
@@ -137,9 +159,14 @@ function renderHistorySummary() {
   const s = HIST.summary || {}; let h = '';
   if (HIST.tab === 'sales') {
     h = histTile('የሽያጭ ብዛት', s.count, '') + histTile('ጠቅላላ ሽያጭ', formatMoney(s.total), 'highlight') +
-        histTile('ቅናሽ', formatMoney(s.discount), '') + histTile('የተሰረዙ', s.cancelled || 0, s.cancelled ? 'danger-highlight' : '');
-    const bm = (s.by_method || []).map((b) => `<span class="badge-tag neutral">${histEsc(HIST_METHOD[b.method] || b.method)}: ${formatMoney(b.total)} (${b.cnt})</span>`).join(' ');
-    document.getElementById('hist-extra').innerHTML = bm;
+        histTile('የተሰጠ ቅናሽ', formatMoney(s.discount), '') + histTile('የተሰረዙ', s.cancelled || 0, s.cancelled ? 'danger-highlight' : '') +
+        histTile('ገንዘብ ማውጣት (በዚህ ጊዜ)', formatMoney(s.withdrawn || 0), 'warning-highlight') +
+        histTile('ሽያጭ − ማውጣት', formatMoney((s.total || 0) - (s.withdrawn || 0)), 'info-highlight');
+    const maxM = Math.max(1, ...(s.by_method || []).map((b) => b.total));
+    const bm = (s.by_method || []).map((b) => `<div class="hbar"><span>${histEsc(HIST_METHOD[b.method] || b.method)}</span><div><i style="width:${Math.round((b.total / maxM) * 100)}%"></i></div><b>${formatMoney(b.total)}</b></div>`).join('');
+    const maxD = Math.max(1, ...(s.daily || []).map((d) => d.total));
+    const tr = (s.daily || []).length > 1 ? `<div class="hist-chart"><div class="hist-chart-t">📈 የዕለት ሽያጭ</div><div class="hist-cols">${(s.daily || []).map((d) => `<div title="${histEsc(ethDateTime(d.d + ' 00:00', false))}: ${formatMoney(d.total)}"><i style="height:${Math.max(4, Math.round((d.total / maxD) * 100))}%"></i><small>${histEsc(String(d.d).slice(8))}</small></div>`).join('')}</div></div>` : '';
+    document.getElementById('hist-extra').innerHTML = (bm ? `<div class="hist-chart"><div class="hist-chart-t">💳 የክፍያ መንገዶች</div>${bm}</div>` : '') + tr;
   } else if (HIST.tab === 'purchases') {
     h = histTile('የርክክብ ብዛት', s.count, '') + histTile('ጠቅላላ ግዢ', formatMoney(s.total), 'highlight') +
         histTile('የተከፈለ', formatMoney(s.paid), '') + histTile('ያልተከፈለ ዕዳ', formatMoney(s.unpaid), s.unpaid > 0 ? 'danger-highlight' : '');
@@ -152,7 +179,7 @@ function renderHistorySummary() {
 }
 
 function histItemsText(items) { return (items || []).map((it) => `${histEsc(it.name)} ${it.qty} ${histEsc(it.unit || '')} × ${formatMoney(it.price)}`).join(' • '); }
-function histDate(s) { return histEsc(String(s || '').slice(0, 16)); }
+function histDate(s) { const e = ethDateTime(s); return histEsc(e || String(s || '').slice(0, 16)) + `<span class="hist-greg"> (${histEsc(String(s || '').slice(0, 10))})</span>`; }
 
 function renderHistoryList() {
   const list = document.getElementById('hist-list');

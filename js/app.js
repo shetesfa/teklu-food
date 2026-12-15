@@ -282,7 +282,8 @@ function switchPage(pageId, btnEl) {
   if (pageId === 'page-dashboard') loadDashboard('today');
   else if (pageId === 'page-pos') refreshPosProducts();
   else if (pageId === 'page-prepaid-cards') { if (typeof loadPrepaidCardsPage === 'function') loadPrepaidCardsPage(); }
-  else if (pageId === 'page-receiving') loadReceivingData();
+  else if (pageId === 'page-receiving') { loadReceivingData(); if (typeof initQuickReceive === 'function') initQuickReceive(); }
+  else if (pageId === 'page-edit-history') { if (typeof loadEditsPage === 'function') loadEditsPage(); }
   else if (pageId === 'page-history') loadHistoryPage();
   else if (pageId === 'page-recipes') loadFoodRecipes();
   else if (pageId === 'page-stock') renderStockTable();
