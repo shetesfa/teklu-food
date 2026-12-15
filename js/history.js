@@ -111,7 +111,7 @@ function renderHistoryFilters() {
   const prods = histSelect('product_id', 'ሁሉም ምርቶች', o.products.map((p) => [p.id, p.name_am]));
   let h = '';
   if (HIST.tab === 'sales') {
-    h = histSelect('method', 'ሁሉም የክፍያ ዓይነት', Object.entries(HIST_METHOD)) +
+    h = histSelect('method', 'ሁሉም የክፍያ ዓይነት', Object.entries(HIST_METHOD).filter(([k]) => k !== 'split')) +
         histSelect('status', 'ሁሉም ሁኔታ', [['completed', 'የተጠናቀቀ'], ['cancelled', 'የተሰረዘ'], ['refunded', 'የተመለሰ']]) + prods + users;
   } else if (HIST.tab === 'purchases') {
     h = histSelect('supplier_id', 'ሁሉም አቅራቢዎች', o.suppliers.map((s) => [s.id, s.name])) +
