@@ -25,14 +25,10 @@ function escHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-// QR በስልክ ካሜራ ሲቃኝ ገጽ እንዲከፍት ሙሉ https አድራሻ ያስፈልጋል።
-// ሲስተሙ በኮምፒውተር (localhost) ከተከፈተ የሚታተመው የ Render አድራሻ ነው።
-const CARD_PUBLIC_BASE = 'https://teklu-food.com.et';
+// QR ውስጥ የሚታተመው ምስጢራዊ ቶከን ብቻ ነው (አድራሻ የለውም)፤ ማንኛውም ሰው በስልክ ካሜራ ቢቃኝ
+// ፊደልና ቁጥር ብቻ ያያል። ሊከፍተው የሚችለው የPOS መተግበሪያ ውስጥ ያለው ስካነር ነው።
 function buildCardQrUrl(qrToken) {
-  const isLocal = /^(localhost|127\.|192\.168\.|10\.)/.test(window.location.hostname) || window.location.protocol === 'file:';
-  const basePath = window.location.pathname.replace(/\/[^/]*$/, '');
-  const base = isLocal ? CARD_PUBLIC_BASE : `${window.location.origin}${basePath}`;
-  return `${base}/card.html?token=${encodeURIComponent(qrToken)}`;
+  return String(qrToken || '');
 }
 
 function extractQrToken(rawText) {
