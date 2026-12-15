@@ -1059,3 +1059,10 @@ select.form-control {
 .eh-old { color:var(--danger); font-weight:700; text-decoration:line-through; text-decoration-thickness:1px; }
 .eh-new { color:var(--primary-dark,#047857); font-weight:800; }
 @media print { .bottom-nav, .sidebar, .pg-head button, .hist-filter-card, header { display:none !important; } }
+
+.role-help { display:grid; gap:6px; font-size:.8rem; color:var(--text-secondary); }
+.role-help b { color:var(--text-main); }
+.user-card.is-off { opacity:.65; }
+.user-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.user-actions select { flex:1; min-width:140px; }
+.pg-head .btn { width:auto; }

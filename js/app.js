@@ -98,7 +98,7 @@ function initAppLayout() {
     const isAdminWorker = isAdmin || role === 'admin_worker';
     const hideEl = (id) => { const el = document.getElementById(id); if (el) el.style.display = 'none'; };
     // የተጠቃሚዎች ቁጥጥር: super_admin + admin ብቻ (worker አይችልም)
-    if (!isAdmin) hideEl('btn-users-management');
+    if (!isAdmin) { hideEl('btn-users-management'); hideEl('sidebar-users'); }
     // ሪፖርቶች + ዕለታዊ መዝጊያ: super_admin + admin + worker (worker የዕለት ሥራውን ሁሉ ያደርጋል)
     if (!isAdmin && role !== 'worker') { hideEl('btn-reports-menu'); hideEl('btn-closing-menu'); }
     // የቅድመ-ክፍያ ካርዶች ገጽ: super_admin + admin ብቻ
@@ -283,6 +283,7 @@ function switchPage(pageId, btnEl) {
   else if (pageId === 'page-pos') refreshPosProducts();
   else if (pageId === 'page-prepaid-cards') { if (typeof loadPrepaidCardsPage === 'function') loadPrepaidCardsPage(); }
   else if (pageId === 'page-receiving') { loadReceivingData(); if (typeof initQuickReceive === 'function') initQuickReceive(); }
+  else if (pageId === 'page-users') loadUsers();
   else if (pageId === 'page-edit-history') { if (typeof loadEditsPage === 'function') loadEditsPage(); }
   else if (pageId === 'page-history') loadHistoryPage();
   else if (pageId === 'page-recipes') loadFoodRecipes();
@@ -2341,7 +2342,6 @@ function showSubModule(subId) {
   const isAdminWorker = isAdmin || role === 'admin_worker';
   const isWorker = role === 'worker';
   const allowed =
-    (subId === 'sub-users' && isAdmin) ||
     (subId === 'sub-reports' && (isAdmin || isWorker)) ||
     (subId === 'sub-closing' && (isAdmin || isWorker)) ||
     (subId === 'sub-backup' && isSuperAdmin);
@@ -2354,8 +2354,7 @@ function showSubModule(subId) {
   if (target) {
     target.style.display = 'block';
     target.scrollIntoView({ behavior: 'smooth' });
-    if (subId === 'sub-users') loadUsers();
-    else if (subId === 'sub-closing') {
+    if (subId === 'sub-closing') {
       const cashAcc = (globalAccounts || []).find((a) => a.name_en === 'Cash' || (a.name_am || '').includes('ገንዘብ'));
       const sysCashEl = document.getElementById('closing-system-cash');
       if (cashAcc && sysCashEl && !sysCashEl.value) {
@@ -2406,41 +2405,64 @@ async function downloadBackup() {
   }
 }
 
+const ROLE_LABEL = { super_admin: 'ዋና አስተዳዳሪ', admin: 'አስተዳዳሪ', admin_worker: 'አስተዳዳሪ ሠራተኛ', worker: 'ሠራተኛ' };
+
 async function loadUsers() {
+  const container = document.getElementById('users-list-container');
+  if (!container) return;
   try {
     const res = await API.request('auth.php?action=users');
-    if (res.success) {
-      const users = res.data.users || [];
-      const container = document.getElementById('users-list-container');
-      // Role dropdown በኣክተሩ role ይጣራል — admin የሚያየው worker/admin_worker ብቻ ነው
-      const actorIsSuper = currentRole() === 'super_admin';
-      const roleOpts = [
-        ['worker', 'ሠራተኛ'],
-        ['admin_worker', 'አስተዳዳሪ ሠራተኛ'],
-        ['admin', 'አስተዳዳሪ'],
-        ['super_admin', 'ዋና አስተዳዳሪ']
-      ].filter(([v]) => actorIsSuper || v === 'worker' || v === 'admin_worker');
-      let html = '';
-      users.forEach((u) => {
-        const opts = roleOpts.map(([v, label]) => `<option value="${v}"${u.role === v ? ' selected' : ''}>${label}</option>`).join('');
-        html += `
-          <div class="trx-card">
-            <div class="trx-row">
-              <span class="trx-title">${escapeHtml(u.full_name)} (@${escapeHtml(u.username)})</span>
-              <span class="badge-tag ${u.role === 'super_admin' ? 'paid' : 'neutral'}">${u.role}</span>
-            </div>
-            <div class="trx-row" style="margin-top:6px;">
-              <select class="form-control" style="flex:1;" onchange="updateUserRole(${u.id}, this.value, this)">${opts}</select>
-              <button class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="deleteUser(${u.id}, '${escapeHtml(u.username)}')">ሰርዝ</button>
-            </div>
+    if (!res.success) { container.innerHTML = `<p class="hist-empty">${escapeHtml(res.error || 'መጫን አልተሳካም')}</p>`; return; }
+    const users = res.data.users || [];
+    const actorIsSuper = currentRole() === 'super_admin';
+    const myId = API.user ? parseInt(API.user.id) : 0;
+    const roleOpts = [['worker', 'ሠራተኛ'], ['admin_worker', 'አስተዳዳሪ ሠራተኛ'], ['admin', 'አስተዳዳሪ'], ['super_admin', 'ዋና አስተዳዳሪ']]
+      .filter(([v]) => actorIsSuper || v === 'worker' || v === 'admin_worker');
+    const active = users.filter((u) => parseInt(u.is_active) === 1).length;
+    document.getElementById('users-summary').innerHTML =
+      `<div class="stat-box highlight"><div class="stat-label">ጠቅላላ ተጠቃሚዎች</div><div class="stat-value">${users.length}</div></div>` +
+      `<div class="stat-box"><div class="stat-label">ንቁ</div><div class="stat-value">${active}</div></div>` +
+      `<div class="stat-box ${users.length - active ? 'danger-highlight' : ''}"><div class="stat-label">የታገዱ</div><div class="stat-value">${users.length - active}</div></div>`;
+    container.innerHTML = users.map((u) => {
+      const isMe = parseInt(u.id) === myId, on = parseInt(u.is_active) === 1;
+      const canEditRole = !isMe && (actorIsSuper || u.role === 'worker' || u.role === 'admin_worker');
+      const opts = roleOpts.map(([v, label]) => `<option value="${v}"${u.role === v ? ' selected' : ''}>${label}</option>`).join('');
+      return `<div class="rec-card user-card ${on ? '' : 'is-off'}">
+        <div class="rec-card-top">
+          <div class="rec-avatar">${escapeHtml((u.full_name || '?').trim().charAt(0).toUpperCase())}</div>
+          <div class="rec-card-main">
+            <div class="rec-card-name">${escapeHtml(u.full_name)} ${isMe ? '<span class="badge-tag paid">እርስዎ</span>' : ''}</div>
+            <div class="rec-card-date">@${escapeHtml(u.username)} · ${escapeHtml(String(u.created_at || '').slice(0, 10))}</div>
           </div>
-        `;
-      });
-      container.innerHTML = html;
-    }
+          <div class="rec-card-amt"><span class="badge-tag ${u.role === 'super_admin' || u.role === 'admin' ? 'paid' : 'neutral'}">${ROLE_LABEL[u.role] || u.role}</span>
+            <span class="badge-tag ${on ? 'paid' : 'credit'}">${on ? 'ንቁ' : 'ታግዷል'}</span></div>
+        </div>
+        <div class="user-actions">
+          ${canEditRole ? `<select class="form-control" onchange="updateUserRole(${u.id}, this.value, this)">${opts}</select>` : ''}
+          <button class="btn btn-secondary btn-sm" onclick="resetUserPassword(${u.id}, '${escapeHtml(u.username)}')">🔑 የይለፍ ቃል</button>
+          ${isMe ? '' : `<button class="btn btn-secondary btn-sm" onclick="toggleUserActive(${u.id}, ${on ? 0 : 1})">${on ? '⛔ እገድ' : '✅ አንቃ'}</button>
+          <button class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="deleteUser(${u.id}, '${escapeHtml(u.username)}')">🗑</button>`}
+        </div></div>`;
+    }).join('') || '<p class="hist-empty">ምንም ተጠቃሚ የለም</p>';
   } catch (e) {
     console.error('Users load error:', e);
+    container.innerHTML = '<p class="hist-empty">ስህተት ተፈጥሯል</p>';
   }
+}
+
+async function toggleUserActive(userId, isActive) {
+  if (!confirm(isActive ? 'ተጠቃሚውን ማንቃት ይፈልጋሉ?' : 'ተጠቃሚውን ማገድ ይፈልጋሉ? ከዚያ በኋላ መግባት አይችልም።')) return;
+  const res = await API.request('auth.php?action=update_permissions', { method: 'POST', body: JSON.stringify({ user_id: userId, is_active: isActive }) });
+  if (!res.success) alert(res.error || 'አልተሳካም');
+  loadUsers();
+}
+
+async function resetUserPassword(userId, username) {
+  const pw = prompt('ለ @' + username + ' አዲስ የይለፍ ቃል ያስገቡ (ቢያንስ 6 ፊደል/ቁጥር):');
+  if (pw === null) return;
+  if (pw.length < 6) { alert('የይለፍ ቃል ቢያንስ 6 ፊደል/ቁጥር መሆን አለበት'); return; }
+  const res = await API.request('auth.php?action=reset_password', { method: 'POST', body: JSON.stringify({ user_id: userId, new_password: pw }) });
+  alert(res.success ? 'የይለፍ ቃል ተቀይሯል። ለተጠቃሚው ይንገሩት።' : (res.error || 'አልተሳካም'));
 }
 
 // የአዲስ ተጠቃሚ ሞዳል መክፈት — role dropdown በኣክተሩ role ይጣራል:

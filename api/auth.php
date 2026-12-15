@@ -185,6 +185,13 @@ if ($action === 'update_permissions') {
         send_error('ተጠቃሚው አልተገኘም');
     }
 
+    if ($is_active === 0 && $target_user_id === (int)$user['id']) {
+        send_error('የራስዎን አካውንት ማሰናከል አይችሉም');
+    }
+    if ($new_role !== null && $new_role !== '' && $target_user_id === (int)$user['id'] && $new_role !== $oldUser['role']) {
+        send_error('የራስዎን ሚና መቀየር አይችሉም');
+    }
+
     // የአስተዳዳሪ ገደብ: admin/super_admin አካውንት መንካት ወይም role ወደ admin/super_admin መቀየር አይቻልም
     assert_can_manage_user($user, $oldUser, $new_role ?: null);
 
@@ -219,6 +226,27 @@ if ($action === 'update_permissions') {
     log_audit($user['id'], 'USER_UPDATE_PERMISSIONS', 'users', (string)$target_user_id, $oldUser, $params);
 
     send_success('የተጠቃሚ ፈቃድ ተስተካክሏል');
+}
+
+// 5b. የይለፍ ቃል ዳግም ማዘጋጀት (Super Admin + Admin)
+if ($action === 'reset_password') {
+    $user = get_authenticated_user();
+    require_admin($user);
+    $data = get_request_data();
+    $target_user_id = (int)($data['user_id'] ?? 0);
+    $new_password = (string)($data['new_password'] ?? '');
+    if ($target_user_id <= 0 || strlen($new_password) < 6) {
+        send_error('የይለፍ ቃል ቢያንስ 6 ፊደል/ቁጥር መሆን አለበት');
+    }
+    $stmtT = $pdo->prepare("SELECT * FROM users WHERE id = :id");
+    $stmtT->execute([':id' => $target_user_id]);
+    $target = $stmtT->fetch();
+    if (!$target) { send_error('ተጠቃሚው አልተገኘም'); }
+    if ($target_user_id !== (int)$user['id']) { assert_can_manage_user($user, $target, null); }
+    $stmtU = $pdo->prepare("UPDATE users SET password_hash = :h, updated_at = NOW() WHERE id = :id");
+    $stmtU->execute([':h' => password_hash($new_password, PASSWORD_DEFAULT), ':id' => $target_user_id]);
+    log_audit($user['id'], 'USER_PASSWORD_RESET', 'users', (string)$target_user_id, null, ['username' => $target['username']]);
+    send_success('የይለፍ ቃል ተቀይሯል');
 }
 
 // 6. ተጠቃሚ መሰረዝ (Super Admin + Admin)

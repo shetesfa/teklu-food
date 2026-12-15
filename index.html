@@ -92,6 +92,9 @@
       <button class="sidebar-link" onclick="switchPage('page-history', this)">
         <span>ታሪክ (ሽያጭ/ግዢ/ክምችት)</span>
       </button>
+      <button class="sidebar-link" id="sidebar-users" onclick="switchPage('page-users', this)">
+        <span>ተጠቃሚዎች (ቁጥጥር)</span>
+      </button>
       <button class="sidebar-link" onclick="switchPage('page-edit-history', this)">
         <span>የምርት ለውጥ ታሪክ</span>
       </button>
@@ -496,6 +499,23 @@
       </div>
     </section>
 
+    <!-- ተጠቃሚዎች ቁጥጥር -->
+    <section id="page-users" class="page">
+      <div class="pg-head"><h3>ተጠቃሚዎች <small>ማን ምን ማድረግ ይችላል</small></h3>
+        <button class="btn btn-primary" onclick="openNewUserModal()">+ አዲስ ተጠቃሚ</button></div>
+      <div class="stats-grid" id="users-summary"></div>
+      <div class="card">
+        <div class="rec-step">የሚናዎች ማብራሪያ</div>
+        <div class="role-help">
+          <div><b>ዋና አስተዳዳሪ</b> ሁሉንም ነገር፣ ተጠቃሚዎችና ምትኬን ጨምሮ</div>
+          <div><b>አስተዳዳሪ</b> ሁሉም ስራ፤ ሠራተኞችን ያስተዳድራል</div>
+          <div><b>አስተዳዳሪ ሠራተኛ</b> ዕለታዊ ስራ ከተጨማሪ ፈቃድ ጋር</div>
+          <div><b>ሠራተኛ</b> ሽያጭ፣ እቃ መቀበልና ወጪ መመዝገብ</div>
+        </div>
+      </div>
+      <div id="users-list-container"></div>
+    </section>
+
     <!-- የምርት ለውጥ ታሪክ (ስም / ዋጋ / ክምችት ማን መቼ እንደቀየረ) -->
     <section id="page-edit-history" class="page">
       <div class="pg-head"><h3>የምርት ለውጥ ታሪክ <small>ማን፣ መቼ፣ ምን ቀየረ</small></h3>
@@ -715,7 +735,7 @@
           <button class="btn btn-secondary" id="btn-cash-withdrawal-menu" onclick="switchPage('page-withdrawals')">ገንዘብ መውጣት</button>
           <button class="btn btn-secondary" id="btn-expenses-menu" onclick="switchPage('page-expenses')">ወጪዎች</button>
           <button class="btn btn-secondary" id="btn-suppliers-menu" onclick="switchPage('page-suppliers')">አቅራቢዎች</button>
-          <button class="btn btn-secondary" id="btn-users-management" onclick="showSubModule('sub-users')">የተጠቃሚዎች ቁጥጥር</button>
+          <button class="btn btn-secondary" id="btn-users-management" onclick="switchPage('page-users')">የተጠቃሚዎች ቁጥጥር</button>
           <button class="btn btn-secondary" id="btn-backup-menu" onclick="showSubModule('sub-backup')">የመረጃ ምትኬ (Backup & Export)</button>
         </div>
       </div>
@@ -779,20 +799,6 @@
           </div>
           <button id="btn-close-day" class="btn btn-primary" onclick="submitDailyClosing()">የዕለቱን ሂሳብ ዝጋ</button>
           <div id="closing-status-msg" style="margin-top:10px; font-size:0.9rem; font-weight:700;"></div>
-        </div>
-      </div>
-
-      <!-- ንዑስ ሞጁል 4: ተጠቃሚዎች -->
-      <div id="sub-users" class="sub-module" style="display:none;">
-        <div class="card">
-          <div class="card-header-clean">
-            <div class="card-title"><span>የተጠቃሚዎች ቁጥጥር</span></div>
-            <button class="btn btn-secondary btn-sm" onclick="hideSubModules()">ዝጋ</button>
-          </div>
-          <button class="btn btn-primary btn-sm" style="margin-bottom:10px;" onclick="openNewUserModal()">+ አዲስ ተጠቃሚ</button>
-          <div id="users-list-container">
-            <!-- በ JS ይሞላል -->
-          </div>
         </div>
       </div>
 
