@@ -18,6 +18,7 @@ const HIST = {
 
 const HIST_METHOD = { cash: 'ጥሬ ገንዘብ', prepaid_card: 'ቅድመ-ክፍያ ካርድ', cbe: 'CBE', telebirr: 'ቴሌብር', bank: 'ባንክ', split: 'ድብልቅ', mixed: 'ድብልቅ', credit: 'ብድር' };
 const HIST_MOVE = { opening: 'መነሻ ክምችት', purchase: 'ግዢ / ርክክብ', production: 'ምርት', sale: 'ሽያጭ', adjustment: 'ማስተካከያ', wastage: 'ብክነት', return: 'ተመላሽ' };
+const HIST_CTX = { topup: 'ገንዘብ ተሞላ', purchase: 'ግዢ', refund: 'ተመላሽ', adjustment: 'ማስተካከያ' };
 const HIST_PSTATUS = { paid: 'ሙሉ ተከፍሏል', partial: 'በከፊል', credit: 'ያልተከፈለ' };
 
 
@@ -116,6 +117,8 @@ function renderHistoryFilters() {
   } else if (HIST.tab === 'purchases') {
     h = histSelect('supplier_id', 'ሁሉም አቅራቢዎች', o.suppliers.map((s) => [s.id, s.name])) +
         histSelect('status', 'ሁሉም የክፍያ ሁኔታ', Object.entries(HIST_PSTATUS)) + prods + users;
+  } else if (HIST.tab === 'cards') {
+    h = histSelect('tx_type', 'ሁሉም ዓይነት', Object.entries(HIST_CTX)) + users;
   } else {
     h = histSelect('direction', 'የገባ እና የወጣ', [['in', 'የገባ (+)'], ['out', 'የወጣ (−)']]) +
         histSelect('move_type', 'ሁሉም ዓይነት', Object.entries(HIST_MOVE)) + prods + users;
@@ -224,6 +227,12 @@ function renderHistorySummary() {
     h = histTile('የርክክብ ብዛት', s.count, '') + histTile('ጠቅላላ ግዢ', formatMoney(s.total), 'highlight') +
         histTile('የተከፈለ', formatMoney(s.paid), '') + histTile('ያልተከፈለ ዕዳ', formatMoney(s.unpaid), s.unpaid > 0 ? 'danger-highlight' : '');
     document.getElementById('hist-extra').innerHTML = '';
+  } else if (HIST.tab === 'cards') {
+    h = histTile('የተሞላ ገንዘብ', formatMoney(s.topups), 'highlight') + histTile('የተገዛበት', formatMoney(s.purchases), 'warning-highlight') +
+        histTile('ተመላሽ', formatMoney(s.refunds), '') + histTile('የመሙላት ብዛት', s.topup_cnt, '') +
+        histTile('በካርዶች ያለ ጠቅላላ ቀሪ', formatMoney(s.live_balance), 'info-highlight') + histTile('ንቁ/የታገዱ ካርዶች', s.live_cards + ' / ' + s.live_blocked, s.live_blocked ? 'danger-highlight' : '') +
+        histTile('ዝቅተኛ ቀሪ (<50)', s.live_low, s.live_low ? 'warning-highlight' : '');
+    document.getElementById('hist-extra').innerHTML = '';
   } else {
     h = histTile('ጠቅላላ እንቅስቃሴ', s.count, '') + histTile('የገባ (+)', s.ins, 'highlight') + histTile('የወጣ (−)', s.outs, s.outs ? 'warning-highlight' : '');
     document.getElementById('hist-extra').innerHTML = '';
@@ -264,6 +273,13 @@ function renderHistoryList() {
         <div class="hist-meta"><span>${histDate(r.purchase_date)}</span><span class="badge-tag ${cls}">${HIST_PSTATUS[r.payment_status] || ''}</span>
           <span>የተከፈለ ${formatMoney(r.paid_amount)}</span>${r.unpaid_balance > 0 ? `<span style="color:var(--danger);font-weight:700;">ዕዳ ${formatMoney(r.unpaid_balance)}</span>` : ''}
           <span>👤 ${histEsc(r.user_name)}</span>${r.notes ? `<span>📝 ${histEsc(r.notes)}</span>` : ''}</div></div>`;
+    } else if (HIST.tab === 'cards') {
+      const up = r.tx_type === 'topup' || r.tx_type === 'refund';
+      h += `<div class="hist-row"><div class="hist-top"><strong>${histEsc(r.customer_name)}</strong>
+        <span class="hist-amt" style="color:${up ? 'var(--primary)' : 'var(--danger)'}">${up ? '+' : '−'}${formatMoney(r.amount)}</span></div>
+        <div class="hist-meta"><span>${histDate(r.tx_date)}</span><span class="badge-tag ${up ? 'paid' : 'partial'}">${HIST_CTX[r.tx_type] || r.tx_type}</span>
+        <span>💳 ${histEsc(r.card_number)}</span><span>ቀሪ ${formatMoney(r.balance_before)} → <b>${formatMoney(r.balance_after)}</b></span><span>👤 ${histEsc(r.user_name)}</span></div>
+        ${r.notes ? `<div class="rec-note">📝 ${histEsc(r.notes)}</div>` : ''}</div>`;
     } else {
       const inn = r.direction === 'in';
       h += `<div class="hist-row">
@@ -294,6 +310,9 @@ async function exportHistoryCsv() {
   } else if (HIST.tab === 'purchases') {
     head = ['ቀን', 'አቅራቢ', 'እቃዎች', 'ጠቅላላ', 'የተከፈለ', 'ዕዳ', 'ሁኔታ', 'ሠራተኛ', 'ማስታወሻ'];
     lines = res.data.rows.map((r) => [r.purchase_date, r.supplier_name || '', (r.items || []).map((i) => `${i.name} x${i.qty} @${i.price}`).join('; '), r.grand_total, r.paid_amount, r.unpaid_balance, HIST_PSTATUS[r.payment_status] || '', r.user_name, r.notes || '']);
+  } else if (HIST.tab === 'cards') {
+    head = ['ቀን', 'ደንበኛ', 'ስልክ', 'ካርድ', 'ዓይነት', 'መጠን', 'ቀሪ በፊት', 'ቀሪ በኋላ', 'ሠራተኛ', 'ማስታወሻ'];
+    lines = res.data.rows.map((r) => [r.tx_date, r.customer_name, r.customer_phone || '', r.card_number, HIST_CTX[r.tx_type] || r.tx_type, r.amount, r.balance_before, r.balance_after, r.user_name, r.notes || '']);
   } else {
     head = ['ቀን', 'ምርት', 'ዓይነት', 'አቅጣጫ', 'መጠን', 'ዋጋ', 'ሠራተኛ', 'ምክንያት'];
     lines = res.data.rows.map((r) => [r.created_at, r.product_name, HIST_MOVE[r.movement_type] || r.movement_type, r.direction === 'in' ? 'የገባ' : 'የወጣ', r.quantity, r.total_cost, r.user_name, r.reason || '']);

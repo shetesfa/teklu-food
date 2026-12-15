@@ -214,6 +214,46 @@ if ($type === 'stock') {
     ]);
 }
 
+// ---------------------------------------------------------------- የቅድመ-ክፍያ ካርድ እንቅስቃሴ (መሙላት / ግዢ / ተመላሽ)
+if ($type === 'cards') {
+    $tt = $_GET['tx_type'] ?? '';
+    $w = ['1=1']; $p = [];
+    if ($from) { $w[] = 'DATE(t.tx_date) >= :f'; $p[':f'] = $from; }
+    if ($to)   { $w[] = 'DATE(t.tx_date) <= :t'; $p[':t'] = $to; }
+    if ($userId) { $w[] = 't.cashier_id = :u'; $p[':u'] = $userId; }
+    if (in_array($tt, ['topup', 'purchase', 'refund', 'adjustment'], true)) { $w[] = 't.tx_type = :tt'; $p[':tt'] = $tt; }
+    if ($q !== '') { $w[] = '(ct.name LIKE :q OR ct.phone LIKE :q OR c.card_number LIKE :q OR t.notes LIKE :q)'; $p[':q'] = $like; }
+    $where = implode(' AND ', $w);
+    $base = "FROM card_transactions t JOIN customer_cards c ON c.id = t.card_id JOIN contacts ct ON ct.id = t.customer_id JOIN users u ON u.id = t.cashier_id WHERE $where";
+
+    $st = $pdo->prepare("SELECT COUNT(*) AS cnt,
+        COALESCE(SUM(CASE WHEN t.tx_type='topup' THEN t.amount END),0) AS topups,
+        COALESCE(SUM(CASE WHEN t.tx_type='purchase' THEN t.amount END),0) AS purchases,
+        COALESCE(SUM(CASE WHEN t.tx_type='refund' THEN t.amount END),0) AS refunds,
+        COALESCE(SUM(t.tx_type='topup'),0) AS topup_cnt $base");
+    $st->execute($p);
+    $sum = $st->fetch();
+    // አሁን ያለ ሁኔታ (ከማጣሪያ ነጻ): በካርዶች ያለ ጠቅላላ ቀሪ ሂሳብ = የድርጅቱ ዕዳ ለደንበኞች
+    $live = $pdo->query("SELECT COUNT(*) AS cards, COALESCE(SUM(ct.wallet_balance),0) AS balance,
+        SUM(c.status='blocked') AS blocked, SUM(c.status='active' AND ct.wallet_balance < 50) AS low
+        FROM customer_cards c JOIN contacts ct ON ct.id = c.customer_id WHERE c.status IN ('active','blocked')")->fetch();
+
+    $st = $pdo->prepare("SELECT t.id, t.tx_type, t.amount, t.balance_before, t.balance_after, t.notes, t.tx_date,
+        c.card_number, ct.name AS customer_name, ct.phone AS customer_phone, u.full_name AS user_name $base
+        ORDER BY t.tx_date DESC, t.id DESC LIMIT $limit OFFSET $offset");
+    $st->execute($p);
+    $rows = $st->fetchAll();
+    foreach ($rows as &$r) { $r['amount'] = (float)$r['amount']; $r['balance_before'] = (float)$r['balance_before']; $r['balance_after'] = (float)$r['balance_after']; }
+    unset($r);
+    send_success('የካርድ ታሪክ', [
+        'rows' => $rows,
+        'summary' => ['count' => (int)$sum['cnt'], 'topups' => (float)$sum['topups'], 'purchases' => (float)$sum['purchases'], 'refunds' => (float)$sum['refunds'],
+            'topup_cnt' => (int)$sum['topup_cnt'], 'live_cards' => (int)$live['cards'], 'live_balance' => (float)$live['balance'],
+            'live_blocked' => (int)$live['blocked'], 'live_low' => (int)$live['low']],
+        'has_more' => ($offset + count($rows)) < (int)$sum['cnt'],
+    ]);
+}
+
 // ---------------------------------------------------------------- የምርት ለውጥ ታሪክ (ስም / ዋጋ / ክምችት)
 if ($type === 'edits') {
     require_admin($user);
