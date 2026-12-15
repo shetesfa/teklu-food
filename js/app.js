@@ -2497,7 +2497,7 @@ async function loadUsers() {
       `<div class="stat-box ${users.length - active ? 'danger-highlight' : ''}"><div class="stat-label">የታገዱ</div><div class="stat-value">${users.length - active}</div></div>`;
     container.innerHTML = users.map((u) => {
       const isMe = parseInt(u.id) === myId, on = parseInt(u.is_active) === 1;
-      const canEditRole = !isMe && (actorIsSuper || u.role === 'worker' || u.role === 'admin_worker');
+      const canEditRole = !isMe && (actorIsSuper || u.role === 'worker');
       const opts = roleOpts.map(([v, label]) => `<option value="${v}"${u.role === v ? ' selected' : ''}>${label}</option>`).join('');
       return `<div class="rec-card user-card ${on ? '' : 'is-off'}">
         <div class="rec-card-top">
