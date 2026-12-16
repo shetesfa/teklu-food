@@ -116,6 +116,28 @@ try {
             continue;
         }
 
+        // የተዘጋ ቀን መከላከያ (Daily Closing Lock): ኦንላይን መንገዶቹ (sales/
+        // purchases/expenses/withdrawals) እንደሚከለክሉት ሁሉ፣ ከመስመር ውጭ
+        // የተመዘገበ ግብይትም ወደ ተዘጋ ቀን መግባት የለበትም። ግብይቱ በሰርቨር
+        // አይቀመጥም፤ በመሳሪያው ወረፋ ውስጥ ይቀራል፤ ሂሳቡ ዳግም ከተከፈተ በኋላ
+        // በሚቀጥለው sync ይገባል። ፍተሻው ከ PIN ማረጋገጫ በፊት ነው (የተከለከለ
+        // ሽያጭ የ PIN ሙከራ ቆጠራን አይጨምርም)። supplier_payment ኦንላይንም
+        // (contacts.php make_payment) ገና አልተከለከለም፤ ስለዚህ እዚህም
+        // አልተከለከለም (ሁለቱም በአንድ ጊዜ መከለከል አለባቸው)።
+        $syncDayFields = [
+            'sale'       => 'sale_date',
+            'purchase'   => 'purchase_date',
+            'expense'    => 'expense_date',
+            'withdrawal' => 'withdrawal_date',
+        ];
+        if (isset($syncDayFields[$tx_type])) {
+            $txDate = (string)($payload[$syncDayFields[$tx_type]] ?? date('Y-m-d H:i:s'));
+            if (is_day_closed($pdo, $txDate)) {
+                $errors[] = ['uuid' => $tx_uuid, 'error' => day_closed_message(day_closed_day($txDate)), 'code' => 'DAY_CLOSED'];
+                continue;
+            }
+        }
+
         // Prepaid sync trust model (verified BEFORE the savepoint below so
         // failed-PIN attempt increments survive a sale rollback):
         // card_id + amount alone must NEVER drain a wallet. The payload

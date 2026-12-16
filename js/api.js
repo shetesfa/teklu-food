@@ -85,6 +85,10 @@ const API = {
         this.updateStatusBadge();
       }
 
+      // የ HTTP ሁኔታን ከምላሹ ጋር አያይዝ (ለምሳሌ 423 = ሂሳብ ተዘግቷል)፤
+      // ገጾቹ ስህተቱን በትክክል ለይተው በገጹ ላይ እንዲያሳዩ ይረዳል።
+      if (data && typeof data === 'object') data._status = response.status;
+
       if (!response.ok && response.status === 401) {
         // የተጠቃሚ ቶከን ካበቃ — ግን በመግቢያ ጥያቄ ላይ ወይም ቶከን በሌለበት
         // logout/reload አድርጎ ስህተቱን መደበቅ የለበትም። የስህተት ዳታውን
@@ -288,8 +292,14 @@ const API = {
           const fresh = res.data.errors.filter((e) => !this._reportedSyncErrors.has(e.uuid));
           if (fresh.length > 0) {
             fresh.forEach((e) => this._reportedSyncErrors.add(e.uuid));
-            alert('ማስጠንቀቂያ፡ ' + fresh.length + ' ከመስመር ውጭ የተመዘገበ ግብይት በሰርቨር አልተቀበለም (ሒሳቡ ውስጥ አልገባም)፦\n' +
-              fresh.slice(0, 5).map((e) => '• ' + e.error).join('\n') + '\nእባክዎ በአስተዳዳሪው ያሳውቁ።');
+            const closedDay = fresh.some((e) => e.code === 'DAY_CLOSED');
+            const warnText = 'ማስጠንቀቂያ፡ ' + fresh.length + ' ከመስመር ውጭ የተመዘገበ ግብይት በሰርቨር አልተቀበለም (ሒሳቡ ውስጥ አልገባም)፦\n' +
+              fresh.slice(0, 5).map((e) => '• ' + e.error).join('\n') +
+              (closedDay ? '\nሂሳቡ ዳግም ከተከፈተ በኋላ ግብይቶቹ በራስ-ሰር ይመሳሰላሉ።' : '') +
+              '\nእባክዎ በአስተዳዳሪው ያሳውቁ።';
+            // Native alert() ሳይሆን የገጹ ሞዳል (app.js) — alert በስልክ/ሙከራ
+            // ውስጥ ሲዘጋ መልእክቱ ዝም ብሎ ይጠፋል።
+            if (typeof appAlert === 'function') appAlert(warnText); else alert(warnText);
           }
         }
 
