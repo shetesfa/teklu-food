@@ -14,9 +14,9 @@ CREATE TABLE IF NOT EXISTS users (
     role ENUM('super_admin', 'admin', 'worker') NOT NULL,
     permissions JSON NULL,
     is_active TINYINT(1) DEFAULT 1,
+    deleted_at DATETIME NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 2. የተፈቀደላቸው መሳሪያዎች (Devices for Offline Access)
 CREATE TABLE IF NOT EXISTS devices (
