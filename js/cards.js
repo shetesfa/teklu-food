@@ -246,14 +246,30 @@ function clearPosPrepaidCard() {
 }
 
 // Confirm Sale ሲጫን PIN መጠየቅ
-function openPrepaidPinModal(grandTotal) {
+async function refreshActivePosCard() {
   const card = window.activePosCard;
+  if (!card || !API.isOnline) return card;
+  try {
+    const res = await API.request(`cards.php?action=lookup_qr&card_number=${encodeURIComponent(card.card_number)}`);
+    if (res && res.success && res.data && res.data.card) {
+      setActivePosCard(res.data.card);
+      return res.data.card;
+    }
+  } catch (e) {}
+  return card;
+}
+
+async function openPrepaidPinModal(grandTotal) {
+  let card = window.activePosCard;
   if (!card) {
     showPosStatus('እባክዎ መጀመሪያ የደንበኛውን QR ካርድ ይቃኙ', true);
     openPosQrScanner();
     return false;
   }
   if (card.status !== 'active') {
+    card = await refreshActivePosCard();
+  }
+  if (!card || card.status !== 'active') {
     showPosStatus('ይህ ካርድ ታግዷል! እባክዎ አስተዳዳሪውን ያነጋግሩ።', true);
     return false;
   }
@@ -637,6 +653,10 @@ async function handleUnlockCard(e) {
   }
   closeModal('modal-card-unlock');
   alert('ካርዱ በተሳካ ሁኔታ ተከፍቷል');
+  if (window.activePosCard && Number(window.activePosCard.id) === payload.card_id) {
+    window.activePosCard.status = 'active';
+    setActivePosCard(window.activePosCard);
+  }
   await loadPrepaidCardsPage();
   syncPrepaidCardsCache();
 }
