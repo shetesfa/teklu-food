@@ -750,6 +750,12 @@ async function submitSale() {
   }
   _activeSubmitLocks.add('sale');
 
+  if (await checkTodayClosed()) {
+    _activeSubmitLocks.delete('sale');
+    showPosStatus(CLOSED_DAY_MSG, true);
+    return;
+  }
+
   const subtotal = globalCart.reduce((sum, it) => sum + (it.quantity * it.product.selling_price), 0);
   const discount = Math.max(0, parseFloat(document.getElementById('cart-discount').value) || 0);
   const grandTotal = Math.max(0, subtotal - discount);
@@ -857,7 +863,7 @@ async function submitSale() {
         loadInitialData(); // በአካባቢው የተቀነሰውን ክምችት ማደስ
         loadDashboard('today'); // ዳሽቦርዱን ማደስ
       } else {
-        alert(res.error || 'ሽያጩ አልተሳካም');
+        showPosStatus(res.error || 'ሽያጩ አልተሳካም', true);
       }
     }
   } catch (err) {
@@ -1826,7 +1832,7 @@ function openNewFoodModal() {
 }
 
 async function deleteFoodRecipe(foodId) {
-  if (!confirm('ይህንን የምግብ ሬሲፒ መሰረዝ ይፈልጋሉ?')) return;
+  if (!(await appConfirm('ይህንን የምግብ ሬሲፒ መሰረዝ ይፈልጋሉ?'))) return;
   try {
     const res = await API.request('recipes.php?action=delete', {
       method: 'POST',
@@ -2497,7 +2503,7 @@ async function loadUsers() {
       `<div class="stat-box ${users.length - active ? 'danger-highlight' : ''}"><div class="stat-label">የታገዱ</div><div class="stat-value">${users.length - active}</div></div>`;
     container.innerHTML = users.map((u) => {
       const isMe = parseInt(u.id) === myId, on = parseInt(u.is_active) === 1;
-      const canEditRole = !isMe && (actorIsSuper || u.role === 'worker');
+      const canEditRole = !isMe && (actorIsSuper || u.role === 'worker' || u.role === 'admin_worker');
       const opts = roleOpts.map(([v, label]) => `<option value="${v}"${u.role === v ? ' selected' : ''}>${label}</option>`).join('');
       return `<div class="rec-card user-card ${on ? '' : 'is-off'}">
         <div class="rec-card-top">
@@ -2523,14 +2529,14 @@ async function loadUsers() {
 }
 
 async function toggleUserActive(userId, isActive) {
-  if (!confirm(isActive ? 'ተጠቃሚውን ማንቃት ይፈልጋሉ?' : 'ተጠቃሚውን ማገድ ይፈልጋሉ? ከዚያ በኋላ መግባት አይችልም።')) return;
+  if (!(await appConfirm(isActive ? 'ተጠቃሚውን ማንቃት ይፈልጋሉ?' : 'ተጠቃሚውን ማገድ ይፈልጋሉ? ከዚያ በኋላ መግባት አይችልም።'))) return;
   const res = await API.request('auth.php?action=update_permissions', { method: 'POST', body: JSON.stringify({ user_id: userId, is_active: isActive }) });
   if (!res.success) alert(res.error || 'አልተሳካም');
   loadUsers();
 }
 
 async function resetUserPassword(userId, username) {
-  const pw = prompt('ለ @' + username + ' አዲስ የይለፍ ቃል ያስገቡ (ቢያንስ 6 ፊደል/ቁጥር):');
+  const pw = await appPrompt('ለ @' + username + ' አዲስ የይለፍ ቃል ያስገቡ (ቢያንስ 6 ፊደል/ቁጥር):');
   if (pw === null) return;
   if (pw.length < 6) { alert('የይለፍ ቃል ቢያንስ 6 ፊደል/ቁጥር መሆን አለበት'); return; }
   const res = await API.request('auth.php?action=reset_password', { method: 'POST', body: JSON.stringify({ user_id: userId, new_password: pw }) });
@@ -2556,7 +2562,7 @@ function openNewUserModal() {
 // የተጠቃሚ role መቀየር (server ያረጋግጣል — admin admin/super_admin መስጠት አይችልም)
 async function updateUserRole(userId, newRole, selEl) {
   const label = selEl && selEl.options[selEl.selectedIndex] ? selEl.options[selEl.selectedIndex].text : newRole;
-  if (!confirm('የተጠቃሚውን ሚና ወደ "' + label + '" መቀየር ይፈልጋሉ?')) { loadUsers(); return; }
+  if (!(await appConfirm('የተጠቃሚውን ሚና ወደ "' + label + '" መቀየር ይፈልጋሉ?'))) { loadUsers(); return; }
   try {
     const res = await API.request('auth.php?action=update_permissions', {
       method: 'POST',
@@ -2576,7 +2582,7 @@ async function updateUserRole(userId, newRole, selEl) {
 
 // ተጠቃሚ መሰረዝ (server ያረጋግጣል — የራስ አካውንት እና admin/super_admin አይሰረዝም)
 async function deleteUser(userId, username) {
-  if (!confirm('ተጠቃሚ @' + username + ' ን በእርግጥ መሰረዝ ይፈልጋሉ?')) return;
+  if (!(await appConfirm('ተጠቃሚ @' + username + ' ን በእርግጥ መሰረዝ ይፈልጋሉ?'))) return;
   try {
     const res = await API.request('auth.php?action=delete_user', {
       method: 'POST',
@@ -2713,7 +2719,7 @@ async function submitDailyClosing() {
 async function reopenDailyClosing() {
   const dateEl = document.getElementById('closing-date');
   const chosenDate = (dateEl && dateEl.value) ? dateEl.value : localNow().slice(0, 10);
-  const reason = prompt(`የ${chosenDate} ሂሳብን ዳግም ለመክፈት ምክንያት ያስገቡ፦`);
+  const reason = await appPrompt(`የ${chosenDate} ሂሳብን ዳግም ለመክፈት ምክንያት ያስገቡ፦`);
   if (!reason || !reason.trim()) return;
   try {
     const res = await API.request('daily_closing.php?action=reopen&date=' + encodeURIComponent(chosenDate), {
@@ -3296,6 +3302,53 @@ function populateAccountDropdowns() {
   }
 }
 
+
+// ---- In-app confirm/prompt (replace native dialogs: work everywhere, testable) ----
+function _appDialog({ message, input = false, defValue = '', okLabel = 'እሺ', cancelLabel = 'ሰርዝ' }) {
+  return new Promise((resolve) => {
+    let ov = document.getElementById('modal-app-dialog');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'modal-app-dialog';
+      ov.className = 'modal-overlay';
+      ov.innerHTML = `<div class="modal-content" style="max-width:420px;">
+        <p id="app-dialog-msg" style="white-space:pre-line;margin:4px 0 14px;"></p>
+        <input id="app-dialog-input" type="text" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:14px;">
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button id="app-dialog-cancel" class="btn btn-secondary">ሰርዝ</button>
+          <button id="app-dialog-ok" class="btn btn-primary">እሺ</button>
+        </div></div>`;
+      document.body.appendChild(ov);
+    }
+    const msg = ov.querySelector('#app-dialog-msg');
+    const inp = ov.querySelector('#app-dialog-input');
+    const ok = ov.querySelector('#app-dialog-ok');
+    const cancel = ov.querySelector('#app-dialog-cancel');
+    msg.textContent = message;
+    inp.style.display = input ? 'block' : 'none';
+    inp.value = defValue || '';
+    ok.textContent = okLabel; cancel.textContent = cancelLabel;
+    ov.classList.add('open'); ov.style.display = 'flex';
+    const done = (val) => { ov.classList.remove('open'); ov.style.display = 'none'; ok.onclick = null; cancel.onclick = null; resolve(val); };
+    ok.onclick = () => done(input ? inp.value : true);
+    cancel.onclick = () => done(input ? null : false);
+    if (input) setTimeout(() => inp.focus(), 80);
+  });
+}
+function appConfirm(message) { return _appDialog({ message }); }
+function appPrompt(message, defValue = '') { return _appDialog({ message, input: true, defValue }); }
+
+// ---- Closed-day guard for POS ----
+async function checkTodayClosed() {
+  if (!API.isOnline) return false;
+  try {
+    const today = localNow().slice(0, 10);
+    const res = await API.request('daily_closing.php?action=status&date=' + encodeURIComponent(today));
+    return !!(res && res.success && res.data && (res.data.closed || res.data.is_closed || res.data.status === 'closed'));
+  } catch (e) { return false; }
+}
+const CLOSED_DAY_MSG = 'የዛሬው ሂሳብ ተዘግቷል፤ ሽያጭ መመዝገብ አይቻልም። ዋና አስተዳዳሪ ቀኑን ዳግም መክፈት አለበት።';
+
 function openModal(id) {
   const modal = document.getElementById(id);
   if (modal) {
@@ -3518,7 +3571,7 @@ async function retrySyncNow() {
 }
 
 async function discardSyncItem(uuid) {
-  if (!confirm('ይህን ያልተመሳሰለ ግብይት ከመሳሪያው ማስወገድ ይፈልጋሉ? (ወደ ሰርቨር አይላክም)')) return;
+  if (!(await appConfirm('ይህን ያልተመሳሰለ ግብይት ከመሳሪያው ማስወገድ ይፈልጋሉ? (ወደ ሰርቨር አይላክም)'))) return;
   await DB.deletePendingTransaction(uuid);
   if (API.lastSyncErrors) delete API.lastSyncErrors[uuid];
   await API.updateStatusBadge();
@@ -3527,7 +3580,7 @@ async function discardSyncItem(uuid) {
 
 async function deleteExpenseItem(id) {
   if (!API.isOnline) { alert('ኢንተርኔት ያስፈልጋል'); return; }
-  if (!confirm('ይህን ወጪ መሰረዝ ይፈልጋሉ? ገንዘቡ ወደ አካውንቱ ይመለሳል።')) return;
+  if (!(await appConfirm('ይህን ወጪ መሰረዝ ይፈልጋሉ? ገንዘቡ ወደ አካውንቱ ይመለሳል።'))) return;
   const res = await API.request('expenses.php?action=delete', { method: 'POST', body: JSON.stringify({ id: Number(id) }) });
   if (res && res.success) { alert(res.message); loadExpenses(true); loadInitialData(); }
   else alert((res && res.error) || 'መሰረዝ አልተሳካም');
@@ -3535,7 +3588,7 @@ async function deleteExpenseItem(id) {
 
 async function deleteWithdrawalItem(id) {
   if (!API.isOnline) { alert('ኢንተርኔት ያስፈልጋል'); return; }
-  if (!confirm('ይህን የገንዘብ መውጣት መዝገብ መሰረዝ ይፈልጋሉ? ገንዘቡ ወደ አካውንቱ ይመለሳል።')) return;
+  if (!(await appConfirm('ይህን የገንዘብ መውጣት መዝገብ መሰረዝ ይፈልጋሉ? ገንዘቡ ወደ አካውንቱ ይመለሳል።'))) return;
   const res = await API.request('withdrawals.php?action=delete', { method: 'POST', body: JSON.stringify({ id: Number(id) }) });
   if (res && res.success) { alert(res.message); loadWithdrawals(); loadInitialData(); }
   else alert((res && res.error) || 'መሰረዝ አልተሳካም');

@@ -273,6 +273,10 @@ async function openPrepaidPinModal(grandTotal) {
     showPosStatus('ይህ ካርድ ታግዷል! እባክዎ አስተዳዳሪውን ያነጋግሩ።', true);
     return false;
   }
+  if (typeof checkTodayClosed === 'function' && await checkTodayClosed()) {
+    showPosStatus(typeof CLOSED_DAY_MSG !== 'undefined' ? CLOSED_DAY_MSG : 'የዛሬው ሂሳብ ተዘግቷል', true);
+    return false;
+  }
   const bal = parseFloat(card.wallet_balance || 0);
   if (bal + 0.0001 < grandTotal) {
     showPosStatus(`በቂ ቀሪ ሂሳብ የለም! ያለው: ${bal.toFixed(2)} ETB፣ የሚያስፈልገው: ${grandTotal.toFixed(2)} ETB (ቅድመ-ክፍያ ብቻ)`, true);
@@ -615,7 +619,7 @@ async function handleTopupCard(e) {
 }
 
 async function blockCardPrompt(cardId, cardNumber) {
-  const reason = prompt(`ካርድ ${cardNumber} ለምን ይታገድ? (ምሳሌ፡ የጠፋ ካርድ)`, 'የጠፋ ካርድ');
+  const reason = await appPrompt(`ካርድ ${cardNumber} ለምን ይታገድ? (ምሳሌ፡ የጠፋ ካርድ)`, 'የጠፋ ካርድ');
   if (reason === null) return;
   const res = await API.request('cards.php?action=block', {
     method: 'POST',
