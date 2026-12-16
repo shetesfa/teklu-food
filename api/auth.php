@@ -310,7 +310,8 @@ if ($action === 'delete_user') {
         ['stock_movements', 'authorized_by'],
         ['daily_closings', 'closed_by'],
         ['daily_closings', 'reopened_by'],
-        ['customer_cards', 'created_by'],
+        ['customer_cards', 'issued_by'],
+        ['customer_cards', 'unlocked_by'],
         ['card_transactions', 'cashier_id'],
         ['card_security_alerts', 'resolved_by'],
     ];
