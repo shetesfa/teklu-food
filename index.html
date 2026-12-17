@@ -521,10 +521,11 @@
             </div>
             <div class="row-2">
               <label style="font-size:0.8rem;">የተከፈለ ገንዘብ (ETB)
-                <input type="number" id="rcv-paid" class="form-control" step="0.01" min="0" inputmode="decimal" value="0" oninput="rcvCalcTotals(false)">
+                <input type="number" id="rcv-paid" class="form-control" step="0.01" min="0" inputmode="decimal" value="0" oninput="rcvPaidEdited()">
               </label>
               <label id="rcv-account-wrap" style="font-size:0.8rem;">የተከፈለበት አካውንት
-                <select id="rcv-account" class="form-control"></select>
+                <select id="rcv-account" class="form-control" onchange="rcvCalcTotals(false)"></select>
+                <div id="rcv-balance-warn" style="display:none; color:var(--danger); font-size:0.78rem; font-weight:700; margin-top:4px;"></div>
               </label>
             </div>
           </div>
@@ -688,6 +689,7 @@
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button class="btn btn-primary btn-sm" onclick="openConnectProductsModal()">🔗 ምርቶችን አገናኝ</button>
           <button class="btn btn-secondary btn-sm" onclick="openNewFoodModal()">+ አዲስ ምግብ ፍጠር</button>
+          <button class="btn btn-secondary btn-sm" onclick="openProduceModal()">🥖 ግብዓት አዘጋጅ / ጋግር</button>
         </div>
       </div>
 
@@ -697,7 +699,7 @@
         </div>
         <ol style="font-size:0.8rem; color:var(--primary-dark); line-height:1.55; margin:0; padding-left:18px;">
           <li><strong>ደረጃ 1 (ጥሬ እቃ መመዝገብ)፦</strong> «ክምችት» ወይም «እቃ መረከቢያ» → «🧅 የግብዓት ጥሬ እቃዎች» ላይ <strong>ጤፍ</strong> እና <strong>እንጀራ</strong>ን (ዓይነት፦ <em>ግብዓት ነው</em>) ይመዝግቡ።</li>
-          <li><strong>ደረጃ 2 (ማገናኘት)፦</strong> እዚህ ገጽ ላይ <strong>«+ አዲስ ምግብ አገናኝ»</strong> ይንኩ → ስም «እንጀራ» (ዓይነት፦ <em>ግብዓት ነው</em>) ብለው <strong>ጤፍ</strong>ን (ለምሳሌ 1 እንጀራ = 0.16 ኪ.ግ) ያገናኙ።</li>
+          <li><strong>ደረጃ 2 (ማገናኘት)፦</strong> እዚህ ገጽ ላይ <strong>«🔗 ምርቶችን አገናኝ»</strong> ይንኩ → ምርት «እንጀራ»ን ይምረጡ → <strong>ጤፍ</strong>ን ያገናኙ (ለምሳሌ 10 ኪሎ ጤፍ = 60 እንጀራ → የጋገራ መጠን 60 ብለው ጤፍ 10 ያስገቡ)።</li>
           <li><strong>ደረጃ 3 (ሲጋገር)፦</strong> እንጀራ ሲጋገር <strong>«🥖 ግብዓት አዘጋጅ / ጋግር»</strong> ይንኩ (ለምሳሌ 60 እንጀራ) → ጤፉ በራሱ ቀንሶ እንጀራው ክምችት ላይ ይጨመራል!</li>
         </ol>
       </div>

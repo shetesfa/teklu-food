@@ -180,11 +180,21 @@ if ($action === 'save_recipe') {
         ];
     }
 
-        if ($food_id > 0) {
-        $stmtFood = $pdo->prepare('SELECT COUNT(*) FROM recipes WHERE parent_product_id = :id');
+    if ($food_id > 0) {
+        // ነባር ምርትን ማገናኘት/ማደስ: ምርቱ መኖሩን ብቻ አረጋግጥ።
+        // ሬሲፒ ገና የሌለው ምርት (ለምሳሌ እንጀራ ለመጀመሪያ ጊዜ ሲገናኝ) መፈቀድ አለበት።
+        $stmtFood = $pdo->prepare('SELECT id, unit, category_id FROM products WHERE id = :id AND is_active = 1');
         $stmtFood->execute([':id' => $food_id]);
-        if ((int)$stmtFood->fetchColumn() === 0) {
-            send_error('ይህ ምርት ምግብ አይደለም፤ እንደ ምግብ ማስተካከል አይቻልም');
+        $existingProduct = $stmtFood->fetch();
+        if (!$existingProduct) {
+            send_error('ምርቱ አልተገኘም', 404);
+        }
+        // ክፍል/መለኪያ ካልተላከ የምርቱን ነባር እሴት አቆይ (አትቀይር)
+        if (empty($data['unit'])) {
+            $unit = $existingProduct['unit'] ?: $unit;
+        }
+        if (empty($data['category_id'])) {
+            $category_id = (int)$existingProduct['category_id'] ?: $category_id;
         }
     }
 

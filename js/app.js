@@ -1754,9 +1754,11 @@ async function handleSaveFoodRecipe(e) {
     const qty = parseFloat(row.querySelector('.rcp-ing-qty')?.value) || 0;
     if (select && select.selectedIndex > 0 && qty > 0) {
       const opt = select.options[select.selectedIndex];
+      let perUnit = Number((qty / batchYield).toFixed(6));
+      if (!(perUnit > 0)) perUnit = qty / batchYield; // በጣም ትንሽ መጠን ወደ 0 እንዳይጠጋጋ
       ingredients.push({
         ingredient_product_id: parseInt(select.value),
-        quantity_needed: Number((qty / batchYield).toFixed(4)),
+        quantity_needed: perUnit,
         unit: opt.getAttribute('data-unit') || 'kg'
       });
     }
@@ -1768,6 +1770,10 @@ async function handleSaveFoodRecipe(e) {
   }
 
   const existingFood = foodId ? (globalFoodRecipes || []).find((f) => f.id === parseInt(foodId)) : null;
+  // ነባር ምርት ሲገናኝ የራሱን መለኪያና ምድብ አቆይ (ከምርት ዝርዝሩ) — ወደ plate/ምድብ 4 አትቀይር
+  const existingProduct = foodId
+    ? ((globalProducts || []).find((p) => parseInt(p.id, 10) === parseInt(foodId, 10)) || existingFood)
+    : null;
   const payload = {
     uuid: 'food-' + bin2hex(8),
     food_id: foodId ? parseInt(foodId) : null,
@@ -1775,8 +1781,10 @@ async function handleSaveFoodRecipe(e) {
     name_en: nameEn,
     selling_price: sellingPrice,
     product_kind: foodKind,
-    unit: existingFood ? (existingFood.unit || 'plate') : (foodKind === 'ingredient' ? 'piece' : 'plate'),
-    category_id: foodKind === 'ingredient' ? 1 : 4, // ግብዓት: ጥሬ እቃዎች / የሚሸጥ: የተዘጋጁ ምግቦች
+    unit: existingProduct ? (existingProduct.unit || (foodKind === 'ingredient' ? 'piece' : 'plate')) : (foodKind === 'ingredient' ? 'piece' : 'plate'),
+    category_id: (existingProduct && existingProduct.category_id)
+      ? parseInt(existingProduct.category_id, 10)
+      : (foodKind === 'ingredient' ? 1 : 4), // ግብዓት: ጥሬ እቃዎች / የሚሸጥ: የተዘጋጁ ምግቦች
     ingredients
   };
 
@@ -1817,6 +1825,19 @@ async function handleSaveFoodRecipe(e) {
 function editFoodRecipe(foodId) {
   const food = globalFoodRecipes.find((f) => f.id === foodId);
   if (!food) return;
+
+  // የConnect modal ሁኔታን ሙሉ በሙሉ ዳግም አስጀምር — የድሮ yield/required select
+  // የሬሲፒ መጠኖችን እንዳይበላሽ
+  const exWrap = document.getElementById('rcp-existing-wrap');
+  if (exWrap) exWrap.style.display = 'none';
+  const exSel = document.getElementById('rcp-existing-product');
+  if (exSel) { exSel.required = false; exSel.value = ''; }
+  const newFields = document.getElementById('rcp-new-food-fields');
+  if (newFields) newFields.style.display = 'block';
+  const cpBox = document.getElementById('rcp-cost-profit-box');
+  if (cpBox) cpBox.style.display = 'block';
+  const yieldEl = document.getElementById('rcp-batch-yield');
+  if (yieldEl) yieldEl.value = '1';
 
   document.getElementById('recipe-food-id').value = food.id;
   document.getElementById('rcp-food-name-am').value = food.name_am;
@@ -2961,13 +2982,37 @@ function setReportPreset(preset) {
   loadReport(currentReportType);
 }
 
+// የኢትዮጵያ ወር ከፍተኛ ቀን: ጳጉሜ 5 (በዝለት ዓመት 6 — year % 4 === 3)፣ ሌሎች ወራት 30
+function ethMaxDay(year, month) {
+  if (month === 13) return (year % 4 === 3) ? 6 : 5;
+  return 30;
+}
+
+// ወር/ዓመት ሲቀየር የቀን ምርጫዎችን እንደገና ገንባና ቀኑን ወደ ትክክለኛው ወሰን አጣብቅ
+function onEthPickerChange(prefix) {
+  const y = +document.getElementById(prefix + '-y')?.value;
+  const m = +document.getElementById(prefix + '-m')?.value;
+  const dEl = document.getElementById(prefix + '-d');
+  if (y && m && dEl) {
+    const maxDay = ethMaxDay(y, m);
+    const cur = Math.min(Math.max(1, +dEl.value || 1), maxDay);
+    let opts = '';
+    for (let d = 1; d <= maxDay; d++) {
+      opts += `<option value="${d}" ${d === cur ? 'selected' : ''}>${d}</option>`;
+    }
+    dEl.innerHTML = opts;
+    dEl.value = String(cur);
+  }
+  onReportDateChange();
+}
+
 function onReportDateChange() {
   const fy = +document.getElementById('rp-eth-from-y')?.value;
   const fm = +document.getElementById('rp-eth-from-m')?.value;
-  const fd = +document.getElementById('rp-eth-from-d')?.value;
+  const fd = Math.min(+document.getElementById('rp-eth-from-d')?.value || 0, ethMaxDay(fy, fm));
   const ty = +document.getElementById('rp-eth-to-y')?.value;
   const tm = +document.getElementById('rp-eth-to-m')?.value;
-  const td = +document.getElementById('rp-eth-to-d')?.value;
+  const td = Math.min(+document.getElementById('rp-eth-to-d')?.value || 0, ethMaxDay(ty, tm));
   if (!fy || !fm || !fd || !ty || !tm || !td || typeof ethToGreg !== 'function') return;
   reportRange.preset = 'custom';
   reportRange.start = ethToGreg(fy, fm, fd);
@@ -2980,20 +3025,20 @@ function renderEthDatePickerHtml(prefix, gregStr) {
   const [gy, gm, gd] = String(gregStr || modernDateStr(new Date())).split('-').map(Number);
   const e = gregToEth(gy, gm, gd);
   const years = [];
-  for (let y = e.year - 2; y <= e.year + 1; y++) {
+  for (let y = e.year - 5; y <= e.year + 1; y++) {
     years.push(`<option value="${y}" ${y === e.year ? 'selected' : ''}>${y}</option>`);
   }
   const months = ETH_MONTHS.map((name, idx) => `<option value="${idx + 1}" ${idx + 1 === e.month ? 'selected' : ''}>${name}</option>`).join('');
-  const maxDay = e.month === 13 ? 6 : 30;
+  const maxDay = ethMaxDay(e.year, e.month);
   const days = [];
   for (let d = 1; d <= maxDay; d++) {
     days.push(`<option value="${d}" ${d === e.day ? 'selected' : ''}>${d}</option>`);
   }
   return `
     <div style="display:grid; grid-template-columns:1.4fr 1fr 1fr; gap:4px;">
-      <select id="${prefix}-m" class="form-control" style="padding:4px; font-size:0.8rem;" onchange="onReportDateChange()">${months}</select>
+      <select id="${prefix}-m" class="form-control" style="padding:4px; font-size:0.8rem;" onchange="onEthPickerChange('${prefix}')">${months}</select>
       <select id="${prefix}-d" class="form-control" style="padding:4px; font-size:0.8rem;" onchange="onReportDateChange()">${days.join('')}</select>
-      <select id="${prefix}-y" class="form-control" style="padding:4px; font-size:0.8rem;" onchange="onReportDateChange()">${years.join('')}</select>
+      <select id="${prefix}-y" class="form-control" style="padding:4px; font-size:0.8rem;" onchange="onEthPickerChange('${prefix}')">${years.join('')}</select>
     </div>`;
 }
 
