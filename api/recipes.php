@@ -1,7 +1,7 @@
 <?php
 /**
  * ተክሉ ምግብ ቤት (Teklu Restaurant Management)
- * የምግብ ዝርዝር እና ማዘጋጃ API (Food Menu & Food Preparation API)
+ * የምግብ ማገናኛ እና ማዘጋጃ API (Food Connector & Preparation API)
  */
 
 declare(strict_types=1);
@@ -87,6 +87,7 @@ if ($action === 'list') {
             'category_name_am'   => $f['category_name_am'],
             'category_name_en'   => $f['category_name_en'],
             'unit'               => $f['unit'],
+            'product_kind'       => $f['product_kind'] ?? 'sale',
             'selling_price'      => $sellingPrice,
             'cost_per_serving'   => round($costPerServing, 2),
             'estimated_profit'   => $estimatedProfit,
@@ -129,6 +130,16 @@ if ($action === 'save_recipe') {
         $name_en = $name_am; // አማርኛውን ለእንግሊዝኛው መመደብ
     }
     $selling_price = (float)($data['selling_price'] ?? 0.0);
+    // product_kind: 'sale' ይሸጣል / 'ingredient' ግብዓት ነው (ለምሳሌ እንጀራ)
+    $product_kind = in_array($data['product_kind'] ?? '', ['sale', 'ingredient'], true)
+        ? $data['product_kind']
+        : ($selling_price > 0 ? 'sale' : 'ingredient');
+    if ($product_kind === 'sale' && $selling_price <= 0) {
+        send_error('የሽያጭ ምርት የመሸጫ ዋጋ ማስገባት አለበት');
+    }
+    if ($product_kind === 'ingredient') {
+        $selling_price = 0.0;
+    }
     $unit = trim($data['unit'] ?? 'plate');
     $category_id = !empty($data['category_id']) ? (int)$data['category_id'] : 4; // ነባሪ: የተዘጋጁ ምግቦች
     $ingredients = $data['ingredients'] ?? []; // [{ingredient_product_id: 1, quantity_needed: 0.2, unit: 'kg'}, ...]
@@ -184,6 +195,7 @@ if ($action === 'save_recipe') {
             $stmtUpd = $pdo->prepare("
                 UPDATE products
                 SET name_am = :name_am, name_en = :name_en, selling_price = :sprice,
+                    product_kind = :kind,
                     production_cost = :prod_cost, unit = :unit, category_id = :cat_id, updated_at = NOW()
                 WHERE id = :id
             ");
@@ -191,6 +203,7 @@ if ($action === 'save_recipe') {
                 ':name_am'   => $name_am,
                 ':name_en'   => $name_en,
                 ':sprice'    => $selling_price,
+                ':kind'      => $product_kind,
                 ':prod_cost' => round($total_production_cost, 2),
                 ':unit'      => $unit,
                 ':cat_id'    => $category_id,
@@ -206,10 +219,10 @@ if ($action === 'save_recipe') {
             $stmtIns = $pdo->prepare("
                 INSERT INTO products (
                     uuid, name_en, name_am, category_id, unit, purchase_cost, production_cost,
-                    selling_price, min_stock_level, source, has_expiry, is_active, created_at
+                    selling_price, product_kind, min_stock_level, source, has_expiry, is_active, created_at
                 ) VALUES (
                     :uuid, :name_en, :name_am, :cat_id, :unit, 0.00, :prod_cost,
-                    :sprice, 0.00, 'company', 0, 1, NOW()
+                    :sprice, :kind, 0.00, 'company', 0, 1, NOW()
                 )
             ");
             $stmtIns->execute([
@@ -219,7 +232,8 @@ if ($action === 'save_recipe') {
                 ':cat_id'    => $category_id,
                 ':unit'      => $unit,
                 ':prod_cost' => round($total_production_cost, 2),
-                ':sprice'    => $selling_price
+                ':sprice'    => $selling_price,
+                ':kind'      => $product_kind
             ]);
             $parent_id = (int)$pdo->lastInsertId();
         }
@@ -249,6 +263,7 @@ if ($action === 'save_recipe') {
             'name_am'          => $name_am,
             'name_en'          => $name_en,
             'cost_per_serving' => round($total_production_cost, 2),
+            'product_kind'     => $product_kind,
             'selling_price'    => $selling_price,
             'estimated_profit' => max(0.0, round($selling_price - $total_production_cost, 2))
         ]);

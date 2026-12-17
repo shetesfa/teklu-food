@@ -739,6 +739,7 @@ const DB = {
       category_name_am: 'የተዘጋጁ ምግቦች',
       category_name_en: 'Prepared Foods',
       unit: recipePayload.unit || 'plate',
+      product_kind: recipePayload.product_kind || (sellingPrice > 0 ? 'sale' : 'ingredient'),
       selling_price: sellingPrice,
       cost_per_serving: Math.round(costPerServing * 100) / 100,
       estimated_profit: Math.max(0, Math.round((sellingPrice - costPerServing) * 100) / 100),

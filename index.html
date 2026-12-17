@@ -99,7 +99,7 @@
         <span>የምርት ለውጥ ታሪክ</span>
       </button>
       <button class="sidebar-link" onclick="switchPage('page-recipes', this)">
-        <span data-i18n="navFoodRecipe">የምግብ ዝርዝር</span>
+        <span data-i18n="navFoodRecipe">የምግብ ማገናኛ</span>
       </button>
       <button class="sidebar-link" onclick="switchPage('page-stock', this)">
         <span data-i18n="navStock">ክምችት</span>
@@ -601,14 +601,14 @@
     </section>
 
     <!-- -----------------------------------------------------------------------
-         ገጽ 5: የምግብ ዝርዝር እና ማዘጋጃ (Food Dishes & Preparation Page)
+         ገጽ 5: የምግብ ማገናኛ እና ማዘጋጃ (Food Connector & Preparation Page)
          ----------------------------------------------------------------------- -->
     <section id="page-recipes" class="page">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
-        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-main);" data-i18n="foodRecipeTitle">የምግብ ዝርዝር እና ማዘጋጃ</h3>
+        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-main);" data-i18n="foodRecipeTitle">የምግብ ማገናኛ እና ማዘጋጃ</h3>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button class="btn btn-secondary btn-sm" onclick="openProduceModal()">🥖 ምርት አዘጋጅ / ጋግር</button>
-          <button class="btn btn-primary btn-sm" onclick="openNewFoodModal()" data-i18n="createNewRecipe">+ አዲስ ምግብ መዝግብ</button>
+          <button class="btn btn-primary btn-sm" onclick="openNewFoodModal()" data-i18n="createNewRecipe">+ አዲስ ምግብ አገናኝ</button>
         </div>
       </div>
 
@@ -634,14 +634,19 @@
          ገጽ 6: ክምችት እና ምርቶች (Stock & Inventory Page)
          ----------------------------------------------------------------------- -->
     <section id="page-stock" class="page">
+      <div class="seg" id="stock-kind-tabs" style="margin-bottom:10px; grid-template-columns:repeat(2,1fr);">
+        <button class="btn btn-secondary btn-sm active" id="stock-tab-sale" onclick="setStockKindTab('sale', this)"><span data-i18n="stockSaleTab">🛒 የሽያጭ ምርቶች</span> <span id="stock-tab-sale-count" class="badge-tag neutral">0</span></button>
+        <button class="btn btn-secondary btn-sm" id="stock-tab-ingredient" onclick="setStockKindTab('ingredient', this)"><span data-i18n="stockIngredientTab">🧅 የግብዓት ጥሬ እቃዎች</span> <span id="stock-tab-ingredient-count" class="badge-tag neutral">0</span></button>
+      </div>
+
       <div style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
-        <button class="btn btn-primary btn-sm" onclick="openModal('modal-new-product')" data-i18n="registerProduct">+ አዲስ ምርት / ጥሬ ዕቃ</button>
+        <button class="btn btn-primary btn-sm" id="btn-add-product" onclick="openNewProductModal()">+ የሽያጭ ምርት ጨምር</button>
         <button class="btn btn-secondary btn-sm" onclick="openModal('modal-adjust-stock')" data-i18n="adjustStock">ክምችት ማስተካከያ</button>
       </div>
 
       <div class="card">
         <div class="card-header-clean">
-          <div class="card-title"><span data-i18n="productsTitle">የምርቶች እና ጥሬ ዕቃዎች መዝገብ</span></div>
+          <div class="card-title"><span id="stock-list-title">🛒 የሽያጭ ምርቶች</span></div>
           <span id="products-count-badge" class="badge-tag neutral">0 ምርቶች</span>
         </div>
 
@@ -965,7 +970,7 @@
       <span data-i18n="navReceiving">ርክክብ</span>
     </button>
     <button class="nav-item" onclick="switchPage('page-recipes', this)">
-      <span data-i18n="navFoodRecipe">ሬሲፒ</span>
+      <span data-i18n="navFoodRecipeShort">ማገናኛ</span>
     </button>
     <button class="nav-item" onclick="switchPage('page-stock', this)">
       <span data-i18n="navStock">ክምችት</span>
@@ -1092,11 +1097,11 @@
     </div>
   </div>
 
-  <!-- Modal 2: የምግብ ዝርዝር እና ማዘጋጃ (Food Dish Creation Modal) -->
+  <!-- Modal 2: የምግብ ማገናኛ እና ማዘጋጃ (Food Connector Modal) -->
   <div id="modal-create-food-recipe" class="modal-overlay">
     <div class="modal-sheet">
       <div class="modal-header">
-        <div class="modal-title" id="food-modal-title" data-i18n="createNewRecipe">አዲስ ምግብ መዝግብ</div>
+        <div class="modal-title" id="food-modal-title" data-i18n="createNewRecipe">አዲስ ምግብ አገናኝ</div>
         <button class="modal-close" onclick="closeModal('modal-create-food-recipe')">&times;</button>
       </div>
       <form onsubmit="handleSaveFoodRecipe(event)">
@@ -1111,8 +1116,15 @@
           <input type="text" id="rcp-food-name-en" class="form-control" placeholder="Example: Firfir, Shiro, Doro Wot">
         </div>
         <div class="form-group">
+          <label class="form-label" data-i18n="foodKindQuestion">ይህ ምግብ ምንድን ነው?</label>
+          <select id="rcp-product-kind" class="form-control" onchange="onFoodKindChange()">
+            <option value="sale">ይሸጣል (የሽያጭ ምርት)</option>
+            <option value="ingredient">ግብዓት ነው (ለምሳሌ እንጀራ)</option>
+          </select>
+        </div>
+        <div class="form-group" id="rcp-selling-price-group">
           <label class="form-label" data-i18n="sellingPrice">የመሸጫ ዋጋ (ETB)</label>
-          <input type="number" id="rcp-selling-price" class="form-control" step="0.01" placeholder="0.00" required oninput="calculateRecipeProfit()">
+          <input type="number" id="rcp-selling-price" class="form-control" step="0.01" placeholder="0.00" oninput="calculateRecipeProfit()">
         </div>
 
         <!-- ግብዓቶች (Dynamic Ingredients Selector) -->
@@ -1185,7 +1197,7 @@
   <div id="modal-new-product" class="modal-overlay">
     <div class="modal-sheet">
       <div class="modal-header">
-        <div class="modal-title" data-i18n="registerProduct">አዲስ ምርት / ጥሬ ዕቃ መመዝገብ</div>
+        <div class="modal-title" id="np-modal-title">የሽያጭ ምርት መመዝገብ</div>
         <button class="modal-close" onclick="closeModal('modal-new-product')">&times;</button>
       </div>
       <form onsubmit="handleCreateProduct(event)">
@@ -1196,6 +1208,13 @@
         <div class="form-group">
           <label class="form-label" data-i18n="productNameEn">የምርት ስም (English)</label>
           <input type="text" id="np-name-en" class="form-control" placeholder="Example: Onion, Oil, Berbere, Meat">
+        </div>
+        <div class="form-group">
+          <label class="form-label" data-i18n="productKind">የምርት ዓይነት</label>
+          <select id="np-kind" class="form-control" onchange="onProductKindChange()">
+            <option value="sale">ይሸጣል (የሽያጭ ምርት)</option>
+            <option value="ingredient">ግብዓት ነው (ጥሬ እቃ)</option>
+          </select>
         </div>
         <div class="form-group">
           <label class="form-label" data-i18n="category">ምድብ</label>
@@ -1220,8 +1239,8 @@
           <label class="form-label" data-i18n="purchaseCost">የአንዱ ግዢ ዋጋ (ETB)</label>
           <input type="number" id="np-purchase-cost" class="form-control" step="0.01" value="0" placeholder="0.00">
         </div>
-        <div class="form-group">
-          <label class="form-label" data-i18n="sellingPrice">የመሸጫ ዋጋ (ETB) — ለሚሸጥ ምርት ብቻ</label>
+        <div class="form-group" id="np-selling-price-group">
+          <label class="form-label" data-i18n="sellingPrice">የመሸጫ ዋጋ (ETB)</label>
           <input type="number" id="np-selling-price" class="form-control" step="0.01" value="0" placeholder="0.00">
         </div>
         <div class="form-group">
@@ -1670,14 +1689,21 @@
             <input type="text" id="edit-prod-unit" class="form-control" required>
           </div>
         </div>
+        <div class="form-group">
+          <label class="form-label">የምርት ዓይነት</label>
+          <select id="edit-prod-kind" class="form-control" onchange="onEditProductKindChange()">
+            <option value="sale">ይሸጣል (የሽያጭ ምርት)</option>
+            <option value="ingredient">ግብዓት ነው (ጥሬ እቃ)</option>
+          </select>
+        </div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
           <div class="form-group">
             <label class="form-label">የግዢ ዋጋ (ETB)</label>
             <input type="number" step="0.01" min="0" id="edit-prod-cost" class="form-control" required>
           </div>
-          <div class="form-group">
+          <div class="form-group" id="edit-prod-price-group">
             <label class="form-label">የመሸጫ ዋጋ (ETB)</label>
-            <input type="number" step="0.01" min="0" id="edit-prod-price" class="form-control" required>
+            <input type="number" step="0.01" min="0" id="edit-prod-price" class="form-control">
           </div>
         </div>
         <div class="form-group">

@@ -73,9 +73,10 @@ if ($action === 'list') {
     ]);
 }
 
-// 2. አዲስ ምርት ወይም ጥሬ ዕቃ መመዝገብ (Register Product / Raw Material) — Admin ብቻ
+// 2. አዲስ ምርት መመዝገብ (Register Product) — admin + worker
+// product_kind: 'sale' (የሽያጭ ምርት) ወይም 'ingredient' (የግብዓት ጥሬ እቃ)
 if ($action === 'create') {
-    if (!check_permission($user, 'products_manage')) {
+    if (!check_permission($user, 'products_create')) {
         send_error('ምርት ለመመዝገብ ፈቃድ የለዎትም', 403);
     }
     $data = get_request_data();
@@ -88,6 +89,14 @@ if ($action === 'create') {
     $unit = trim($data['unit'] ?? 'piece');
     $purchase_cost = (float)($data['purchase_cost'] ?? 0.0);
     $selling_price = (float)($data['selling_price'] ?? 0.0);
+    $product_kind = in_array($data['product_kind'] ?? '', ['sale', 'ingredient'], true)
+        ? $data['product_kind'] : 'ingredient';
+    if ($product_kind === 'sale' && $selling_price <= 0) {
+        send_error('የሽያጭ ምርት የመሸጫ ዋጋ ማስገባት አለበት');
+    }
+    if ($product_kind === 'ingredient') {
+        $selling_price = 0.0;
+    }
     $min_stock_level = (float)($data['min_stock_level'] ?? 0.0);
     $opening_stock = (float)($data['opening_stock'] ?? 0.0);
     $has_expiry = !empty($data['has_expiry']) ? 1 : 0;
@@ -104,10 +113,10 @@ if ($action === 'create') {
         $stmt = $pdo->prepare("
             INSERT INTO products (
                 uuid, name_en, name_am, category_id, unit, purchase_cost, production_cost,
-                selling_price, min_stock_level, source, has_expiry, is_active, created_at
+                selling_price, product_kind, min_stock_level, source, has_expiry, is_active, created_at
             ) VALUES (
                 :uuid, :name_en, :name_am, :cat_id, :unit, :pcost, 0.00,
-                :sprice, :min_stock, 'company', :has_exp, 1, NOW()
+                :sprice, :kind, :min_stock, 'company', :has_exp, 1, NOW()
             )
         ");
         $stmt->execute([
@@ -118,6 +127,7 @@ if ($action === 'create') {
             ':unit'      => $unit,
             ':pcost'     => $purchase_cost,
             ':sprice'    => $selling_price,
+            ':kind'      => $product_kind,
             ':min_stock' => $min_stock_level,
             ':has_exp'   => $has_expiry
         ]);
@@ -165,13 +175,21 @@ if ($action === 'update') {
     $unit = trim($data['unit'] ?? 'piece');
     $purchase_cost = (float)($data['purchase_cost'] ?? 0.0);
     $selling_price = (float)($data['selling_price'] ?? 0.0);
+    $product_kind = in_array($data['product_kind'] ?? '', ['sale', 'ingredient'], true)
+        ? $data['product_kind'] : 'ingredient';
+    if ($product_kind === 'sale' && $selling_price <= 0) {
+        send_error('የሽያጭ ምርት የመሸጫ ዋጋ ማስገባት አለበት');
+    }
+    if ($product_kind === 'ingredient') {
+        $selling_price = 0.0;
+    }
     $min_stock_level = (float)($data['min_stock_level'] ?? 0.0);
 
     if ($id <= 0 || empty($name_am) || $category_id <= 0) {
         send_error('ትክክለኛ የምርት መረጃ ያስገቡ');
     }
 
-    $stmtOld = $pdo->prepare("SELECT name_am, name_en, category_id, unit, purchase_cost, selling_price, min_stock_level FROM products WHERE id = :id");
+    $stmtOld = $pdo->prepare("SELECT name_am, name_en, category_id, unit, purchase_cost, selling_price, product_kind, min_stock_level FROM products WHERE id = :id");
     $stmtOld->execute([':id' => $id]);
     $old_product = $stmtOld->fetch() ?: null;
 
@@ -179,6 +197,7 @@ if ($action === 'update') {
         UPDATE products
         SET name_am = :name_am, name_en = :name_en, category_id = :cat_id,
             unit = :unit, purchase_cost = :pcost, selling_price = :sprice,
+            product_kind = :kind,
             min_stock_level = :min_stock, updated_at = NOW()
         WHERE id = :id
     ");
@@ -189,6 +208,7 @@ if ($action === 'update') {
         ':unit'      => $unit,
         ':pcost'     => $purchase_cost,
         ':sprice'    => $selling_price,
+        ':kind'      => $product_kind,
         ':min_stock' => $min_stock_level,
         ':id'        => $id
     ]);

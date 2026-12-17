@@ -93,6 +93,7 @@ CREATE TABLE products (
     purchase_cost DECIMAL(12,2) DEFAULT 0.00,
     production_cost DECIMAL(12,2) DEFAULT 0.00,
     selling_price DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    product_kind VARCHAR(20) NOT NULL DEFAULT 'ingredient',
     min_stock_level DECIMAL(10,2) DEFAULT 0.00,
     source VARCHAR(50) NOT NULL DEFAULT 'company',
     has_expiry TINYINT(1) DEFAULT 0,
@@ -365,18 +366,18 @@ VALUES
 (14, 'cat-exp-maint', 'Maintenance & Repairs', 'ጥገና እና እድሳት', 'expense');
 
 -- ጥሬ እቃዎች እና ምርቶች
-INSERT INTO products (id, uuid, name_en, name_am, category_id, unit, purchase_cost, production_cost, selling_price, min_stock_level, source, is_active)
+INSERT INTO products (id, uuid, name_en, name_am, category_id, unit, purchase_cost, production_cost, selling_price, product_kind, min_stock_level, source, is_active)
 VALUES 
-(1, 'prd-onion-01', 'Onion', 'ቀይ ሽንኩርት', 1, 'kg', 60.00, 0.00, 0.00, 5.00, 'company', 1),
-(2, 'prd-tomato-01', 'Tomato', 'ቲማቲም', 1, 'kg', 50.00, 0.00, 0.00, 5.00, 'company', 1),
-(3, 'prd-oil-01', 'Cooking Oil', 'የምግብ ዘይት', 1, 'liter', 150.00, 0.00, 0.00, 5.00, 'company', 1),
-(4, 'prd-injera-01', 'Injera', 'እንጀራ', 1, 'piece', 15.00, 0.00, 0.00, 10.00, 'company', 1),
-(5, 'prd-berbere-01', 'Berbere', 'በርበሬ', 5, 'kg', 250.00, 0.00, 0.00, 2.00, 'company', 1),
-(6, 'prd-flour-01', 'Wheat Flour', 'የስንዴ ዱቄት', 1, 'kg', 85.00, 0.00, 0.00, 10.00, 'company', 1),
-(7, 'prd-biscuit-01', 'Biscuit', 'ብስኩት', 2, 'piece', 10.00, 0.00, 15.00, 20.00, 'company', 1),
-(8, 'prd-water-01', 'Bottled Water 500ml', 'የታሸገ ውሃ 500ml', 3, 'bottle', 15.00, 0.00, 25.00, 15.00, 'company', 1),
-(9, 'prd-milk-01', 'Fresh Milk', 'ትኩስ ወተት', 1, 'liter', 65.00, 0.00, 80.00, 10.00, 'company', 1),
-(20, 'food-firfir-01', 'Firfir Special', 'ፍርፍር (ልዩ)', 4, 'plate', 0.00, 44.50, 120.00, 0.00, 'company', 1);
+(1, 'prd-onion-01', 'Onion', 'ቀይ ሽንኩርት', 1, 'kg', 60.00, 0.00, 0.00, 'ingredient', 5.00, 'company', 1),
+(2, 'prd-tomato-01', 'Tomato', 'ቲማቲም', 1, 'kg', 50.00, 0.00, 0.00, 'ingredient', 5.00, 'company', 1),
+(3, 'prd-oil-01', 'Cooking Oil', 'የምግብ ዘይት', 1, 'liter', 150.00, 0.00, 0.00, 'ingredient', 5.00, 'company', 1),
+(4, 'prd-injera-01', 'Injera', 'እንጀራ', 1, 'piece', 15.00, 0.00, 0.00, 'ingredient', 10.00, 'company', 1),
+(5, 'prd-berbere-01', 'Berbere', 'በርበሬ', 5, 'kg', 250.00, 0.00, 0.00, 'ingredient', 2.00, 'company', 1),
+(6, 'prd-flour-01', 'Wheat Flour', 'የስንዴ ዱቄት', 1, 'kg', 85.00, 0.00, 0.00, 'ingredient', 10.00, 'company', 1),
+(7, 'prd-biscuit-01', 'Biscuit', 'ብስኩት', 2, 'piece', 10.00, 0.00, 15.00, 'sale', 20.00, 'company', 1),
+(8, 'prd-water-01', 'Bottled Water 500ml', 'የታሸገ ውሃ 500ml', 3, 'bottle', 15.00, 0.00, 25.00, 'sale', 15.00, 'company', 1),
+(9, 'prd-milk-01', 'Fresh Milk', 'ትኩስ ወተት', 1, 'liter', 65.00, 0.00, 80.00, 'sale', 10.00, 'company', 1),
+(20, 'food-firfir-01', 'Firfir Special', 'ፍርፍር (ልዩ)', 4, 'plate', 0.00, 44.50, 120.00, 'sale', 0.00, 'company', 1);
 
 -- ሬሲፒ
 INSERT INTO recipes (uuid, parent_product_id, ingredient_product_id, quantity_needed, unit)

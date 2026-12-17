@@ -191,7 +191,9 @@ function check_permission(array $user, string $permission_name): bool {
         'withdrawals'       => ['admin'],
         // አቅራቢ/ደንበኛ መፍጠር እና ማስተካከል — admin ብቻ
         'contacts_manage'   => ['admin'],
-        // ምርት መፍጠር/ማስተካከል/ክምችት ማስተካከል — admin ብቻ
+        // ምርት መፍጠር — admin + worker (Tesfa Dec 17: worker ምርት መጨመር ይችላል)
+        'products_create'   => ['admin', 'worker'],
+        // ምርት ማስተካከል/መሰረዝ/ክምችት ማስተካከል — admin ብቻ
         'products_manage'   => ['admin'],
         // ሽያጭ (POS)፣ ምግብ/ክምችት/አቅራቢ/ደንበኛ ማየት — ሁሉም ሚናዎች
         'pos'               => ['admin', 'worker'],

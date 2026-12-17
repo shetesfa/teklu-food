@@ -43,17 +43,17 @@ VALUES
 ON DUPLICATE KEY UPDATE name_en = VALUES(name_en), name_am = VALUES(name_am);
 
 -- 5. ጥሬ እቃዎች እና ምርቶች (Raw Materials & Products)
-INSERT INTO products (id, uuid, name_en, name_am, category_id, unit, purchase_cost, production_cost, selling_price, min_stock_level, source, is_active, created_at)
+INSERT INTO products (id, uuid, name_en, name_am, category_id, unit, purchase_cost, production_cost, selling_price, product_kind, min_stock_level, source, is_active, created_at)
 VALUES 
-(1, 'prd-onion-01', 'Onion', 'ቀይ ሽንኩርት', 1, 'kg', 60.00, 0.00, 0.00, 5.00, 'company', 1, NOW()),
-(2, 'prd-tomato-01', 'Tomato', 'ቲማቲም', 1, 'kg', 50.00, 0.00, 0.00, 5.00, 'company', 1, NOW()),
-(3, 'prd-oil-01', 'Cooking Oil', 'የምግብ ዘይት', 1, 'liter', 150.00, 0.00, 0.00, 5.00, 'company', 1, NOW()),
-(4, 'prd-injera-01', 'Injera', 'እንጀራ', 1, 'piece', 15.00, 0.00, 0.00, 10.00, 'company', 1, NOW()),
-(5, 'prd-berbere-01', 'Berbere', 'በርበሬ', 5, 'kg', 250.00, 0.00, 0.00, 2.00, 'company', 1, NOW()),
-(6, 'prd-flour-01', 'Wheat Flour', 'የስንዴ ዱቄት', 1, 'kg', 85.00, 0.00, 0.00, 10.00, 'company', 1, NOW()),
-(7, 'prd-biscuit-01', 'Biscuit', 'ብስኩት', 2, 'piece', 10.00, 0.00, 15.00, 20.00, 'company', 1, NOW()),
-(8, 'prd-water-01', 'Bottled Water 500ml', 'የታሸገ ውሃ 500ml', 3, 'bottle', 15.00, 0.00, 25.00, 15.00, 'company', 1, NOW()),
-(9, 'prd-milk-01', 'Fresh Milk', 'ትኩስ ወተት', 1, 'liter', 65.00, 0.00, 80.00, 10.00, 'company', 1, NOW())
+(1, 'prd-onion-01', 'Onion', 'ቀይ ሽንኩርት', 1, 'kg', 60.00, 0.00, 0.00, 'ingredient', 5.00, 'company', 1, NOW()),
+(2, 'prd-tomato-01', 'Tomato', 'ቲማቲም', 1, 'kg', 50.00, 0.00, 0.00, 'ingredient', 5.00, 'company', 1, NOW()),
+(3, 'prd-oil-01', 'Cooking Oil', 'የምግብ ዘይት', 1, 'liter', 150.00, 0.00, 0.00, 'ingredient', 5.00, 'company', 1, NOW()),
+(4, 'prd-injera-01', 'Injera', 'እንጀራ', 1, 'piece', 15.00, 0.00, 0.00, 'ingredient', 10.00, 'company', 1, NOW()),
+(5, 'prd-berbere-01', 'Berbere', 'በርበሬ', 5, 'kg', 250.00, 0.00, 0.00, 'ingredient', 2.00, 'company', 1, NOW()),
+(6, 'prd-flour-01', 'Wheat Flour', 'የስንዴ ዱቄት', 1, 'kg', 85.00, 0.00, 0.00, 'ingredient', 10.00, 'company', 1, NOW()),
+(7, 'prd-biscuit-01', 'Biscuit', 'ብስኩት', 2, 'piece', 10.00, 0.00, 15.00, 'sale', 20.00, 'company', 1, NOW()),
+(8, 'prd-water-01', 'Bottled Water 500ml', 'የታሸገ ውሃ 500ml', 3, 'bottle', 15.00, 0.00, 25.00, 'sale', 15.00, 'company', 1, NOW()),
+(9, 'prd-milk-01', 'Fresh Milk', 'ትኩስ ወተት', 1, 'liter', 65.00, 0.00, 80.00, 'sale', 10.00, 'company', 1, NOW())
 ON DUPLICATE KEY UPDATE name_en = VALUES(name_en), name_am = VALUES(name_am), unit = VALUES(unit), purchase_cost = VALUES(purchase_cost), selling_price = VALUES(selling_price);
 
 -- 6. የተዘጋጀ ምግብ፡ ፍርፍር (Firfir)
@@ -64,9 +64,9 @@ ON DUPLICATE KEY UPDATE name_en = VALUES(name_en), name_am = VALUES(name_am), un
 -- Injera: 1 piece * 15 = 15 ETB
 -- Berbere: 0.02 kg * 250 = 5 ETB
 -- Total COGS = 44.50 ETB, Selling Price = 120.00 ETB
-INSERT INTO products (id, uuid, name_en, name_am, category_id, unit, purchase_cost, production_cost, selling_price, min_stock_level, source, is_active, created_at)
+INSERT INTO products (id, uuid, name_en, name_am, category_id, unit, purchase_cost, production_cost, selling_price, product_kind, min_stock_level, source, is_active, created_at)
 VALUES 
-(20, 'food-firfir-01', 'Firfir Special', 'ፍርፍር (ልዩ)', 4, 'plate', 0.00, 44.50, 120.00, 0.00, 'company', 1, NOW())
+(20, 'food-firfir-01', 'Firfir Special', 'ፍርፍር (ልዩ)', 4, 'plate', 0.00, 44.50, 120.00, 'sale', 0.00, 'company', 1, NOW())
 ON DUPLICATE KEY UPDATE name_en = VALUES(name_en), name_am = VALUES(name_am), production_cost = VALUES(production_cost), selling_price = VALUES(selling_price);
 
 -- 7. የፍርፍር ሬሲፒ ግብዓቶች (Firfir Recipe Ingredients)

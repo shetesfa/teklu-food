@@ -380,6 +380,12 @@ try {
                     $name_en = $name_am;
                 }
                 $selling_price = (float)($payload['selling_price'] ?? 0.0);
+                $product_kind = in_array($payload['product_kind'] ?? '', ['sale', 'ingredient'], true)
+                    ? $payload['product_kind']
+                    : ($selling_price > 0 ? 'sale' : 'ingredient');
+                if ($product_kind === 'ingredient') {
+                    $selling_price = 0.0;
+                }
                 $unit = trim($payload['unit'] ?? 'plate');
                 $category_id = !empty($payload['category_id']) ? (int)$payload['category_id'] : 4;
                 $ingredients = $payload['ingredients'] ?? [];
@@ -411,6 +417,11 @@ try {
                         ];
                     }
 
+                    if ($valid && $product_kind === 'sale' && $selling_price <= 0) {
+                        $valid = false;
+                        $errors[] = ['uuid' => $tx_uuid, 'error' => 'የሽያጭ ምርት የመሸጫ ዋጋ ማስገባት አለበት (create_recipe)'];
+                    }
+
                     if ($valid) {
                         if ($food_id > 0) {
                             // ነባር ምግብን ማደስ (እንደገና መላክ ቢሆንም ተመሳሳይ ውጤት ነው)
@@ -420,12 +431,14 @@ try {
                                 $pdo->prepare("
                                     UPDATE products
                                     SET name_am = :name_am, name_en = :name_en, selling_price = :sprice,
+                                        product_kind = :kind,
                                         production_cost = :prod_cost, unit = :unit, category_id = :cat_id, updated_at = NOW()
                                     WHERE id = :id
                                 ")->execute([
                                     ':name_am'   => $name_am,
                                     ':name_en'   => $name_en,
                                     ':sprice'    => $selling_price,
+                                    ':kind'      => $product_kind,
                                     ':prod_cost' => round($total_production_cost, 2),
                                     ':unit'      => $unit,
                                     ':cat_id'    => $category_id,
@@ -444,6 +457,8 @@ try {
                                 $row = $stmtChk->fetch();
                                 if ($row) {
                                     $parent_id = (int)$row['id'];
+                                    $pdo->prepare("UPDATE products SET selling_price = :sprice, product_kind = :kind, production_cost = :prod_cost, updated_at = NOW() WHERE id = :id")
+                                        ->execute([':sprice' => $selling_price, ':kind' => $product_kind, ':prod_cost' => round($total_production_cost, 2), ':id' => $parent_id]);
                                 }
                             }
                             if ($parent_id === 0) {
@@ -451,10 +466,10 @@ try {
                                 $pdo->prepare("
                                     INSERT INTO products (
                                         uuid, name_en, name_am, category_id, unit, purchase_cost, production_cost,
-                                        selling_price, min_stock_level, source, has_expiry, is_active, created_at
+                                        selling_price, product_kind, min_stock_level, source, has_expiry, is_active, created_at
                                     ) VALUES (
                                         :uuid, :name_en, :name_am, :cat_id, :unit, 0.00, :prod_cost,
-                                        :sprice, 0.00, 'company', 0, 1, NOW()
+                                        :sprice, :kind, 0.00, 'company', 0, 1, NOW()
                                     )
                                 ")->execute([
                                     ':uuid'      => $new_uuid,
@@ -463,7 +478,8 @@ try {
                                     ':cat_id'    => $category_id,
                                     ':unit'      => $unit,
                                     ':prod_cost' => round($total_production_cost, 2),
-                                    ':sprice'    => $selling_price
+                                    ':sprice'    => $selling_price,
+                                    ':kind'      => $product_kind
                                 ]);
                                 $parent_id = (int)$pdo->lastInsertId();
                             }
@@ -488,7 +504,7 @@ try {
                             }
                             log_audit($user['id'], 'RECIPE_SAVE', 'recipes', (string)$parent_id, null, $payload);
                         }
-                    } else {
+                    } elseif (count($errors) === $errBefore) {
                         $errors[] = ['uuid' => $tx_uuid, 'error' => 'የሬሲፒው ግብዓቶች ትክክል አይደሉም (create_recipe)'];
                     }
                 } else {

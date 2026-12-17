@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS products (
     purchase_cost DECIMAL(12,2) DEFAULT 0.00,
     production_cost DECIMAL(12,2) DEFAULT 0.00,
     selling_price DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    product_kind VARCHAR(20) NOT NULL DEFAULT 'ingredient', -- 'sale' የሽያጭ ምርት / 'ingredient' የግብዓት ጥሬ እቃ
     min_stock_level DECIMAL(10,2) DEFAULT 0.00,
     source VARCHAR(50) NOT NULL DEFAULT 'company',
     has_expiry TINYINT(1) DEFAULT 0,

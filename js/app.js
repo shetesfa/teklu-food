@@ -10,6 +10,14 @@ let globalAccounts = [];
 let globalSuppliers = [];
 let globalCustomers = [];
 let globalFoodRecipes = [];
+
+// prod-v12: የሽያጭ ምርት (sale) እና የግብዓት ጥሬ እቃ (ingredient) መለያየት
+let stockKindTab = 'sale';
+function productKindOf(p) {
+  if (p && (p.product_kind === 'sale' || p.product_kind === 'ingredient')) return p.product_kind;
+  // የድሮ cached ረድፎች kind የላቸውም — በመሸጫ ዋጋ ይለያሉ
+  return ((parseFloat(p && p.selling_price) || 0) > 0) ? 'sale' : 'ingredient';
+}
 let globalAvailableIngredients = []; // from recipes.php list (raw materials + current stock)
 let globalExpenseCategories = []; // from expenses.php list (type='expense')
 let productsLoadError = false; // products.php list failed — lists show an error, not a fake "0"
@@ -133,8 +141,8 @@ function initAppLayout() {
       document.querySelectorAll('[onclick*="page-dashboard"], [onclick*="page-history"], [onclick*="page-expenses"], [onclick*="page-withdrawals"], [onclick*="page-suppliers"], [onclick*="page-edit-history"], [onclick*="page-users"], [onclick*="page-audit-log"]').forEach((el) => {
         el.style.display = 'none';
       });
-      // ክምችት ገጽ ላይ አዲስ ምርት መፍጠር እና ማስተካከል ለአድሚን ብቻ
-      document.querySelectorAll('#page-stock [onclick*="modal-new-product"], #page-stock [onclick*="modal-adjust-stock"]').forEach((el) => {
+      // ክምችት ማስተካከያ ለአድሚን ብቻ፤ ምርት መጨመር workerም ይችላል (Tesfa Dec 17)
+      document.querySelectorAll('#page-stock [onclick*="modal-adjust-stock"]').forEach((el) => {
         el.style.display = 'none';
       });
     }
@@ -548,8 +556,9 @@ function renderPosProducts() {
     const matchSearch = p.name_am.toLowerCase().includes(search) || p.name_en.toLowerCase().includes(search);
     if (!matchSearch) return false;
 
-    // POS sells only sellable items: raw materials have selling_price 0
-    // and must not appear as 0 ETB cards.
+    // POS sells only sales products: ingredient-kind items never appear,
+    // and a sale item still needs a selling price.
+    if (productKindOf(p) !== 'sale') return false;
     if ((parseFloat(p.selling_price) || 0) <= 0) return false;
 
     if (posCurrentCategory === 'all') return true;
@@ -1623,8 +1632,10 @@ function renderFoodRecipes(foods) {
             <div style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(f.name_en)}</div>
           </div>
           <div style="text-align:right;">
-            <div style="font-size:1.1rem; font-weight:800; color:var(--primary);">${formatMoney(f.selling_price)}</div>
-            <div style="font-size:0.7rem; color:var(--text-secondary);">የመሸጫ ዋጋ</div>
+            ${productKindOf(f) === 'sale'
+              ? `<div style="font-size:1.1rem; font-weight:800; color:var(--primary);">${formatMoney(f.selling_price)}</div>
+                 <div style="font-size:0.7rem; color:var(--text-secondary);">የመሸጫ ዋጋ</div>`
+              : `<span class="badge-tag neutral">🧅 ግብዓት ነው</span>`}
           </div>
         </div>
 
@@ -1639,7 +1650,7 @@ function renderFoodRecipes(foods) {
           </div>
           <div>
             <div style="color:var(--text-muted);">የሚጠበቅ ትርፍ</div>
-            <div style="font-weight:700; color:var(--primary);">${formatMoney(f.estimated_profit)}</div>
+            <div style="font-weight:700; color:var(--primary);">${productKindOf(f) === 'sale' ? formatMoney(f.estimated_profit) : '—'}</div>
           </div>
           <div>
             <div style="color:var(--text-muted);">ሊዘጋጅ የሚችል</div>
@@ -1718,7 +1729,14 @@ async function handleSaveFoodRecipe(e) {
   const nameAm = document.getElementById('rcp-food-name-am').value.trim();
   const nameEnInput = document.getElementById('rcp-food-name-en');
   const nameEn = (nameEnInput && nameEnInput.value.trim()) ? nameEnInput.value.trim() : nameAm;
-  const sellingPrice = parseFloat(document.getElementById('rcp-selling-price').value) || 0;
+  const foodKind = document.getElementById('rcp-product-kind')?.value || 'sale';
+  const sellingPrice = foodKind === 'sale'
+    ? (parseFloat(document.getElementById('rcp-selling-price').value) || 0)
+    : 0;
+  if (foodKind === 'sale' && sellingPrice <= 0) {
+    alert('የሽያጭ ምርት የመሸጫ ዋጋ ማስገባት አለበት');
+    return;
+  }
 
   const rows = document.querySelectorAll('#recipe-ingredients-container > div');
   if (rows.length === 0) {
@@ -1745,14 +1763,16 @@ async function handleSaveFoodRecipe(e) {
     return;
   }
 
+  const existingFood = foodId ? (globalFoodRecipes || []).find((f) => f.id === parseInt(foodId)) : null;
   const payload = {
     uuid: 'food-' + bin2hex(8),
     food_id: foodId ? parseInt(foodId) : null,
     name_am: nameAm,
     name_en: nameEn,
     selling_price: sellingPrice,
-    unit: 'plate',
-    category_id: 4, // የተዘጋጁ ምግቦች
+    product_kind: foodKind,
+    unit: existingFood ? (existingFood.unit || 'plate') : (foodKind === 'ingredient' ? 'piece' : 'plate'),
+    category_id: foodKind === 'ingredient' ? 1 : 4, // ግብዓት: ጥሬ እቃዎች / የሚሸጥ: የተዘጋጁ ምግቦች
     ingredients
   };
 
@@ -1765,7 +1785,7 @@ async function handleSaveFoodRecipe(e) {
     });
 
     if (res.success) {
-      alert('የምግብ አዘገጃጀቱ (Recipe) በተሳካ ሁኔታ ተቀምጧል!');
+      alert('የምግብ ማገናኛው በተሳካ ሁኔታ ተቀምጧል!');
       closeModal('modal-create-food-recipe');
       loadFoodRecipes(true);
       refreshPosProducts(); // አዲሱ ምግብ በ POS grid ውስጥ ወዲያውኑ ይታይ (reload ሳያስፈልግ)
@@ -1786,7 +1806,7 @@ async function handleSaveFoodRecipe(e) {
   } catch (err) {
     alert('ስህተት: ' + err.message);
   } finally {
-    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'ምግቡን መዝግብ'; }
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'ምግቡን አገናኝ'; }
   }
 }
 
@@ -1799,6 +1819,9 @@ function editFoodRecipe(foodId) {
   const nameEnEl = document.getElementById('rcp-food-name-en');
   if (nameEnEl) nameEnEl.value = food.name_en || '';
   document.getElementById('rcp-selling-price').value = food.selling_price;
+  const kindSel = document.getElementById('rcp-product-kind');
+  if (kindSel) kindSel.value = productKindOf(food);
+  onFoodKindChange();
 
   const container = document.getElementById('recipe-ingredients-container');
   container.innerHTML = '';
@@ -1824,8 +1847,11 @@ function openNewFoodModal() {
   if (costEl) costEl.textContent = '0.00 ETB';
   const profitEl = document.getElementById('rcp-estimated-profit');
   if (profitEl) profitEl.textContent = '0.00 ETB';
+  const kindSel = document.getElementById('rcp-product-kind');
+  if (kindSel) kindSel.value = 'sale';
+  onFoodKindChange();
   const titleEl = document.getElementById('food-modal-title');
-  if (titleEl) titleEl.textContent = 'አዲስ ምግብ መዝግብ';
+  if (titleEl) titleEl.textContent = 'አዲስ ምግብ አገናኝ';
   const container = document.getElementById('recipe-ingredients-container');
   if (container) container.innerHTML = '';
   openModal('modal-create-food-recipe');
@@ -1852,10 +1878,81 @@ async function deleteFoodRecipe(foodId) {
 // =========================================================================
 // 10. ክምችት እና ምርቶች (Inventory Controller)
 // =========================================================================
+function setStockKindTab(kind, btn) {
+  stockKindTab = (kind === 'ingredient') ? 'ingredient' : 'sale';
+  document.querySelectorAll('#stock-kind-tabs .btn').forEach((b) => b.classList.remove('active'));
+  const activeBtn = btn || document.getElementById(stockKindTab === 'sale' ? 'stock-tab-sale' : 'stock-tab-ingredient');
+  if (activeBtn) activeBtn.classList.add('active');
+  const addBtn = document.getElementById('btn-add-product');
+  if (addBtn) addBtn.textContent = stockKindTab === 'sale' ? '+ የሽያጭ ምርት ጨምር' : '+ ግብዓት ጨምር';
+  const titleEl = document.getElementById('stock-list-title');
+  if (titleEl) titleEl.textContent = stockKindTab === 'sale' ? '🛒 የሽያጭ ምርቶች' : '🧅 የግብዓት ጥሬ እቃዎች';
+  renderStockTable();
+}
+
+function openNewProductModal() {
+  const kindSel = document.getElementById('np-kind');
+  if (kindSel) kindSel.value = stockKindTab;
+  const catSel = document.getElementById('np-category');
+  if (catSel) {
+    const preset = stockKindTab === 'sale' ? '2' : '1';
+    if ([...catSel.options].some((o) => o.value === preset)) catSel.value = preset;
+  }
+  ['np-name-am', 'np-name-en'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
+  ['np-purchase-cost', 'np-selling-price', 'np-opening-stock', 'np-min-stock'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = '0'; });
+  const titleEl = document.getElementById('np-modal-title');
+  if (titleEl) titleEl.textContent = stockKindTab === 'sale' ? 'የሽያጭ ምርት መመዝገብ' : 'የግብዓት ጥሬ እቃ መመዝገብ';
+  onProductKindChange();
+  openModal('modal-new-product');
+}
+
+function onProductKindChange() {
+  const kind = document.getElementById('np-kind')?.value || 'sale';
+  const grp = document.getElementById('np-selling-price-group');
+  const priceEl = document.getElementById('np-selling-price');
+  if (grp) grp.style.display = kind === 'sale' ? '' : 'none';
+  if (priceEl) {
+    priceEl.required = kind === 'sale';
+    if (kind !== 'sale') priceEl.value = '0';
+  }
+  const titleEl = document.getElementById('np-modal-title');
+  if (titleEl) titleEl.textContent = kind === 'sale' ? 'የሽያጭ ምርት መመዝገብ' : 'የግብዓት ጥሬ እቃ መመዝገብ';
+}
+
+function onEditProductKindChange() {
+  const kind = document.getElementById('edit-prod-kind')?.value || 'sale';
+  const grp = document.getElementById('edit-prod-price-group');
+  const priceEl = document.getElementById('edit-prod-price');
+  if (grp) grp.style.display = kind === 'sale' ? '' : 'none';
+  if (priceEl) {
+    priceEl.required = kind === 'sale';
+    if (kind !== 'sale') priceEl.value = '0';
+  }
+}
+
+function onFoodKindChange() {
+  const kind = document.getElementById('rcp-product-kind')?.value || 'sale';
+  const grp = document.getElementById('rcp-selling-price-group');
+  const priceEl = document.getElementById('rcp-selling-price');
+  if (grp) grp.style.display = kind === 'sale' ? '' : 'none';
+  if (priceEl) {
+    priceEl.required = kind === 'sale';
+    if (kind !== 'sale') priceEl.value = '';
+  }
+  calculateRecipeProfit();
+}
+
 function renderStockTable() {
   const container = document.getElementById('stock-cards-container');
   const countBadge = document.getElementById('products-count-badge');
-  countBadge.textContent = (initialDataLoading && globalProducts.length === 0) ? 'በመጫን ላይ...' : `${globalProducts.length} ምርቶች`;
+  const saleCount = globalProducts.filter((p) => productKindOf(p) === 'sale').length;
+  const ingCount = globalProducts.length - saleCount;
+  const saleBadge = document.getElementById('stock-tab-sale-count');
+  if (saleBadge) saleBadge.textContent = saleCount;
+  const ingBadge = document.getElementById('stock-tab-ingredient-count');
+  if (ingBadge) ingBadge.textContent = ingCount;
+  const tabCount = stockKindTab === 'sale' ? saleCount : ingCount;
+  countBadge.textContent = (initialDataLoading && globalProducts.length === 0) ? 'በመጫን ላይ...' : `${tabCount} ምርቶች`;
 
   // Loading / error states instead of a misleading "0 products".
   if (productsLoadError && globalProducts.length === 0) {
@@ -1870,11 +1967,12 @@ function renderStockTable() {
   const search = (document.getElementById('stock-search-input')?.value || '').toLowerCase().trim();
 
   let filtered = globalProducts.filter((p) => {
+    if (productKindOf(p) !== stockKindTab) return false;
     return p.name_am.toLowerCase().includes(search) || p.name_en.toLowerCase().includes(search) || (p.category_name_am || '').toLowerCase().includes(search);
   });
 
   if (filtered.length === 0) {
-    container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">ምንም የተመዘገበ ምርት የለም</p>`;
+    container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">${stockKindTab === 'sale' ? 'ምንም የሽያጭ ምርት የለም — «+ የሽያጭ ምርት ጨምር» ንካ' : 'ምንም የግብዓት ጥሬ እቃ የለም — «+ ግብዓት ጨምር» ንካ'}</p>`;
     return;
   }
 
@@ -1894,7 +1992,7 @@ function renderStockTable() {
           <span class="badge-tag neutral">${catLabel}</span>
         </div>
         <div class="trx-row">
-          <span style="font-size:0.8rem; color:var(--text-secondary);">ግዢ፡ ${formatMoney(p.purchase_cost)} | መሸጫ፡ ${formatMoney(p.selling_price)}</span>
+          <span style="font-size:0.8rem; color:var(--text-secondary);">${productKindOf(p) === 'sale' ? `ግዢ፡ ${formatMoney(p.purchase_cost)} | መሸጫ፡ ${formatMoney(p.selling_price)}` : `ግዢ፡ ${formatMoney(p.purchase_cost)}`}</span>
           <span style="font-weight:800; font-size:0.95rem; color:${isLow ? 'var(--danger)' : 'var(--text-main)'};">
             ${p.total_stock} ${p.unit}
           </span>
@@ -1929,13 +2027,20 @@ async function handleCreateProduct(e) {
   const opStock = parseFloat(document.getElementById('np-opening-stock')?.value) || 0;
   const minStock = parseFloat(document.getElementById('np-min-stock')?.value) || 0;
 
+  const kind = document.getElementById('np-kind')?.value || stockKindTab;
+  if (kind === 'sale' && sPrice <= 0) {
+    alert('የሽያጭ ምርት የመሸጫ ዋጋ ማስገባት አለበት');
+    return;
+  }
+
   const payload = {
     name_am: nameAm,
     name_en: nameEn,
     category_id: categoryId,
     unit: unit,
     purchase_cost: pCost,
-    selling_price: sPrice,
+    selling_price: kind === 'sale' ? sPrice : 0,
+    product_kind: kind,
     opening_stock: opStock,
     min_stock_level: minStock
   };
@@ -1948,7 +2053,8 @@ async function handleCreateProduct(e) {
     if (res.success) {
       alert('ምርቱ በተሳካ ሁኔታ ተመዝግቧል!');
       closeModal('modal-new-product');
-      loadInitialData();
+      await loadInitialData();
+      setStockKindTab(kind);
     } else {
       alert(res.error || 'ምርቱን መመዝገብ አልተሳካም');
     }
@@ -3477,6 +3583,9 @@ function openEditProductModal(productId) {
   document.getElementById('edit-prod-unit').value = p.unit || 'piece';
   document.getElementById('edit-prod-cost').value = p.purchase_cost ?? 0;
   document.getElementById('edit-prod-price').value = p.selling_price ?? 0;
+  const kindSel = document.getElementById('edit-prod-kind');
+  if (kindSel) kindSel.value = productKindOf(p);
+  onEditProductKindChange();
   document.getElementById('edit-prod-min-stock').value = p.min_stock_level ?? 0;
   openModal('modal-edit-product');
 }
@@ -3484,6 +3593,14 @@ function openEditProductModal(productId) {
 async function handleUpdateProduct(e) {
   e.preventDefault();
   if (!API.isOnline) { alert('ምርት ለማስተካከል ኢንተርኔት ያስፈልጋል'); return; }
+  const kind = document.getElementById('edit-prod-kind')?.value || 'ingredient';
+  const sellingPrice = kind === 'sale'
+    ? (parseFloat(document.getElementById('edit-prod-price').value) || 0)
+    : 0;
+  if (kind === 'sale' && sellingPrice <= 0) {
+    alert('የሽያጭ ምርት የመሸጫ ዋጋ ማስገባት አለበት');
+    return;
+  }
   const payload = {
     id: parseInt(document.getElementById('edit-prod-id').value),
     name_am: document.getElementById('edit-prod-name-am').value.trim(),
@@ -3491,7 +3608,8 @@ async function handleUpdateProduct(e) {
     category_id: parseInt(document.getElementById('edit-prod-category').value),
     unit: document.getElementById('edit-prod-unit').value.trim(),
     purchase_cost: parseFloat(document.getElementById('edit-prod-cost').value) || 0,
-    selling_price: parseFloat(document.getElementById('edit-prod-price').value) || 0,
+    selling_price: sellingPrice,
+    product_kind: kind,
     min_stock_level: parseFloat(document.getElementById('edit-prod-min-stock').value) || 0
   };
   try {
@@ -3611,7 +3729,7 @@ function loadIngredientUsageReport(btnEl = null) {
 
   container.innerHTML = `
     <div style="display:flex; flex-direction:column; gap:10px;">
-      <div style="font-weight:800; color:#0f172a;">🧅 የግብዓት አጠቃቀም እና የምግብ ዝርዝር ሪፖርት</div>
+      <div style="font-weight:800; color:#0f172a;">🧅 የግብዓት አጠቃቀም እና የምግብ ማገናኛ ሪፖርት</div>
       <div style="font-size:0.8rem; color:#64748b;">ምን ያህል ሽንኩርት፣ ዘይት፣ በርበሬ ወይም ሌላ ግብዓት በየትኛው ምግብ ላይ እንደዋለ በዝርዝር ይመልከቱ።</div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
         <button type="button" class="btn btn-secondary btn-sm" onclick="setIngPreset('today')">ዛሬ</button>
