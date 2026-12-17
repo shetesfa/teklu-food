@@ -82,40 +82,46 @@
       <button class="sidebar-link" id="nav-pos" onclick="switchPage('page-pos', this)">
         <span data-i18n="navSales">ሽያጭ (POS)</span>
       </button>
-      <button class="sidebar-link" id="nav-prepaid-cards" onclick="switchPage('page-prepaid-cards', this)">
-        <span>የቅድመ-ክፍያ ካርዶች</span>
-        <span id="nav-cards-alert-badge" class="badge-count" style="display:none; background:#dc2626; color:#fff; margin-left:4px;">0</span>
-      </button>
       <button class="sidebar-link" onclick="switchPage('page-receiving', this)">
         <span data-i18n="navReceiving">እቃ መረከቢያ</span>
       </button>
-      <button class="sidebar-link" onclick="switchPage('page-history', this)">
-        <span>ታሪክ (ሽያጭ/ግዢ/ክምችት)</span>
-      </button>
-      <button class="sidebar-link" id="sidebar-users" onclick="switchPage('page-users', this)">
-        <span>ተጠቃሚዎች (ቁጥጥር)</span>
-      </button>
-      <button class="sidebar-link" onclick="switchPage('page-edit-history', this)">
-        <span>የምርት ለውጥ ታሪክ</span>
+      <button class="sidebar-link" onclick="switchPage('page-stock', this)">
+        <span data-i18n="navStock">የመጋዘን ዝርዝር እና ዋጋ</span>
       </button>
       <button class="sidebar-link" onclick="switchPage('page-recipes', this)">
         <span data-i18n="navFoodRecipe">የምግብ ማገናኛ</span>
       </button>
-      <button class="sidebar-link" onclick="switchPage('page-stock', this)">
-        <span data-i18n="navStock">ክምችት</span>
-      </button>
-      <button class="sidebar-link" onclick="switchPage('page-withdrawals', this)">
-        <span data-i18n="navWithdrawals">ገንዘብ መውጣት</span>
-      </button>
-      <button class="sidebar-link" onclick="switchPage('page-expenses', this)">
-        <span data-i18n="navExpenses">ወጪዎች</span>
-      </button>
-      <button class="sidebar-link" onclick="switchPage('page-suppliers', this)">
-        <span data-i18n="navSuppliers">አቅራቢዎች</span>
+      <button class="sidebar-link" id="nav-reports-shortcut" onclick="switchPage('page-more', this); showSubModule('sub-reports')">
+        <span>ሪፖርቶች (የኢትዮጵያ ቀን)</span>
       </button>
       <button class="sidebar-link" onclick="switchPage('page-more', this)">
         <span data-i18n="navMore">ተጨማሪ</span>
       </button>
+      <details style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border-color);">
+        <summary style="cursor:pointer; font-size:0.78rem; color:var(--text-muted); padding:6px 10px; font-weight:700;">ሌሎች ሞጁሎች ▾</summary>
+        <button class="sidebar-link" id="nav-prepaid-cards" onclick="switchPage('page-prepaid-cards', this)">
+          <span>የቅድመ-ክፍያ ካርዶች</span>
+          <span id="nav-cards-alert-badge" class="badge-count" style="display:none; background:#dc2626; color:#fff; margin-left:4px;">0</span>
+        </button>
+        <button class="sidebar-link" onclick="switchPage('page-withdrawals', this)">
+          <span data-i18n="navWithdrawals">ገንዘብ መውጣት</span>
+        </button>
+        <button class="sidebar-link" onclick="switchPage('page-expenses', this)">
+          <span data-i18n="navExpenses">ወጪዎች</span>
+        </button>
+        <button class="sidebar-link" onclick="switchPage('page-suppliers', this)">
+          <span data-i18n="navSuppliers">አቅራቢዎች</span>
+        </button>
+        <button class="sidebar-link" onclick="switchPage('page-history', this)">
+          <span>ታሪክ (ሽያጭ/ግዢ/ክምችት)</span>
+        </button>
+        <button class="sidebar-link" id="sidebar-users" onclick="switchPage('page-users', this)">
+          <span>ተጠቃሚዎች (ቁጥጥር)</span>
+        </button>
+        <button class="sidebar-link" onclick="switchPage('page-edit-history', this)">
+          <span>የምርት ለውጥ ታሪክ</span>
+        </button>
+      </details>
     </nav>
   </aside>
 
@@ -430,32 +436,104 @@
 
     <!-- እቃ መረከቢያ -->
     <section id="page-receiving" class="page">
-      <div class="pg-head"><h3>እቃ መረከቢያ <small>ምርት ተቀብለው ክምችት ይጨምሩ</small></h3>
+      <div class="pg-head"><h3>እቃ መረከቢያ <small>የሽያጭ ምርት እና ግብዓት በተለያየ መልኩ ይቀበሉ እና ይመዝግቡ</small></h3>
         <button class="btn btn-secondary btn-sm" onclick="rcvExportCsv()">⬇ CSV</button></div>
 
       <div class="card rcv-form-card">
-        <div class="rec-step">➕ አዲስ ምርት መቀበያ</div>
+        <div class="seg" id="rcv-kind-tabs" style="margin-bottom:10px; grid-template-columns:repeat(2,1fr);">
+          <button type="button" class="btn btn-secondary btn-sm active" id="rcv-kind-sale" onclick="setRcvKindTab('sale', this)">🛒 የሽያጭ ምርቶች <span id="rcv-kind-sale-count" class="badge-tag neutral">0</span></button>
+          <button type="button" class="btn btn-secondary btn-sm" id="rcv-kind-ingredient" onclick="setRcvKindTab('ingredient', this)">🧅 የግብዓት ጥሬ እቃዎች <span id="rcv-kind-ing-count" class="badge-tag neutral">0</span></button>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+          <div class="rec-step" id="rcv-step-title" style="margin:0;">➕ የሽያጭ ምርት መቀበያ</div>
+          <button type="button" class="btn btn-outline-primary btn-sm" id="rcv-btn-new-product" onclick="openNewProductFromReceiving()">+ አዲስ የሽያጭ ምርት ጨምር</button>
+        </div>
+
         <form id="rcv-form" onsubmit="handleQuickReceive(event)" autocomplete="off">
           <div class="form-group">
-            <label class="form-label">የእቃው ስም (ይጻፉ ወይም ይምረጡ)</label>
-            <input type="text" id="rcv-product" class="form-control" list="rcv-product-list" placeholder="ለምሳሌ: ጤፍ" required oninput="rcvOnProduct()">
+            <label class="form-label" id="rcv-product-label">የሽያጭ ምርት ስም (ይምረጡ ወይም አዲስ ይጻፉ)</label>
+            <input type="text" id="rcv-product" class="form-control" list="rcv-product-list" placeholder="ምሳሌ: ብስኩት፣ ውሃ..." required oninput="rcvOnProduct()">
             <datalist id="rcv-product-list"></datalist>
             <div id="rcv-stock-hint" class="rcv-hint"></div>
           </div>
+
+          <!-- አዲስ ምርት ከሆነ በራሱ የሚታይ ፈጣን መለኪያ -->
+          <div id="rcv-new-prod-box" style="display:none; background:#f0fdf4; border:1px solid #bbf7d0; padding:8px 10px; border-radius:var(--radius-sm); margin-bottom:10px;">
+            <div style="font-size:0.78rem; font-weight:700; color:#065f46; margin-bottom:6px;">✨ አዲስ ምርት ነው — መለኪያና ምድብ ይምረጡ (በራሱ ይመዘገባል)</div>
+            <div class="row-2">
+              <label style="font-size:0.78rem;">መለኪያ (Unit)
+                <select id="rcv-new-unit" class="form-control">
+                  <option value="kg">ኪሎግራም (Kg)</option>
+                  <option value="piece">ፍሬ/ቁጥር (Piece)</option>
+                  <option value="liter">ሊትር (Liter)</option>
+                  <option value="bottle">ጠርሙስ (Bottle)</option>
+                  <option value="packet">ፓኬት (Packet)</option>
+                  <option value="box">ሳጥን (Box)</option>
+                  <option value="gram">ግራም (Gram)</option>
+                  <option value="ml">ሚሊሊትር (ml)</option>
+                </select>
+              </label>
+              <label style="font-size:0.78rem;">ምድብ (Category)
+                <select id="rcv-new-cat" class="form-control"></select>
+              </label>
+            </div>
+            <div id="rcv-sell-price-wrap" style="margin-top:8px;">
+              <label class="form-label" style="font-size:0.78rem;">የአንዱ መሸጫ ዋጋ (ETB — ለሽያጭ)</label>
+              <input type="number" id="rcv-sell-price" class="form-control" step="0.01" min="0" inputmode="decimal" value="0" placeholder="0.00">
+            </div>
+          </div>
+
+          <!-- ሬሲፒ ያለው ምርት (ለምሳሌ እንጀራ -> ጤፍ) ሲሆን በራሱ የሚታይ -->
+          <div id="rcv-produce-box" style="display:none; background:#ecfdf5; border:1px solid #6ee7b7; padding:8px 10px; border-radius:var(--radius-sm); margin-bottom:10px;">
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:700; font-size:0.82rem; color:#065f46; margin:0;">
+              <input type="checkbox" id="rcv-use-recipe" onchange="rcvToggleUseRecipe()">
+              <span>🥖 የተጋገረ/የተዘጋጀ ነው — ግብዓቱን (ጤፍ...) ከክምችት በራሱ ይቀንስ</span>
+            </label>
+            <div id="rcv-produce-preview" style="font-size:0.76rem; color:#047857; margin-top:4px;"></div>
+          </div>
+
           <div class="row-2">
             <label>ብዛት <span id="rcv-unit-label" class="rcv-unit"></span>
-              <input type="number" id="rcv-qty" class="form-control" step="0.01" min="0.01" inputmode="decimal" placeholder="ምን ያህል" required></label>
-            <label>ምንጭ
-              <select id="rcv-source" class="form-control" required onchange="document.getElementById('rcv-custom-wrap').style.display = this.value === 'other' ? 'block' : 'none'">
-                <option value="">ምንጭ ይምረጡ</option><option value="farm">ከፋርም የተላከ</option><option value="purchase">የተገዛ</option><option value="other">ሌላ</option>
-              </select></label>
+              <input type="number" id="rcv-qty" class="form-control" step="0.01" min="0.01" inputmode="decimal" placeholder="ምን ያህል" required oninput="rcvCalcTotals(true)"></label>
+            <label>የአንዱ ግዢ ዋጋ (ETB)
+              <input type="number" id="rcv-buy-price" class="form-control" step="0.01" min="0" inputmode="decimal" value="0" placeholder="0.00" oninput="rcvCalcTotals(true)"></label>
           </div>
-          <div id="rcv-custom-wrap" style="display:none; margin-top:8px;"><input type="text" id="rcv-custom" class="form-control" placeholder="ምንጩን ያስገቡ"></div>
+
+          <div class="row-2" style="margin-top:8px;">
+            <label>ምንጭ (ከየት መጣ?)
+              <select id="rcv-source" class="form-control" required onchange="rcvOnSourceChange()">
+                <option value="purchase">የተገዛ (Purchased)</option>
+                <option value="farm">ከፋርም የተላከ (Farm)</option>
+              </select></label>
+            <div id="rcv-custom-wrap">
+              <label>ከማን / ከየት ተገዛ? (ስም ይጻፉ)
+                <input type="text" id="rcv-custom" class="form-control" list="rcv-who-list" placeholder="ምሳሌ: አቶ ከበደ / መርካቶ">
+                <datalist id="rcv-who-list"></datalist></label>
+            </div>
+          </div>
+
+          <!-- ክፍያ እና ቀሪ ዕዳ -->
+          <div style="background:var(--bg-subtle); padding:10px; border-radius:var(--radius-sm); margin-top:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <span style="font-size:0.82rem; font-weight:700;">ጠቅላላ ዋጋ: <strong id="rcv-grand-total" style="color:var(--primary); font-size:0.95rem;">0.00 ETB</strong></span>
+              <span style="font-size:0.82rem; font-weight:700;">ቀሪ ዕዳ: <strong id="rcv-unpaid-total" style="color:var(--danger); font-size:0.95rem;">0.00 ETB</strong></span>
+            </div>
+            <div class="row-2">
+              <label style="font-size:0.8rem;">የተከፈለ ገንዘብ (ETB)
+                <input type="number" id="rcv-paid" class="form-control" step="0.01" min="0" inputmode="decimal" value="0" oninput="rcvCalcTotals(false)">
+              </label>
+              <label id="rcv-account-wrap" style="font-size:0.8rem;">የተከፈለበት አካውንት
+                <select id="rcv-account" class="form-control"></select>
+              </label>
+            </div>
+          </div>
+
           <div class="form-group" style="margin-top:8px;"><label class="form-label">ማስታወሻ (አማራጭ)</label>
             <input type="text" id="rcv-notes" class="form-control" placeholder="ማስታወሻ ካለ"></div>
-          <button type="submit" class="btn btn-primary" style="width:100%;" id="rcv-submit">✔ ተቀብሎ ክምችት ጨምር</button>
+          <button type="submit" class="btn btn-primary" style="width:100%;" id="rcv-submit">✔ ተቀብሎ ክምችት እና ሂሳብ መዝግብ</button>
         </form>
-        <button class="btn btn-secondary btn-sm" style="width:100%; margin-top:8px;" onclick="openReceiveModal()">🛒 ከአቅራቢ ግዢ (ከክፍያና ዕዳ ጋር) ለመመዝገብ ይህን ይጫኑ</button>
+        <button class="btn btn-secondary btn-sm" style="width:100%; margin-top:8px;" onclick="openReceiveModal()">🛒 ብዙ እቃዎችን በአንዴ ከአቅራቢ ለመረከብ (Multi-Item)</button>
       </div>
 
       <div class="seg seg-4" id="rcv-tabs">
@@ -466,6 +544,7 @@
       </div>
 
       <div id="rcv-log-pane">
+        <input type="search" id="rcv-filter-who" class="form-control" placeholder="🔍 በተጻፈው ስም ወይም በምርት ፈልግ (ምሳሌ: ከበደ / ጤፍ)..." oninput="rcvRender()" style="margin-bottom:8px;">
         <div id="rcv-log-list"></div>
         <div id="rcv-log-more" style="display:none; text-align:center; margin:10px 0;"><button class="btn btn-primary btn-sm" onclick="rcvLoadMore()">ተጨማሪ ጫን</button></div>
       </div>
@@ -607,15 +686,20 @@
       <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
         <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-main);" data-i18n="foodRecipeTitle">የምግብ ማገናኛ እና ማዘጋጃ</h3>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button class="btn btn-secondary btn-sm" onclick="openProduceModal()">🥖 ግብዓት አዘጋጅ / ጋግር</button>
-          <button class="btn btn-primary btn-sm" onclick="openNewFoodModal()" data-i18n="createNewRecipe">+ አዲስ ምግብ አገናኝ</button>
+          <button class="btn btn-primary btn-sm" onclick="openConnectProductsModal()">🔗 ምርቶችን አገናኝ</button>
+          <button class="btn btn-secondary btn-sm" onclick="openNewFoodModal()">+ አዲስ ምግብ ፍጠር</button>
         </div>
       </div>
 
-      <div class="card" style="padding:10px; background:var(--primary-soft); border-color:var(--primary-border);">
-        <p style="font-size:0.8rem; color:var(--primary-dark); line-height:1.4;">
-          <strong>የምግብና የምርት አዘገጃጀት መርህ፡</strong> ጥሬ እቃዎችን (ጤፍ፣ ሽንኩርት፣ ዘይት...) ያገናኙ። የሚሸጥ ምግብ (ፍርፍር) ሲሸጥ ግብዓቱ በራስ-ሰር ይቀንሳል። ግብዓት የሆነ ምርት (እንጀራ) ሲጋገር <strong>«🥖 ግብዓት አዘጋጅ / ጋግር»</strong> ይጠቀሙ (ለምሳሌ 60 እንጀራ ሲጋገር 10 ኪሎ ጤፍ)፤ ጤፉ ቀንሶ እንጀራው ወደ ክምችት ይጨመራል!
-        </p>
+      <div class="card" style="padding:12px; background:var(--primary-soft); border-color:var(--primary-border);">
+        <div style="font-weight:800; font-size:0.86rem; color:var(--primary-dark); margin-bottom:6px;">
+          እንጀራ ከጤፍ (ወይም ምግብ ከግብዓት) በቀላሉ እንዴት ይገናኛል? (3 ደረጃዎች)
+        </div>
+        <ol style="font-size:0.8rem; color:var(--primary-dark); line-height:1.55; margin:0; padding-left:18px;">
+          <li><strong>ደረጃ 1 (ጥሬ እቃ መመዝገብ)፦</strong> «ክምችት» ወይም «እቃ መረከቢያ» → «🧅 የግብዓት ጥሬ እቃዎች» ላይ <strong>ጤፍ</strong> እና <strong>እንጀራ</strong>ን (ዓይነት፦ <em>ግብዓት ነው</em>) ይመዝግቡ።</li>
+          <li><strong>ደረጃ 2 (ማገናኘት)፦</strong> እዚህ ገጽ ላይ <strong>«+ አዲስ ምግብ አገናኝ»</strong> ይንኩ → ስም «እንጀራ» (ዓይነት፦ <em>ግብዓት ነው</em>) ብለው <strong>ጤፍ</strong>ን (ለምሳሌ 1 እንጀራ = 0.16 ኪ.ግ) ያገናኙ።</li>
+          <li><strong>ደረጃ 3 (ሲጋገር)፦</strong> እንጀራ ሲጋገር <strong>«🥖 ግብዓት አዘጋጅ / ጋግር»</strong> ይንኩ (ለምሳሌ 60 እንጀራ) → ጤፉ በራሱ ቀንሶ እንጀራው ክምችት ላይ ይጨመራል!</li>
+        </ol>
       </div>
 
       <!-- የተመዘገቡ ምግቦች ካርዶች -->
@@ -810,14 +894,19 @@
               <button class="btn btn-secondary btn-sm" onclick="hideSubModules()" style="border-radius:10px; padding:6px 12px;">ዝጋ</button>
             </div>
           </div>
-          <div id="reports-tab-group" style="display:grid; grid-template-columns:1fr 1fr; gap:6px; background:#f1f5f9; padding:5px; border-radius:14px; margin-bottom:14px;">
+          <div id="reports-tab-group" style="display:grid; grid-template-columns:1fr 1fr; gap:6px; background:#f1f5f9; padding:5px; border-radius:14px; margin-bottom:10px;">
             <button class="btn btn-secondary btn-sm active" onclick="loadReport('overview', this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">ማጠቃለያ</button>
             <button class="btn btn-secondary btn-sm" onclick="loadReport('pl', this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">የትርፍና ኪሳራ</button>
-            <button class="btn btn-secondary btn-sm" onclick="loadReport('product_profitability', this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">የምርቶች አትራፊነት</button>
-            <button class="btn btn-secondary btn-sm" onclick="loadReport('cashflow', this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">የገንዘብ ፍሰት</button>
-            <button class="btn btn-secondary btn-sm" onclick="loadModernReport(this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">ዝርዝር ማጣሪያ</button>
-            <button class="btn btn-secondary btn-sm" onclick="loadIngredientUsageReport(this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">🧅 የግብዓት አጠቃቀም</button>
           </div>
+          <details style="margin-bottom:12px;">
+            <summary style="cursor:pointer; font-size:0.8rem; font-weight:700; color:var(--primary); padding:4px 2px;">📊 ዝርዝር ሪፖርቶች (የምርት አትራፊነት / የገንዘብ ፍሰት / ግብዓት) ▾</summary>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; background:#f1f5f9; padding:5px; border-radius:12px; margin-top:6px;">
+              <button class="btn btn-secondary btn-sm" onclick="loadReport('product_profitability', this)" style="border-radius:10px; border:none; font-weight:700; padding:7px 6px;">የምርቶች አትራፊነት</button>
+              <button class="btn btn-secondary btn-sm" onclick="loadReport('cashflow', this)" style="border-radius:10px; border:none; font-weight:700; padding:7px 6px;">የገንዘብ ፍሰት</button>
+              <button class="btn btn-secondary btn-sm" onclick="loadModernReport(this)" style="border-radius:10px; border:none; font-weight:700; padding:7px 6px;">ዝርዝር ማጣሪያ</button>
+              <button class="btn btn-secondary btn-sm" onclick="loadIngredientUsageReport(this)" style="border-radius:10px; border:none; font-weight:700; padding:7px 6px;">🧅 የግብዓት አጠቃቀም</button>
+            </div>
+          </details>
           <div id="reports-content-container">
             <!-- በ JS ይሞላል -->
           </div>
@@ -973,7 +1062,7 @@
       <span data-i18n="navFoodRecipeShort">ማገናኛ</span>
     </button>
     <button class="nav-item" onclick="switchPage('page-stock', this)">
-      <span data-i18n="navStock">ክምችት</span>
+      <span>መጋዘን/ዋጋ</span>
     </button>
     <button class="nav-item" id="bottom-nav-prepaid" onclick="switchPage('page-prepaid-cards', this)">
       <span>ቅድመ-ክፍያ</span>
@@ -1107,30 +1196,41 @@
       <form onsubmit="handleSaveFoodRecipe(event)">
         <input type="hidden" id="recipe-food-id" value="">
 
-        <div class="form-group">
-          <label class="form-label" data-i18n="foodNameAm">የምግብ ስም</label>
-          <input type="text" id="rcp-food-name-am" class="form-control" placeholder="ምሳሌ፡ ፍርፍር፣ ሽሮ፣ ዶሮ ወጥ" required>
+        <div id="rcp-existing-wrap" style="display:grid; grid-template-columns:1.5fr 1fr; gap:8px; margin-bottom:10px;">
+          <div class="form-group" style="margin:0;">
+            <label class="form-label" style="color:var(--primary-dark);">1. የሚዘጋጀው ምርት / ምግብ *</label>
+            <select id="rcp-existing-product" class="form-control" onchange="onSelectExistingRecipeProduct()">
+              <option value="">-- ምርት ይምረጡ --</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin:0;">
+            <label class="form-label">የሚወጣው ብዛት</label>
+            <input type="number" id="rcp-batch-yield" class="form-control" step="0.01" min="0.01" value="1" oninput="calculateRecipeProfit()">
+          </div>
         </div>
-        <div class="form-group">
-          <label class="form-label" data-i18n="foodNameEn">የምግብ ስም (English)</label>
-          <input type="text" id="rcp-food-name-en" class="form-control" placeholder="Example: Firfir, Shiro, Doro Wot">
-        </div>
-        <div class="form-group">
-          <label class="form-label" data-i18n="foodKindQuestion">ይህ ምግብ ምንድን ነው?</label>
-          <select id="rcp-product-kind" class="form-control" onchange="onFoodKindChange()">
-            <option value="sale">ይሸጣል (የሽያጭ ምርት)</option>
-            <option value="ingredient">ግብዓት ነው (ለምሳሌ እንጀራ)</option>
-          </select>
-        </div>
-        <div class="form-group" id="rcp-selling-price-group">
-          <label class="form-label" data-i18n="sellingPrice">የመሸጫ ዋጋ (ETB)</label>
-          <input type="number" id="rcp-selling-price" class="form-control" step="0.01" placeholder="0.00" oninput="calculateRecipeProfit()">
+
+        <div id="rcp-new-food-fields" style="background:#f8fafc; padding:8px 10px; border-radius:var(--radius-sm); border:1px solid var(--border-color); margin-bottom:10px;">
+          <div class="form-group">
+            <label class="form-label" data-i18n="foodNameAm">የአዲሱ ምግብ ስም</label>
+            <input type="text" id="rcp-food-name-am" class="form-control" placeholder="ምሳሌ፡ ፍርፍር፣ ሽሮ፣ ዶሮ ወጥ" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" data-i18n="foodKindQuestion">ይህ ምግብ ምንድን ነው?</label>
+            <select id="rcp-product-kind" class="form-control" onchange="onFoodKindChange()">
+              <option value="sale">ይሸጣል (የሽያጭ ምርት)</option>
+              <option value="ingredient">ግብዓት ነው (ለምሳሌ እንጀራ)</option>
+            </select>
+          </div>
+          <div class="form-group" id="rcp-selling-price-group" style="margin-bottom:0;">
+            <label class="form-label" data-i18n="sellingPrice">የመሸጫ ዋጋ (ETB)</label>
+            <input type="number" id="rcp-selling-price" class="form-control" step="0.01" placeholder="0.00" oninput="calculateRecipeProfit()">
+          </div>
         </div>
 
         <!-- ግብዓቶች (Dynamic Ingredients Selector) -->
         <div class="form-group">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <label class="form-label" style="margin-bottom:0;" data-i18n="recipeIngredients">የሚያስፈልጉ ጥሬ እቃዎች (ከተመዘገበው ክምችት)</label>
+            <label class="form-label" style="margin-bottom:0;">2. የሚያስፈልገው ግብዓት (ከክምችት)</label>
             <button type="button" class="btn btn-outline-primary btn-sm" onclick="addRecipeIngredientRow()" data-i18n="addIngredientRow">+ ጥሬ እቃ ጨምር</button>
           </div>
           <div id="recipe-ingredients-container">
@@ -1139,7 +1239,7 @@
         </div>
 
         <!-- የወጪና የትርፍ ስሌት ማሳያ ሳጥን -->
-        <div style="background:var(--bg-subtle); padding:10px; border-radius:var(--radius-sm); margin-bottom:12px;">
+        <div id="rcp-cost-profit-box" style="background:var(--bg-subtle); padding:10px; border-radius:var(--radius-sm); margin-bottom:12px;">
           <div class="receipt-row">
             <span data-i18n="costPerServing">የአንድ ሰሃን ማዘጋጃ ወጪ፡</span>
             <span id="rcp-cost-per-serving" style="font-weight:700;">0.00 ETB</span>
@@ -1203,54 +1303,59 @@
       <form onsubmit="handleCreateProduct(event)">
         <div class="form-group">
           <label class="form-label" data-i18n="productNameAm">የምርት / የጥሬ ዕቃ ስም</label>
-          <input type="text" id="np-name-am" class="form-control" placeholder="ምሳሌ፡ ሽንኩርት፣ ዘይት፣ በርበሬ፣ ስጋ" required>
-        </div>
-        <div class="form-group">
-          <label class="form-label" data-i18n="productNameEn">የምርት ስም (English)</label>
-          <input type="text" id="np-name-en" class="form-control" placeholder="Example: Onion, Oil, Berbere, Meat">
+          <input type="text" id="np-name-am" class="form-control" placeholder="ምሳሌ፡ ሽንኩርት፣ ጤፍ፣ ብስኩት፣ ውሃ" required>
         </div>
         <div class="form-group">
           <label class="form-label" data-i18n="productKind">የምርት ዓይነት</label>
           <select id="np-kind" class="form-control" onchange="onProductKindChange()">
-            <option value="sale">ይሸጣል (የሽያጭ ምርት)</option>
-            <option value="ingredient">ግብዓት ነው (ጥሬ እቃ)</option>
+            <option value="sale">🛒 ይሸጣል (የሽያጭ ምርት — ብስኩት፣ ውሃ...)</option>
+            <option value="ingredient">🧅 ግብዓት ነው (ጥሬ እቃ — ጤፍ፣ ሽንኩርት...)</option>
           </select>
         </div>
-        <div class="form-group">
-          <label class="form-label" data-i18n="category">ምድብ</label>
-          <select id="np-category" class="form-control" required></select>
-        </div>
-        <div class="form-group">
-          <label class="form-label" data-i18n="unit">መለኪያ (Unit)</label>
-          <select id="np-unit" class="form-control">
-            <option value="kg">ኪሎግራም (Kg)</option>
-            <option value="gram">ግራም (Gram)</option>
-            <option value="liter">ሊትር (Liter)</option>
-            <option value="ml">ሚሊሊትር (ml)</option>
-            <option value="piece">ፍሬ/ቁጥር (Piece)</option>
-            <option value="packet">ፓኬት (Packet)</option>
-            <option value="box">ሳጥን/ካርቶን (Box)</option>
-            <option value="bottle">ጠርሙስ (Bottle)</option>
-            <option value="plate">ሰሃን (Plate)</option>
-            <option value="cup">ስኒ/ኩባያ (Cup)</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label class="form-label" data-i18n="purchaseCost">የአንዱ ግዢ ዋጋ (ETB)</label>
-          <input type="number" id="np-purchase-cost" class="form-control" step="0.01" value="0" placeholder="0.00">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div class="form-group">
+            <label class="form-label" data-i18n="category">ምድብ</label>
+            <select id="np-category" class="form-control" required></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" data-i18n="unit">መለኪያ (Unit)</label>
+            <select id="np-unit" class="form-control">
+              <option value="kg">ኪሎግራም (Kg)</option>
+              <option value="gram">ግራም (Gram)</option>
+              <option value="liter">ሊትር (Liter)</option>
+              <option value="ml">ሚሊሊትር (ml)</option>
+              <option value="piece">ፍሬ/ቁጥር (Piece)</option>
+              <option value="packet">ፓኬት (Packet)</option>
+              <option value="box">ሳጥን/ካርቶን (Box)</option>
+              <option value="bottle">ጠርሙስ (Bottle)</option>
+              <option value="plate">ሰሃን (Plate)</option>
+              <option value="cup">ስኒ/ኩባያ (Cup)</option>
+            </select>
+          </div>
         </div>
         <div class="form-group" id="np-selling-price-group">
           <label class="form-label" data-i18n="sellingPrice">የመሸጫ ዋጋ (ETB)</label>
           <input type="number" id="np-selling-price" class="form-control" step="0.01" value="0" placeholder="0.00">
         </div>
-        <div class="form-group">
-          <label class="form-label">የመክፈቻ ክምችት (Initial Stock)</label>
-          <input type="number" id="np-opening-stock" class="form-control" step="0.01" value="0">
-        </div>
-        <div class="form-group">
-          <label class="form-label" data-i18n="minStock">ዝቅተኛ ክምችት ማስጠንቀቂያ መጠን</label>
-          <input type="number" id="np-min-stock" class="form-control" step="0.01" value="0">
-        </div>
+        <details style="margin-bottom:12px; background:var(--bg-subtle); padding:8px 10px; border-radius:var(--radius-sm);">
+          <summary style="cursor:pointer; font-size:0.82rem; font-weight:700; color:var(--text-secondary);">ተጨማሪ አማራጮች (የግዢ ዋጋ / መክፈቻ ክምችት) ▾</summary>
+          <div style="margin-top:8px;">
+            <div class="form-group">
+              <label class="form-label" data-i18n="purchaseCost">የአንዱ ግዢ ዋጋ (ETB)</label>
+              <input type="number" id="np-purchase-cost" class="form-control" step="0.01" value="0" placeholder="0.00">
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <div class="form-group">
+                <label class="form-label">የመክፈቻ ክምችት</label>
+                <input type="number" id="np-opening-stock" class="form-control" step="0.01" value="0">
+              </div>
+              <div class="form-group">
+                <label class="form-label" data-i18n="minStock">ዝቅተኛ ማስጠንቀቂያ</label>
+                <input type="number" id="np-min-stock" class="form-control" step="0.01" value="0">
+              </div>
+            </div>
+          </div>
+        </details>
         <button type="submit" class="btn btn-primary" data-i18n="save">መዝግብ</button>
       </form>
     </div>
@@ -1672,12 +1777,8 @@
       <form onsubmit="handleUpdateProduct(event)">
         <input type="hidden" id="edit-prod-id">
         <div class="form-group">
-          <label class="form-label">የምርት ስም (አማርኛ)</label>
+          <label class="form-label">የምርት ስም</label>
           <input type="text" id="edit-prod-name-am" class="form-control" required>
-        </div>
-        <div class="form-group">
-          <label class="form-label">የምርት ስም (English)</label>
-          <input type="text" id="edit-prod-name-en" class="form-control">
         </div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
           <div class="form-group">

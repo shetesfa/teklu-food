@@ -1714,12 +1714,15 @@ function calculateRecipeProfit() {
     }
   });
 
+  const batchYield = Math.max(0.0001, parseFloat(document.getElementById('rcp-batch-yield')?.value) || 1);
+  const costPerUnit = totalCost / batchYield;
+
   const sellingPrice = parseFloat(document.getElementById('rcp-selling-price')?.value) || 0;
-  const profit = Math.max(0, sellingPrice - totalCost);
+  const profit = Math.max(0, sellingPrice - costPerUnit);
 
   const costEl = document.getElementById('rcp-cost-per-serving');
   const profitEl = document.getElementById('rcp-estimated-profit');
-  if (costEl) costEl.textContent = formatMoney(totalCost);
+  if (costEl) costEl.textContent = formatMoney(costPerUnit);
   if (profitEl) profitEl.textContent = formatMoney(profit);
 }
 
@@ -1744,6 +1747,7 @@ async function handleSaveFoodRecipe(e) {
     return;
   }
 
+  const batchYield = Math.max(0.0001, parseFloat(document.getElementById('rcp-batch-yield')?.value) || 1);
   let ingredients = [];
   rows.forEach((row) => {
     const select = row.querySelector('.rcp-ing-select');
@@ -1752,7 +1756,7 @@ async function handleSaveFoodRecipe(e) {
       const opt = select.options[select.selectedIndex];
       ingredients.push({
         ingredient_product_id: parseInt(select.value),
-        quantity_needed: qty,
+        quantity_needed: Number((qty / batchYield).toFixed(4)),
         unit: opt.getAttribute('data-unit') || 'kg'
       });
     }
@@ -1837,12 +1841,79 @@ function editFoodRecipe(foodId) {
 // "New food" must start from a blank form: the modal keeps the previous
 // edit's values otherwise. Resets the hidden id, names, price, cost/profit
 // display and ingredient rows, restores the "new" title, then opens it.
+function onSelectExistingRecipeProduct() {
+  const sel = document.getElementById('rcp-existing-product');
+  const pid = parseInt(sel?.value || '0', 10);
+  const newFields = document.getElementById('rcp-new-food-fields');
+  if (!pid) {
+    if (newFields) newFields.style.display = 'block';
+    document.getElementById('recipe-food-id').value = '';
+    document.getElementById('rcp-food-name-am').value = '';
+    document.getElementById('rcp-selling-price').value = '';
+    onFoodKindChange();
+    return;
+  }
+  const p = (globalProducts || []).find((x) => parseInt(x.id, 10) === pid);
+  if (!p) return;
+  if (newFields) newFields.style.display = 'none';
+  document.getElementById('recipe-food-id').value = String(p.id);
+  document.getElementById('rcp-food-name-am').value = p.name_am || '';
+  const kindSel = document.getElementById('rcp-product-kind');
+  if (kindSel) kindSel.value = productKindOf(p);
+  document.getElementById('rcp-selling-price').value = p.selling_price > 0 ? p.selling_price : '';
+  onFoodKindChange();
+}
+
+function openConnectProductsModal() {
+  document.getElementById('recipe-food-id').value = '';
+  const exWrap = document.getElementById('rcp-existing-wrap');
+  if (exWrap) exWrap.style.display = 'grid';
+  const newFields = document.getElementById('rcp-new-food-fields');
+  if (newFields) newFields.style.display = 'none';
+  const cpBox = document.getElementById('rcp-cost-profit-box');
+  if (cpBox) cpBox.style.display = 'none';
+  const exSel = document.getElementById('rcp-existing-product');
+  if (exSel) {
+    exSel.required = true;
+    exSel.innerHTML = '<option value="">-- ምርት ይምረጡ (ምሳሌ: እንጀራ) --</option>' +
+      (globalProducts || []).map((p) => `<option value="${p.id}">${escapeHtml(p.name_am)} (${productKindOf(p) === 'sale' ? 'የሽያጭ' : 'ግብዓት'} · ${escapeHtml(p.unit)})</option>`).join('');
+    exSel.value = '';
+  }
+  document.getElementById('rcp-food-name-am').value = '';
+  document.getElementById('rcp-selling-price').value = '';
+  const yieldEl = document.getElementById('rcp-batch-yield');
+  if (yieldEl) yieldEl.value = '1';
+  const costEl = document.getElementById('rcp-cost-per-serving');
+  if (costEl) costEl.textContent = '0.00 ETB';
+  const profitEl = document.getElementById('rcp-estimated-profit');
+  if (profitEl) profitEl.textContent = '0.00 ETB';
+  const titleEl = document.getElementById('food-modal-title');
+  if (titleEl) titleEl.textContent = '🔗 ምርቶችን አገናኝ';
+  const container = document.getElementById('recipe-ingredients-container');
+  if (container) container.innerHTML = '';
+  if (typeof addRecipeIngredientRow === 'function') addRecipeIngredientRow();
+  openModal('modal-create-food-recipe');
+}
+
 function openNewFoodModal() {
   document.getElementById('recipe-food-id').value = '';
+  const exWrap = document.getElementById('rcp-existing-wrap');
+  if (exWrap) exWrap.style.display = 'none';
+  const newFields = document.getElementById('rcp-new-food-fields');
+  if (newFields) newFields.style.display = 'block';
+  const cpBox = document.getElementById('rcp-cost-profit-box');
+  if (cpBox) cpBox.style.display = 'block';
+  const exSel = document.getElementById('rcp-existing-product');
+  if (exSel) {
+    exSel.required = false;
+    exSel.value = '';
+  }
   document.getElementById('rcp-food-name-am').value = '';
   const nameEnEl = document.getElementById('rcp-food-name-en');
   if (nameEnEl) nameEnEl.value = '';
   document.getElementById('rcp-selling-price').value = '';
+  const yieldEl = document.getElementById('rcp-batch-yield');
+  if (yieldEl) yieldEl.value = '1';
   const costEl = document.getElementById('rcp-cost-per-serving');
   if (costEl) costEl.textContent = '0.00 ETB';
   const profitEl = document.getElementById('rcp-estimated-profit');
@@ -1854,6 +1925,7 @@ function openNewFoodModal() {
   if (titleEl) titleEl.textContent = 'አዲስ ምግብ አገናኝ';
   const container = document.getElementById('recipe-ingredients-container');
   if (container) container.innerHTML = '';
+  if (typeof addRecipeIngredientRow === 'function') addRecipeIngredientRow();
   openModal('modal-create-food-recipe');
 }
 
@@ -2055,6 +2127,16 @@ async function handleCreateProduct(e) {
       closeModal('modal-new-product');
       await loadInitialData();
       setStockKindTab(kind);
+      if (typeof setRcvKindTab === 'function' && document.getElementById('page-receiving')?.classList.contains('active')) {
+        setRcvKindTab(kind);
+        const rcvInp = document.getElementById('rcv-product');
+        if (rcvInp) {
+          rcvInp.value = nameAm;
+          if (typeof rcvOnProduct === 'function') rcvOnProduct();
+        }
+      } else if (typeof rcvRefreshProductList === 'function') {
+        rcvRefreshProductList();
+      }
     } else {
       alert(res.error || 'ምርቱን መመዝገብ አልተሳካም');
     }
@@ -2847,6 +2929,16 @@ let reportRange = null;
 let reportReqId = 0;
 let currentReportType = 'overview';
 
+function updateEthLabels(prefix) {
+  if (typeof ethDateTime !== 'function') return;
+  const f = document.getElementById(prefix + '-from')?.value;
+  const t = document.getElementById(prefix + '-to')?.value;
+  const fl = document.getElementById(prefix + '-eth-from-lbl');
+  const tl = document.getElementById(prefix + '-eth-to-lbl');
+  if (fl && f) fl.textContent = '📅 ' + ethDateTime(f, false);
+  if (tl && t) tl.textContent = '📅 ' + ethDateTime(t, false);
+}
+
 function setReportPreset(preset) {
   const now = new Date();
   const today = modernDateStr(now);
@@ -2858,42 +2950,81 @@ function setReportPreset(preset) {
     const monday = new Date(now); monday.setDate(now.getDate() - (day - 1));
     reportRange.start = modernDateStr(monday); reportRange.end = today;
   } else if (preset === 'month') {
-    reportRange.start = modernDateStr(new Date(now.getFullYear(), now.getMonth(), 1)); reportRange.end = today;
+    if (typeof gregToEth === 'function' && typeof ethToGreg === 'function') {
+      const e = gregToEth(now.getFullYear(), now.getMonth() + 1, now.getDate());
+      reportRange.start = ethToGreg(e.year, e.month, 1);
+    } else {
+      reportRange.start = modernDateStr(new Date(now.getFullYear(), now.getMonth(), 1));
+    }
+    reportRange.end = today;
   }
   loadReport(currentReportType);
 }
 
 function onReportDateChange() {
-  const a = document.getElementById('rp-from').value;
-  const b = document.getElementById('rp-to').value;
-  if (!a || !b) return;
-  reportRange.preset = 'custom'; reportRange.start = a; reportRange.end = b;
+  const fy = +document.getElementById('rp-eth-from-y')?.value;
+  const fm = +document.getElementById('rp-eth-from-m')?.value;
+  const fd = +document.getElementById('rp-eth-from-d')?.value;
+  const ty = +document.getElementById('rp-eth-to-y')?.value;
+  const tm = +document.getElementById('rp-eth-to-m')?.value;
+  const td = +document.getElementById('rp-eth-to-d')?.value;
+  if (!fy || !fm || !fd || !ty || !tm || !td || typeof ethToGreg !== 'function') return;
+  reportRange.preset = 'custom';
+  reportRange.start = ethToGreg(fy, fm, fd);
+  reportRange.end = ethToGreg(ty, tm, td);
   loadReport(currentReportType);
+}
+
+function renderEthDatePickerHtml(prefix, gregStr) {
+  if (typeof gregToEth !== 'function' || typeof ETH_MONTHS === 'undefined') return '';
+  const [gy, gm, gd] = String(gregStr || modernDateStr(new Date())).split('-').map(Number);
+  const e = gregToEth(gy, gm, gd);
+  const years = [];
+  for (let y = e.year - 2; y <= e.year + 1; y++) {
+    years.push(`<option value="${y}" ${y === e.year ? 'selected' : ''}>${y}</option>`);
+  }
+  const months = ETH_MONTHS.map((name, idx) => `<option value="${idx + 1}" ${idx + 1 === e.month ? 'selected' : ''}>${name}</option>`).join('');
+  const maxDay = e.month === 13 ? 6 : 30;
+  const days = [];
+  for (let d = 1; d <= maxDay; d++) {
+    days.push(`<option value="${d}" ${d === e.day ? 'selected' : ''}>${d}</option>`);
+  }
+  return `
+    <div style="display:grid; grid-template-columns:1.4fr 1fr 1fr; gap:4px;">
+      <select id="${prefix}-m" class="form-control" style="padding:4px; font-size:0.8rem;" onchange="onReportDateChange()">${months}</select>
+      <select id="${prefix}-d" class="form-control" style="padding:4px; font-size:0.8rem;" onchange="onReportDateChange()">${days.join('')}</select>
+      <select id="${prefix}-y" class="form-control" style="padding:4px; font-size:0.8rem;" onchange="onReportDateChange()">${years.join('')}</select>
+    </div>`;
 }
 
 async function loadReport(reportType, btnEl = null) {
   if (btnEl) {
-    btnEl.parentElement.querySelectorAll('.btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('#sub-reports .btn').forEach((b) => b.classList.remove('active'));
     btnEl.classList.add('active');
   }
 
   currentReportType = reportType;
   if (!reportRange) {
     const n = new Date();
-    reportRange = { preset: 'month', start: modernDateStr(new Date(n.getFullYear(), n.getMonth(), 1)), end: modernDateStr(n) };
+    const startEth = (typeof gregToEth === 'function' && typeof ethToGreg === 'function')
+      ? ethToGreg(gregToEth(n.getFullYear(), n.getMonth() + 1, n.getDate()).year, gregToEth(n.getFullYear(), n.getMonth() + 1, n.getDate()).month, 1)
+      : modernDateStr(new Date(n.getFullYear(), n.getMonth(), 1));
+    reportRange = { preset: 'month', start: startEth, end: modernDateStr(n) };
   }
   const root = document.getElementById('reports-content-container');
   const pb = (k, label) => `<button class="btn btn-secondary btn-sm ${reportRange.preset === k ? 'active' : ''}" onclick="setReportPreset('${k}')">${label}</button>`;
+  const ethFromLbl = typeof ethDateTime === 'function' ? ethDateTime(reportRange.start, false) : reportRange.start;
+  const ethToLbl = typeof ethDateTime === 'function' ? ethDateTime(reportRange.end, false) : reportRange.end;
   root.innerHTML = `
     <div style="background:var(--bg-subtle); padding:10px; border-radius:var(--radius-sm); margin-bottom:12px;">
       <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-        ${pb('today', 'ዛሬ')}${pb('week', 'ይህ ሳምንት')}${pb('month', 'ይህ ወር')}${pb('custom', 'ብጁ')}
+        ${pb('today', 'ዛሬ')}${pb('week', 'ይህ ሳምንት')}${pb('month', 'ይህ ወር (ኢትዮጵያ)')}${pb('custom', 'ብጁ ቀን')}
       </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <div class="form-group" style="margin:0;"><label class="form-label">ከ (From)</label><input type="date" id="rp-from" class="form-control" value="${reportRange.start}" onchange="onReportDateChange()"></div>
-        <div class="form-group" style="margin:0;"><label class="form-label">እስከ (To)</label><input type="date" id="rp-to" class="form-control" value="${reportRange.end}" onchange="onReportDateChange()"></div>
+      <div style="display:grid; grid-template-columns:1fr; gap:6px;">
+        <div class="form-group" style="margin:0;"><label class="form-label" style="font-size:0.75rem;">ከ (የኢትዮጵያ ቀን)</label>${renderEthDatePickerHtml('rp-eth-from', reportRange.start)}</div>
+        <div class="form-group" style="margin:0;"><label class="form-label" style="font-size:0.75rem;">እስከ (የኢትዮጵያ ቀን)</label>${renderEthDatePickerHtml('rp-eth-to', reportRange.end)}</div>
       </div>
-      <div style="font-size:0.72rem; color:var(--text-muted); margin-top:6px;">ጊዜ፡ ${escapeHtml(reportRange.start)} → ${escapeHtml(reportRange.end)}</div>
+      <div style="font-size:0.78rem; font-weight:700; color:var(--primary-dark); margin-top:8px;">📅 የኢትዮጵያ ቀን፡ ${escapeHtml(ethFromLbl)} → ${escapeHtml(ethToLbl)}</div>
     </div>
     <div id="rp-results"></div>`;
   const container = document.getElementById('rp-results');
@@ -3100,14 +3231,17 @@ function renderOverviewReport(container, d) {
       const h = Math.max(2, ((+x.revenue) / max) * (H - 34));
       const bx = pad + (n > 1 ? i * step : (W - bw) / 2 - pad);
       const by = H - 18 - h;
-      bars += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" rx="3" fill="#10b981"><title>${escapeHtml(x.day)}: ${formatMoney(x.revenue)}</title></rect>`;
+      const ethLbl = typeof ethShortDate === 'function' ? ethShortDate(x.day) : String(x.day).slice(5);
+      const ethFull = typeof ethDateTime === 'function' ? ethDateTime(x.day, false) : x.day;
+      bars += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" rx="3" fill="#10b981"><title>${escapeHtml(ethFull)}: ${formatMoney(x.revenue)}</title></rect>`;
       if (n <= 10 || i === 0 || i === n - 1 || i % Math.ceil(n / 6) === 0) {
-        bars += `<text x="${(bx + bw / 2).toFixed(1)}" y="${H - 5}" font-size="8" text-anchor="middle" fill="#94a3b8">${escapeHtml(String(x.day).slice(5))}</text>`;
+        bars += `<text x="${(bx + bw / 2).toFixed(1)}" y="${H - 5}" font-size="8" text-anchor="middle" fill="#94a3b8">${escapeHtml(ethLbl)}</text>`;
       }
     });
     const best = days.reduce((a, b) => (+b.revenue > +a.revenue ? b : a), days[0]);
+    const bestEth = typeof ethDateTime === 'function' ? ethDateTime(best.day, false) : best.day;
     chart = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="የቀን ሽያጭ">${bars}</svg>
-      <div style="font-size:.74rem; color:#64748b; margin-top:4px;">ከፍተኛው ቀን፡ <strong>${escapeHtml(best.day)}</strong> — ${formatMoney(best.revenue)}</div>`;
+      <div style="font-size:.74rem; color:#64748b; margin-top:4px;">ከፍተኛው ቀን፡ <strong>${escapeHtml(bestEth)}</strong> — ${formatMoney(best.revenue)}</div>`;
   }
   const chartCard = `<div style="background:#fff; border:1px solid #e2e8f0; border-radius:16px; padding:12px; margin-bottom:12px;">
       <div style="font-size:.86rem; font-weight:800; margin-bottom:8px;">የቀን ሽያጭ</div>${chart}</div>`;
@@ -3189,8 +3323,8 @@ function loadModernReport(btnEl = null) {
         <button class="btn btn-secondary btn-sm" data-preset="custom" onclick="applyModernPreset('custom', this)">ብጁ</button>
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <div class="form-group"><label class="form-label">ከ (From)</label><input type="date" id="mr-from" class="form-control" onchange="runModernReport()"></div>
-        <div class="form-group"><label class="form-label">እስከ (To)</label><input type="date" id="mr-to" class="form-control" onchange="runModernReport()"></div>
+        <div class="form-group"><label class="form-label">ከ (From) <span id="mr-eth-from-lbl" style="color:var(--primary); font-weight:700;"></span></label><input type="date" id="mr-from" class="form-control" onchange="updateEthLabels('mr'); runModernReport()"></div>
+        <div class="form-group"><label class="form-label">እስከ (To) <span id="mr-eth-to-lbl" style="color:var(--primary); font-weight:700;"></span></label><input type="date" id="mr-to" class="form-control" onchange="updateEthLabels('mr'); runModernReport()"></div>
         <div class="form-group"><label class="form-label">ምድብ (Category)</label><select id="mr-category" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ምድቦች</option>${prodCats.map((c) => `<option value="${c.id}">${escapeHtml(c.name_am)}</option>`).join('')}</select></div>
         <div class="form-group"><label class="form-label">ምግብ/ምርት (Product)</label><select id="mr-product" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ምርቶች</option>${sellable.map((p) => `<option value="${p.id}">${escapeHtml(p.name_am)}</option>`).join('')}</select></div>
         <div class="form-group"><label class="form-label">አካውንት (Account)</label><select id="mr-account" class="form-control" onchange="runModernReport()"><option value="">ሁሉም አካውንቶች</option>${(globalAccounts || []).map((a) => `<option value="${a.id}">${escapeHtml(a.name_am)}</option>`).join('')}</select></div>
@@ -3575,7 +3709,8 @@ function openEditProductModal(productId) {
   if (!p) return;
   document.getElementById('edit-prod-id').value = p.id;
   document.getElementById('edit-prod-name-am').value = p.name_am || '';
-  document.getElementById('edit-prod-name-en').value = p.name_en || '';
+  const editEn = document.getElementById('edit-prod-name-en');
+  if (editEn) editEn.value = p.name_en || '';
   const catSel = document.getElementById('edit-prod-category');
   if (catSel) {
     catSel.innerHTML = (globalCategories || []).map((c) => `<option value="${c.id}" ${Number(c.id) === Number(p.category_id) ? 'selected' : ''}>${escapeHtml(c.name_am)}</option>`).join('');
@@ -3604,7 +3739,7 @@ async function handleUpdateProduct(e) {
   const payload = {
     id: parseInt(document.getElementById('edit-prod-id').value),
     name_am: document.getElementById('edit-prod-name-am').value.trim(),
-    name_en: document.getElementById('edit-prod-name-en').value.trim(),
+    name_en: (document.getElementById('edit-prod-name-en')?.value || '').trim() || document.getElementById('edit-prod-name-am').value.trim(),
     category_id: parseInt(document.getElementById('edit-prod-category').value),
     unit: document.getElementById('edit-prod-unit').value.trim(),
     purchase_cost: parseFloat(document.getElementById('edit-prod-cost').value) || 0,
@@ -3737,8 +3872,8 @@ function loadIngredientUsageReport(btnEl = null) {
         <button type="button" class="btn btn-secondary btn-sm active" onclick="setIngPreset('month')">በዚህ ወር</button>
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <input type="date" id="ing-from" class="form-control" value="${monthStart}" onchange="runIngredientUsageReport()">
-        <input type="date" id="ing-to" class="form-control" value="${today}" onchange="runIngredientUsageReport()">
+        <div><div id="ing-eth-from-lbl" style="font-size:0.75rem; color:var(--primary); font-weight:700; margin-bottom:2px;"></div><input type="date" id="ing-from" class="form-control" value="${monthStart}" onchange="updateEthLabels('ing'); runIngredientUsageReport()"></div>
+        <div><div id="ing-eth-to-lbl" style="font-size:0.75rem; color:var(--primary); font-weight:700; margin-bottom:2px;"></div><input type="date" id="ing-to" class="form-control" value="${today}" onchange="updateEthLabels('ing'); runIngredientUsageReport()"></div>
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
         <select id="ing-filter-ingredient" class="form-control" onchange="runIngredientUsageReport()">

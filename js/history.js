@@ -29,6 +29,26 @@ function gregToEth(y, m, d) {
   const r = (jdn - 1723856) % 1461, n = (r % 365) + 365 * Math.floor(r / 1460);
   return { year: 4 * Math.floor((jdn - 1723856) / 1461) + Math.floor(r / 365) - Math.floor(r / 1460), month: Math.floor(n / 30) + 1, day: (n % 30) + 1 };
 }
+// የኢትዮጵያ ቀን -> ግሪጎሪያን (YYYY-MM-DD)
+function ethToGreg(ey, em, ed) {
+  const jdn = 1723856 + 365 * ey + Math.floor(ey / 4) + 30 * (em - 1) + (ed - 1);
+  const a = jdn + 32044;
+  const b = Math.floor((4 * a + 3) / 146097);
+  const c = a - Math.floor((146097 * b) / 4);
+  const d = Math.floor((4 * c + 3) / 1461);
+  const e = c - Math.floor((1461 * d) / 4);
+  const m = Math.floor((5 * e + 2) / 153);
+  const day = e - Math.floor((153 * m + 2) / 5) + 1;
+  const month = m + 3 - 12 * Math.floor(m / 10);
+  const year = 100 * b + d - 4800 + Math.floor(m / 10);
+  return year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+}
+function ethShortDate(s) {
+  const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(s || '');
+  const e = gregToEth(+m[1], +m[2], +m[3]);
+  return `${ETH_MONTHS[e.month - 1].slice(0, 3)} ${e.day}`;
+}
 // "2026-12-15 15:25:00" -> "ታኅሣሥ 6 2019 · 03:25 PM"
 function ethDateTime(s, withTime = true) {
   const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);

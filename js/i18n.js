@@ -25,7 +25,7 @@ const I18N = {
       navReceiving: 'እቃ መረከቢያ',
       navFoodRecipe: 'የምግብ ማገናኛ',
       navFoodRecipeShort: 'ማገናኛ',
-      navStock: 'ክምችት',
+      navStock: 'የመጋዘን ዝርዝር እና ዋጋ',
       navWithdrawals: 'ገንዘብ መውጣት',
       navExpenses: 'ወጪዎች',
       navSuppliers: 'አቅራቢዎች',
