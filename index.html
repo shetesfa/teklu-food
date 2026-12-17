@@ -607,14 +607,14 @@
       <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
         <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-main);" data-i18n="foodRecipeTitle">የምግብ ማገናኛ እና ማዘጋጃ</h3>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button class="btn btn-secondary btn-sm" onclick="openProduceModal()">🥖 ምርት አዘጋጅ / ጋግር</button>
+          <button class="btn btn-secondary btn-sm" onclick="openProduceModal()">🥖 ግብዓት አዘጋጅ / ጋግር</button>
           <button class="btn btn-primary btn-sm" onclick="openNewFoodModal()" data-i18n="createNewRecipe">+ አዲስ ምግብ አገናኝ</button>
         </div>
       </div>
 
       <div class="card" style="padding:10px; background:var(--primary-soft); border-color:var(--primary-border);">
         <p style="font-size:0.8rem; color:var(--primary-dark); line-height:1.4;">
-          <strong>የምግብና የምርት አዘገጃጀት መርህ፡</strong> ጥሬ እቃዎችን (ጤፍ፣ ሽንኩርት፣ ዘይት...) በሬሲፒ ያገናኙ። <strong>«🥖 ምርት አዘጋጅ / ጋግር»</strong> በመጠቀም (ለምሳሌ 60 እንጀራ ሲጋገር 10 ኪሎ ጤፍ) ጥሬ እቃው በራስ-ሰር ቀንሶ የተዘጋጀው ምርት ወደ ክምችት ይጨመራል!
+          <strong>የምግብና የምርት አዘገጃጀት መርህ፡</strong> ጥሬ እቃዎችን (ጤፍ፣ ሽንኩርት፣ ዘይት...) ያገናኙ። የሚሸጥ ምግብ (ፍርፍር) ሲሸጥ ግብዓቱ በራስ-ሰር ይቀንሳል። ግብዓት የሆነ ምርት (እንጀራ) ሲጋገር <strong>«🥖 ግብዓት አዘጋጅ / ጋግር»</strong> ይጠቀሙ (ለምሳሌ 60 እንጀራ ሲጋገር 10 ኪሎ ጤፍ)፤ ጤፉ ቀንሶ እንጀራው ወደ ክምችት ይጨመራል!
         </p>
       </div>
 
@@ -1741,11 +1741,11 @@
   </div>
 
 
-  <!-- ሞዳል: ምርት ማዘጋጀት / መጋገር (Production Batch: ለምሳሌ ጤፍ -> እንጀራ) -->
+  <!-- ሞዳል: ግብዓት ማዘጋጀት / መጋገር (Ingredient Production: ለምሳሌ ጤፍ -> እንጀራ) -->
   <div id="modal-produce-batch" class="modal-overlay">
     <div class="modal-sheet">
       <div class="modal-header">
-        <h3 class="modal-title">🥖 ምርት ማዘጋጀት / መጋገር (Production)</h3>
+        <h3 class="modal-title">🥖 ግብዓት ማዘጋጀት / መጋገር</h3>
         <button class="modal-close" onclick="closeModal('modal-produce-batch')">&times;</button>
       </div>
       <form onsubmit="handleProduceBatch(event)">
@@ -1753,7 +1753,7 @@
           ለምሳሌ <strong>እንጀራ</strong> ከ<strong>ጤፍ</strong> ጋር በሬሲፒ ከተገናኘ (1 ኪሎ ጤፍ = 6 እንጀራ → 0.167 ኪሎ/እንጀራ)፣ የተጋገረውን ብዛት ሲያስገቡ ጤፉ በራስ-ሰር ከክምችት ቀንሶ እንጀራው ይጨመራል።
         </p>
         <div class="form-group">
-          <label class="form-label">የሚዘጋጀው / የሚጋገረው ምርት *</label>
+          <label class="form-label">የሚዘጋጀው ግብዓት *</label>
           <select id="prod-batch-product" class="form-control" required onchange="updateProducePreview()"></select>
         </div>
         <div class="form-group">

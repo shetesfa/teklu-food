@@ -294,7 +294,8 @@ if ($action === 'delete') {
 }
 
 
-// 4. ምርት ማዘጋጀት / መጋገር (Production / Batch Conversion: ለምሳሌ ጤፍ -> እንጀራ)
+// 4. ግብዓት ማዘጋጀት / መጋገር (Ingredient Production: ለምሳሌ ጤፍ -> እንጀራ)
+// የሚሸጡ ምግቦች (sale) ወደ ክምችት አይዘጋጁም — በሽያጭ ጊዜ ግብዓታቸው ይቀንሳል።
 if ($action === 'produce') {
     require_daily_worker($user);
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -311,11 +312,14 @@ if ($action === 'produce') {
         send_error('እባክዎ የሚዘጋጀውን ምርት እና ትክክለኛ መጠን ያስገቡ');
     }
 
-    $stmtProd = $pdo->prepare("SELECT id, name_am, unit, purchase_cost FROM products WHERE id = :id AND is_active = 1");
+    $stmtProd = $pdo->prepare("SELECT id, name_am, unit, purchase_cost, product_kind FROM products WHERE id = :id AND is_active = 1");
     $stmtProd->execute([':id' => $product_id]);
     $prod = $stmtProd->fetch();
     if (!$prod) {
         send_error('ምርቱ አልተገኘም', 404);
+    }
+    if (($prod['product_kind'] ?? 'ingredient') !== 'ingredient') {
+        send_error('ይህ የሚሸጥ ምግብ ነው፤ ወደ ክምችት አይዘጋጅም — በሽያጭ ጊዜ ግብዓቱ በራስ-ሰር ይቀንሳል');
     }
 
     $stmtRec = $pdo->prepare("
