@@ -31,7 +31,8 @@ if ($action === 'list') {
             p.*,
             c.name_en as category_name_en,
             c.name_am as category_name_am,
-            COALESCE((SELECT SUM(sl.quantity) FROM stock_levels sl WHERE sl.product_id = p.id), 0) as total_stock
+            COALESCE((SELECT SUM(sl.quantity) FROM stock_levels sl WHERE sl.product_id = p.id), 0) as total_stock,
+            EXISTS (SELECT 1 FROM recipes r WHERE r.parent_product_id = p.id) as has_recipe
         FROM products p
         JOIN categories c ON p.category_id = c.id
         WHERE p.is_active = 1
@@ -63,6 +64,7 @@ if ($action === 'list') {
         $p['selling_price'] = (float)$p['selling_price'];
         $p['min_stock_level'] = (float)$p['min_stock_level'];
         $p['is_low_stock'] = ($p['min_stock_level'] > 0 && $p['total_stock'] <= $p['min_stock_level']);
+        $p['has_recipe'] = (int)($p['has_recipe'] ?? 0);
     }
 
     $categories = $pdo->query("SELECT * FROM categories WHERE type = 'product' ORDER BY name_am ASC")->fetchAll();

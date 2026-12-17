@@ -18,6 +18,16 @@ function productKindOf(p) {
   // የድሮ cached ረድፎች kind የላቸውም — በመሸጫ ዋጋ ይለያሉ
   return ((parseFloat(p && p.selling_price) || 0) > 0) ? 'sale' : 'ingredient';
 }
+
+// prod-v14: ሬሲፒ ያለው ምግብ ምድቡ ምንም ይሁን በሽያጭ ጊዜ ይዘጋጃል — ክምችት 0
+// ስለሆነ POS መከልከል የለበትም (ፍርፍር በምድብ 2 ተመዝግቦ POS ላይ ተከልክሎ ነበር)
+function isRecipeDish(p) {
+  if (!p) return false;
+  if (parseInt(p.category_id, 10) === 4) return true;
+  if (parseInt(p.has_recipe, 10) === 1) return true;
+  // offline/cached ረድፎች has_recipe ላይኖራቸው ይችላል — ከሬሲፒ ዝርዝሩ አረጋግጥ
+  return (globalFoodRecipes || []).some((f) => parseInt(f.id, 10) === parseInt(p.id, 10) && (f.ingredients || []).length > 0);
+}
 let globalAvailableIngredients = []; // from recipes.php list (raw materials + current stock)
 let globalExpenseCategories = []; // from expenses.php list (type='expense')
 let productsLoadError = false; // products.php list failed — lists show an error, not a fake "0"
@@ -562,7 +572,7 @@ function renderPosProducts() {
     if ((parseFloat(p.selling_price) || 0) <= 0) return false;
 
     if (posCurrentCategory === 'all') return true;
-    if (posCurrentCategory === 'food') return p.category_id === 4;
+    if (posCurrentCategory === 'food') return isRecipeDish(p);
     if (posCurrentCategory === 'packaged') return p.category_id === 2;
     if (posCurrentCategory === 'beverage') return p.category_id === 3;
     return true;
@@ -575,8 +585,8 @@ function renderPosProducts() {
 
   let html = '';
   filtered.forEach((p) => {
-    const isOutOfStock = p.category_id !== 4 && p.total_stock <= 0;
-    const stockText = p.category_id === 4 ? 'በሬሲፒ የሚዘጋጅ' : `ክምችት: ${p.total_stock} ${p.unit}`;
+    const isOutOfStock = !isRecipeDish(p) && p.total_stock <= 0;
+    const stockText = isRecipeDish(p) ? 'በሬሲፒ የሚዘጋጅ' : `ክምችት: ${p.total_stock} ${p.unit}`;
 
     html += `
       <div class="pos-prod-card ${isOutOfStock ? 'out-of-stock' : ''}" onclick="addToCart(${p.id})">
@@ -618,7 +628,7 @@ async function refreshPosProducts() {
 function addToCart(productId) {
   const prod = globalProducts.find((p) => p.id === productId);
   if (!prod) return;
-  if (parseInt(prod.category_id) !== 4 && parseFloat(prod.total_stock || 0) <= 0) {
+  if (!isRecipeDish(prod) && parseFloat(prod.total_stock || 0) <= 0) {
     return;
   }
 
@@ -1669,10 +1679,11 @@ function renderFoodRecipes(foods) {
 }
 
 // MySQL FLOAT values (e.g. 0.2) come back as 0.20000000298023224 — round
-// quantities to 3 decimals wherever they are shown or put in a form field.
+// quantities to 6 decimals wherever they are shown or put in a form field
+// (0.166667 teff-per-injera must survive an edit round-trip, prod-v14).
 function fmtQty(v) {
   const n = parseFloat(v);
-  return Number.isFinite(n) ? parseFloat(n.toFixed(3)) : v;
+  return Number.isFinite(n) ? parseFloat(n.toFixed(6)) : v;
 }
 
 function addRecipeIngredientRow(selectedIngId = '', qty = '') {
@@ -1693,7 +1704,7 @@ function addRecipeIngredientRow(selectedIngId = '', qty = '') {
       <select class="form-control rcp-ing-select" style="flex:2;" onchange="calculateRecipeProfit()">
         ${ingOptions}
       </select>
-      <input type="number" class="form-control rcp-ing-qty" placeholder="መጠን" step="0.001" style="flex:1;" value="${fmtQty(qty)}" oninput="calculateRecipeProfit()">
+      <input type="number" class="form-control rcp-ing-qty" placeholder="መጠን" step="any" min="0" style="flex:1;" value="${fmtQty(qty)}" oninput="calculateRecipeProfit()">
       <button type="button" class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="document.getElementById('${rowId}').remove(); calculateRecipeProfit();">ሰርዝ</button>
     </div>
   `;
