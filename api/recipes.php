@@ -368,6 +368,17 @@ if ($action === 'produce') {
     try {
         $pdo->beginTransaction();
 
+        // በተመሳሳይ ሰዓት ሁለት ጥያቄ ክምችቱን እንዳያሳልፍ ረድፎቹን ቆልፎ እንደገና ማረጋገጥ
+        $stmtLockStock = $pdo->prepare("SELECT COALESCE(SUM(quantity),0) FROM stock_levels WHERE product_id = :pid FOR UPDATE");
+        foreach ($ingredients as $ing) {
+            $needed = round((float)$ing['quantity_needed'] * $qty_produced, 3);
+            $stmtLockStock->execute([':pid' => (int)$ing['ingredient_product_id']]);
+            if ((float)$stmtLockStock->fetchColumn() + 0.0001 < $needed) {
+                $pdo->rollBack();
+                send_error("በቂ ጥሬ እቃ የለም፦ {$ing['ing_name']}");
+            }
+        }
+
         foreach ($ingredients as $ing) {
             $ingId = (int)$ing['ingredient_product_id'];
             $needed = round((float)$ing['quantity_needed'] * $qty_produced, 3);

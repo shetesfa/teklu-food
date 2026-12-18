@@ -469,6 +469,14 @@ if ($action === 'cancel') {
 
     $pdo->beginTransaction();
     try {
+        // ድርብ ስረዛን ለመከላከል ረድፉን ቆልፎ ሁኔታውን እንደገና ማረጋገጥ
+        $stmtLock = $pdo->prepare("SELECT status FROM sales WHERE id = :id FOR UPDATE");
+        $stmtLock->execute([':id' => $sale_id]);
+        if ($stmtLock->fetchColumn() === 'cancelled') {
+            $pdo->rollBack();
+            send_error('ይህ ሽያጭ አስቀድሞ ተሰርዟል');
+        }
+
         // የሽያጩን እቃዎች ማምጣት
         $stmtItems = $pdo->prepare("SELECT * FROM sale_items WHERE sale_id = :sid");
         $stmtItems->execute([':sid' => $sale_id]);
