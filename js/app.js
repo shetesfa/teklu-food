@@ -172,8 +172,16 @@ function initAppLayout() {
   }
   // የመነሻ ዳታዎችን መጫን
   loadInitialData();
-  // መግቢያ በኋላ: worker ወደ POS ይገባል፤ admin/super_admin ወደ ዳሽቦርድ
-  if (['super_admin', 'admin'].includes(currentRole())) {
+  // መግቢያ/Refresh በኋላ: ቀድሞ የነበሩበት ገጽ ካለ እዚያው ይቆያሉ፤ ከሌለ worker ወደ POS፣ admin ወደ ዳሽቦርድ
+  const hashPage = (window.location.hash || '').replace(/^#/, '');
+  let savedPage = '';
+  try { savedPage = sessionStorage.getItem('teklu_active_page') || ''; } catch (e) {}
+  let restorePage = (hashPage && document.getElementById(hashPage)) ? hashPage
+    : (savedPage && document.getElementById(savedPage) ? savedPage : '');
+  if (restorePage === 'page-supplier-details') restorePage = 'page-suppliers';
+  if (restorePage && restorePage !== 'page-dashboard') {
+    switchPage(restorePage);
+  } else if (['super_admin', 'admin'].includes(currentRole())) {
     loadDashboard('today');
   } else {
     switchPage('page-pos');
@@ -336,6 +344,10 @@ function switchPage(pageId, btnEl) {
   if (target) {
     target.classList.add('active');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    try { sessionStorage.setItem('teklu_active_page', pageId); } catch (e) {}
+    if (window.location.hash !== '#' + pageId) {
+      try { history.replaceState(null, '', '#' + pageId); } catch (e) {}
+    }
   }
 
   // የታችኛው እና የጎን አሰሳ አዝራሮችን ማመሳሰል
@@ -343,6 +355,9 @@ function switchPage(pageId, btnEl) {
 
   if (btnEl) {
     btnEl.classList.add('active');
+  } else {
+    document.querySelectorAll(`.bottom-nav .nav-item[onclick*="'${pageId}'"], .sidebar-nav .sidebar-link[onclick*="'${pageId}'"]`)
+      .forEach((b) => b.classList.add('active'));
   }
 
   // ገጹ ሲቀየር ተዛማጅ ዳታ ማደስ
