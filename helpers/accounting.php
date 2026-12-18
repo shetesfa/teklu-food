@@ -389,7 +389,7 @@ function apply_supplier_payment_to_purchases(PDO $pdo, int $supplier_id, float $
 
     $stmtUpd = $pdo->prepare("
         UPDATE purchases
-        SET paid_amount = :paid, unpaid_balance = :unpaid, payment_status = :status, updated_at = NOW()
+        SET paid_amount = :paid, unpaid_balance = :unpaid, payment_status = :status
         WHERE id = :id
     ");
 
