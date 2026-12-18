@@ -34,14 +34,15 @@ function buildCardQrUrl(qrToken) {
 function extractQrToken(rawText) {
   const text = String(rawText || '').trim();
   if (!text) return '';
+  let candidate = text;
   try {
     if (text.startsWith('http://') || text.startsWith('https://')) {
       const u = new URL(text);
       const t = u.searchParams.get('token');
-      if (t) return t.trim();
+      if (t) candidate = t.trim();
     }
   } catch (e) {}
-  return text;
+  return /^TFHQR_[a-f0-9]{16,}$/i.test(candidate) ? candidate : '';
 }
 
 // =========================================================================
