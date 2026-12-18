@@ -1,6 +1,6 @@
 <?php
 /**
- * Teklu Food — Production-Readiness Audit Regression Tests
+ * Teklu Food — Production-Readiness Audit Regression & Concurrency Tests
  * Runs ONLY against an isolated TEST database (DB_NAME must contain 'test').
  */
 
@@ -9,6 +9,38 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
     exit('Forbidden: CLI only');
+}
+
+// Worker subprocess mode for concurrency race test
+if (isset($argv[1]) && $argv[1] === '--race-worker') {
+    require_once __DIR__ . '/../config/db.php';
+    if (!defined('DB_NAME') || stripos(DB_NAME, 'test') === false) {
+        exit(2);
+    }
+    require_once __DIR__ . '/../helpers/accounting.php';
+    $accId = (int)($argv[2] ?? 0);
+    $amt   = (float)($argv[3] ?? 0);
+    $pdo = get_db_connection();
+    $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare("SELECT current_balance FROM financial_accounts WHERE id = :id FOR UPDATE");
+        $st->execute([':id' => $accId]);
+        $bal = (float)$st->fetchColumn();
+        usleep(120000); // 120ms overlap window to force contention
+        if ($bal < $amt) {
+            $pdo->rollBack();
+            echo "REJECTED\n";
+            exit(0);
+        }
+        record_payment($pdo, 'expense', 'race-' . bin2hex(random_bytes(6)), $accId, $amt, date('Y-m-d H:i:s'), 'Race test', 1, false);
+        $pdo->commit();
+        echo "COMMITTED\n";
+        exit(0);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        echo "ERROR:" . $e->getMessage() . "\n";
+        exit(1);
+    }
 }
 
 require_once __DIR__ . '/../config/db.php';
@@ -104,10 +136,55 @@ try {
 }
 audit_assert('Over-stock deduction throws exception and rolls back', $overStockBlocked);
 
-// Cleanup test product
 $pdo->prepare("DELETE FROM stock_movements WHERE product_id = :p")->execute([':p' => $mlProdId]);
 $pdo->prepare("DELETE FROM stock_levels WHERE product_id = :p")->execute([':p' => $mlProdId]);
 $pdo->prepare("DELETE FROM products WHERE id = :p")->execute([':p' => $mlProdId]);
+
+// 5. Photo URL validation pattern matches api/cards.php
+$photoPattern = '/^uploads\/customers\/cust-[a-f0-9]+\.(jpg|png|webp)$/';
+audit_assert('Valid customer photo path accepted', (bool)preg_match($photoPattern, 'uploads/customers/cust-0123456789abcdef.jpg'));
+audit_assert('Path traversal photo path rejected', !(bool)preg_match($photoPattern, '../../config/db.php'));
+audit_assert('External URL photo path rejected', !(bool)preg_match($photoPattern, 'https://evil.com/a.jpg'));
+audit_assert('PHP script photo path rejected', !(bool)preg_match($photoPattern, 'uploads/customers/cust-0123456789abcdef.php'));
+
+// 6. Concurrent FOR UPDATE race test: 2 parallel workers each try to spend 80 ETB from 100 ETB account
+$raceCode = 'race_' . bin2hex(random_bytes(3));
+$pdo->prepare("
+    INSERT INTO financial_accounts (uuid, code, name_en, name_am, current_balance, is_active)
+    VALUES (:u, :c, 'Race Account', 'የሙከራ አካውንት', 100.00, 1)
+")->execute([':u' => 'acc-' . $raceCode, ':c' => $raceCode]);
+$raceAccId = (int)$pdo->lastInsertId();
+
+$phpBin = PHP_BINARY;
+$script = __FILE__;
+$cmd = escapeshellarg($phpBin) . ' ' . escapeshellarg($script) . ' --race-worker ' . $raceAccId . ' 80';
+$env = null; // inherit parent env (includes SystemRoot + DB_NAME=teklu_test_db)
+$descs = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+
+$p1 = proc_open($cmd, $descs, $pipes1, __DIR__, $env);
+$p2 = proc_open($cmd, $descs, $pipes2, __DIR__, $env);
+fclose($pipes1[0]); fclose($pipes2[0]);
+$out1 = trim((string)stream_get_contents($pipes1[1]));
+$out2 = trim((string)stream_get_contents($pipes2[1]));
+fclose($pipes1[1]); fclose($pipes1[2]);
+fclose($pipes2[1]); fclose($pipes2[2]);
+proc_close($p1);
+proc_close($p2);
+
+$stBal = $pdo->prepare("SELECT current_balance FROM financial_accounts WHERE id = :id");
+$stBal->execute([':id' => $raceAccId]);
+$finalBal = (float)$stBal->fetchColumn();
+
+$outcomes = [$out1, $out2];
+sort($outcomes);
+audit_assert(
+    'Concurrent FOR UPDATE prevents overspending (1 committed, 1 rejected, balance=20.00)',
+    $outcomes === ['COMMITTED', 'REJECTED'] && abs($finalBal - 20.00) < 0.01,
+    "out1={$out1}, out2={$out2}, finalBal={$finalBal}"
+);
+
+$pdo->prepare("DELETE FROM payments WHERE account_id = :id")->execute([':id' => $raceAccId]);
+$pdo->prepare("DELETE FROM financial_accounts WHERE id = :id")->execute([':id' => $raceAccId]);
 
 echo "\nAudit Regression Summary: {$pass} passed, {$fail} failed.\n";
 exit($fail > 0 ? 1 : 0);
