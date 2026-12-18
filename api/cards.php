@@ -212,6 +212,12 @@ if ($action === 'upload_photo') {
         send_error('የፎቶው መጠን ከ 5MB መብለጥ የለበትም');
     }
 
+    // ይዘቱ በእርግጥ ፎቶ መሆኑን ያረጋግጣል (ሐሰተኛ ፋይል እንዳይገባ)
+    $info = @getimagesizefromstring($raw);
+    if ($info === false || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
+        send_error('ትክክለኛ የፎቶ ፋይል (JPG, PNG, WEBP) ይምረጡ');
+    }
+
     $uploadDir = __DIR__ . '/../uploads/customers';
     if (!is_dir($uploadDir)) {
         mkdir($uploadDir, 0775, true);
