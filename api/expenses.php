@@ -72,11 +72,64 @@ if ($action === 'list') {
     $categories = $pdo->query("SELECT * FROM categories WHERE type = 'expense'")->fetchAll();
     $accounts = $pdo->query("SELECT * FROM financial_accounts WHERE is_active = 1")->fetchAll();
 
+    // የእቃ ግዢ እና የአቅራቢ ክፍያዎች (Purchases & Supplier Payments) — ከስራ ማስኬጃ ወጪ ተለይተው እንዲታዩ
+    $ppSql = "
+        SELECT
+            p.id,
+            p.uuid,
+            p.transaction_type,
+            p.reference_id,
+            p.amount,
+            p.payment_date,
+            p.notes,
+            fa.name_am as account_name_am,
+            fa.code as account_code,
+            u.full_name as created_by_name,
+            sup.name as supplier_name,
+            pur.grand_total as purchase_total,
+            pur.unpaid_balance as purchase_unpaid
+        FROM payments p
+        JOIN financial_accounts fa ON p.account_id = fa.id
+        JOIN users u ON p.created_by = u.id
+        LEFT JOIN purchases pur ON p.transaction_type = 'purchase' AND p.reference_id = pur.uuid
+        LEFT JOIN contacts sup ON pur.supplier_id = sup.id
+        WHERE p.transaction_type IN ('purchase', 'supplier_payment')
+    ";
+    $ppParams = [];
+    if ($account_id) {
+        $ppSql .= " AND p.account_id = :acc_id";
+        $ppParams[':acc_id'] = $account_id;
+    }
+    if ($start_date && $end_date) {
+        $ppSql .= " AND DATE(p.payment_date) BETWEEN :sd AND :ed";
+        $ppParams[':sd'] = $start_date;
+        $ppParams[':ed'] = $end_date;
+    }
+    if (!empty($search)) {
+        $ppSql .= " AND (p.notes LIKE :srch OR sup.name LIKE :srch OR fa.name_am LIKE :srch)";
+        $ppParams[':srch'] = '%' . $search . '%';
+    }
+    $ppSql .= " ORDER BY p.payment_date DESC, p.id DESC LIMIT 100";
+    $ppStmt = $pdo->prepare($ppSql);
+    $ppStmt->execute($ppParams);
+    $purchasePayments = $ppStmt->fetchAll();
+
+    $totalPurchasePaid = 0.0;
+    foreach ($purchasePayments as &$pp) {
+        $pp['amount'] = (float)$pp['amount'];
+        if ($pp['purchase_total'] !== null) $pp['purchase_total'] = (float)$pp['purchase_total'];
+        if ($pp['purchase_unpaid'] !== null) $pp['purchase_unpaid'] = (float)$pp['purchase_unpaid'];
+        $totalPurchasePaid += $pp['amount'];
+    }
+    unset($pp);
+
     send_success('የወጪዎች ዝርዝር', [
-        'expenses'       => $expenses,
-        'total_expenses' => round($totalExpenses, 2),
-        'categories'     => $categories,
-        'accounts'       => $accounts
+        'expenses'            => $expenses,
+        'total_expenses'      => round($totalExpenses, 2),
+        'purchase_payments'   => $purchasePayments,
+        'total_purchase_paid' => round($totalPurchasePaid, 2),
+        'categories'          => $categories,
+        'accounts'            => $accounts
     ]);
 }
 
@@ -91,6 +144,7 @@ if ($action === 'create') {
     $account_id = (int)($data['account_id'] ?? 0);
     $amount = (float)($data['amount'] ?? 0.0);
     $expense_date = $data['expense_date'] ?? date('Y-m-d H:i:s');
+    assert_day_not_closed($pdo, $expense_date);
     $description = trim($data['description'] ?? '');
 
     if ($category_id <= 0 || $account_id <= 0 || $amount <= 0 || empty($description)) {
@@ -154,6 +208,45 @@ if ($action === 'create') {
     } catch (Exception $e) {
         $pdo->rollBack();
         send_error('ወጪውን መመዝገብ አልተሳካም: ' . $e->getMessage());
+    }
+}
+
+
+// 3. ወጪ መሰረዝ (Delete Expense & Refund Account Balance) — Admin ብቻ
+if ($action === 'delete') {
+    require_admin($user);
+    $data = get_request_data();
+    $id = (int)($data['id'] ?? 0);
+    if ($id <= 0) {
+        send_error('የወጪ መለያ አልተገለጸም');
+    }
+    $stmt = $pdo->prepare("SELECT * FROM expenses WHERE id = :id");
+    $stmt->execute([':id' => $id]);
+    $exp = $stmt->fetch();
+    if (!$exp) {
+        send_error('ወጪው አልተገኘም', 404);
+    }
+    assert_day_not_closed($pdo, (string)$exp['expense_date']);
+    $pdo->beginTransaction();
+    try {
+        record_payment(
+            $pdo,
+            'expense',
+            $exp['uuid'] . '-rev',
+            (int)$exp['account_id'],
+            (float)$exp['amount'],
+            date('Y-m-d H:i:s'),
+            'የተሰረዘ ወጪ ተመላሽ: ' . $exp['description'],
+            $user['id'],
+            true // ተመላሽ ስለሆነ ወደ አካውንቱ ይመለሳል
+        );
+        $pdo->prepare("DELETE FROM expenses WHERE id = :id")->execute([':id' => $id]);
+        $pdo->commit();
+        log_audit($user['id'], 'EXPENSE_DELETE', 'expenses', (string)$id, $exp, null);
+        send_success('ወጪው ተሰርዟል፤ ገንዘቡ ወደ አካውንቱ ተመልሷል');
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        send_error('ወጪውን መሰረዝ አልተሳካም: ' . $e->getMessage());
     }
 }
 

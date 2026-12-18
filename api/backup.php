@@ -21,7 +21,8 @@ if ($action === 'export_json') {
         'users', 'categories', 'stock_locations', 'products', 'recipes',
         'financial_accounts', 'contacts', 'stock_levels', 'stock_movements',
         'purchases', 'purchase_items', 'sales', 'sale_items', 'payments',
-        'expenses', 'withdrawals', 'daily_closings', 'audit_logs', 'devices'
+        'expenses', 'withdrawals', 'daily_closings', 'audit_logs', 'devices',
+        'customer_cards', 'card_transactions', 'card_security_alerts'
     ];
 
     $backupData = [
@@ -33,7 +34,12 @@ if ($action === 'export_json') {
 
     foreach ($tables as $tbl) {
         $stmt = $pdo->query("SELECT * FROM `$tbl`");
-        $backupData['tables'][$tbl] = $stmt->fetchAll();
+        $rows = $stmt->fetchAll();
+        if ($tbl === 'users') {
+            foreach ($rows as &$row) { unset($row['password_hash']); }
+            unset($row);
+        }
+        $backupData['tables'][$tbl] = $rows;
     }
 
     log_audit($user['id'], 'BACKUP_EXPORT', 'system', 'all');

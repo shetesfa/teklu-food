@@ -6,6 +6,10 @@
 
 declare(strict_types=1);
 
+// ⚠ CLI ብቻ — በድር አሳሽ ቢጠራ ዳታ ይሰርዛል (web access blocked)
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit('Forbidden: CLI only'); }
+
+
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../helpers/auth.php';
 require_once __DIR__ . '/../helpers/accounting.php';

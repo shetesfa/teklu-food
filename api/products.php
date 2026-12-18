@@ -31,7 +31,8 @@ if ($action === 'list') {
             p.*,
             c.name_en as category_name_en,
             c.name_am as category_name_am,
-            COALESCE((SELECT SUM(sl.quantity) FROM stock_levels sl WHERE sl.product_id = p.id), 0) as total_stock
+            COALESCE((SELECT SUM(sl.quantity) FROM stock_levels sl WHERE sl.product_id = p.id), 0) as total_stock,
+            EXISTS (SELECT 1 FROM recipes r WHERE r.parent_product_id = p.id) as has_recipe
         FROM products p
         JOIN categories c ON p.category_id = c.id
         WHERE p.is_active = 1
@@ -63,6 +64,7 @@ if ($action === 'list') {
         $p['selling_price'] = (float)$p['selling_price'];
         $p['min_stock_level'] = (float)$p['min_stock_level'];
         $p['is_low_stock'] = ($p['min_stock_level'] > 0 && $p['total_stock'] <= $p['min_stock_level']);
+        $p['has_recipe'] = (int)($p['has_recipe'] ?? 0);
     }
 
     $categories = $pdo->query("SELECT * FROM categories WHERE type = 'product' ORDER BY name_am ASC")->fetchAll();
@@ -73,9 +75,10 @@ if ($action === 'list') {
     ]);
 }
 
-// 2. አዲስ ምርት ወይም ጥሬ ዕቃ መመዝገብ (Register Product / Raw Material) — Admin ብቻ
+// 2. አዲስ ምርት መመዝገብ (Register Product) — admin + worker
+// product_kind: 'sale' (የሽያጭ ምርት) ወይም 'ingredient' (የግብዓት ጥሬ እቃ)
 if ($action === 'create') {
-    if (!check_permission($user, 'products_manage')) {
+    if (!check_permission($user, 'products_create')) {
         send_error('ምርት ለመመዝገብ ፈቃድ የለዎትም', 403);
     }
     $data = get_request_data();
@@ -88,6 +91,14 @@ if ($action === 'create') {
     $unit = trim($data['unit'] ?? 'piece');
     $purchase_cost = (float)($data['purchase_cost'] ?? 0.0);
     $selling_price = (float)($data['selling_price'] ?? 0.0);
+    $product_kind = in_array($data['product_kind'] ?? '', ['sale', 'ingredient'], true)
+        ? $data['product_kind'] : 'ingredient';
+    if ($product_kind === 'sale' && $selling_price <= 0) {
+        send_error('የሽያጭ ምርት የመሸጫ ዋጋ ማስገባት አለበት');
+    }
+    if ($product_kind === 'ingredient') {
+        $selling_price = 0.0;
+    }
     $min_stock_level = (float)($data['min_stock_level'] ?? 0.0);
     $opening_stock = (float)($data['opening_stock'] ?? 0.0);
     $has_expiry = !empty($data['has_expiry']) ? 1 : 0;
@@ -104,10 +115,10 @@ if ($action === 'create') {
         $stmt = $pdo->prepare("
             INSERT INTO products (
                 uuid, name_en, name_am, category_id, unit, purchase_cost, production_cost,
-                selling_price, min_stock_level, source, has_expiry, is_active, created_at
+                selling_price, product_kind, min_stock_level, source, has_expiry, is_active, created_at
             ) VALUES (
                 :uuid, :name_en, :name_am, :cat_id, :unit, :pcost, 0.00,
-                :sprice, :min_stock, 'company', :has_exp, 1, NOW()
+                :sprice, :kind, :min_stock, 'company', :has_exp, 1, NOW()
             )
         ");
         $stmt->execute([
@@ -118,6 +129,7 @@ if ($action === 'create') {
             ':unit'      => $unit,
             ':pcost'     => $purchase_cost,
             ':sprice'    => $selling_price,
+            ':kind'      => $product_kind,
             ':min_stock' => $min_stock_level,
             ':has_exp'   => $has_expiry
         ]);
@@ -165,16 +177,29 @@ if ($action === 'update') {
     $unit = trim($data['unit'] ?? 'piece');
     $purchase_cost = (float)($data['purchase_cost'] ?? 0.0);
     $selling_price = (float)($data['selling_price'] ?? 0.0);
+    $product_kind = in_array($data['product_kind'] ?? '', ['sale', 'ingredient'], true)
+        ? $data['product_kind'] : 'ingredient';
+    if ($product_kind === 'sale' && $selling_price <= 0) {
+        send_error('የሽያጭ ምርት የመሸጫ ዋጋ ማስገባት አለበት');
+    }
+    if ($product_kind === 'ingredient') {
+        $selling_price = 0.0;
+    }
     $min_stock_level = (float)($data['min_stock_level'] ?? 0.0);
 
     if ($id <= 0 || empty($name_am) || $category_id <= 0) {
         send_error('ትክክለኛ የምርት መረጃ ያስገቡ');
     }
 
+    $stmtOld = $pdo->prepare("SELECT name_am, name_en, category_id, unit, purchase_cost, selling_price, product_kind, min_stock_level FROM products WHERE id = :id");
+    $stmtOld->execute([':id' => $id]);
+    $old_product = $stmtOld->fetch() ?: null;
+
     $stmt = $pdo->prepare("
         UPDATE products
         SET name_am = :name_am, name_en = :name_en, category_id = :cat_id,
             unit = :unit, purchase_cost = :pcost, selling_price = :sprice,
+            product_kind = :kind,
             min_stock_level = :min_stock, updated_at = NOW()
         WHERE id = :id
     ");
@@ -185,11 +210,12 @@ if ($action === 'update') {
         ':unit'      => $unit,
         ':pcost'     => $purchase_cost,
         ':sprice'    => $selling_price,
+        ':kind'      => $product_kind,
         ':min_stock' => $min_stock_level,
         ':id'        => $id
     ]);
 
-    log_audit($user['id'], 'PRODUCT_UPDATE', 'products', (string)$id, null, $data);
+    log_audit($user['id'], 'PRODUCT_UPDATE', 'products', (string)$id, $old_product, $data);
     send_success('የምርቱ መረጃ ተሻሽሏል');
 }
 
@@ -239,6 +265,48 @@ if ($action === 'delete') {
     send_success('ምርቱ ተሰርዟል');
 }
 
+// 4b. ፈጣን ምርት መቀበያ (Quick Receive) — ማንኛውም ሠራተኛ፤ ክምችት ይጨምራል፣ ምንጩ ይመዘገባል
+if ($action === 'receive_stock') {
+    if (!check_permission($user, 'receiving')) {
+        send_error('ምርት ለመቀበል ፈቃድ የለዎትም', 403);
+    }
+    $data = get_request_data();
+    $product_id = (int)($data['product_id'] ?? 0);
+    $quantity = (float)($data['quantity'] ?? 0.0);
+    $source = $data['source'] ?? '';
+    $custom = trim((string)($data['custom_source'] ?? ''));
+    $notes = trim((string)($data['notes'] ?? ''));
+    $sources = ['farm' => 'ከፋርም የተላከ', 'purchase' => 'የተገዛ', 'other' => 'ሌላ'];
+    if ($product_id <= 0 || $quantity <= 0 || !isset($sources[$source])) {
+        send_error('እባክዎ ምርት፣ ትክክለኛ መጠን እና ምንጭ ያስገቡ');
+    }
+    if ($quantity > 1000000) { send_error('መጠኑ ትክክል አይደለም'); }
+    if ($source === 'other' && $custom === '') { send_error('ምንጩን ያስገቡ'); }
+    $stmtP = $pdo->prepare('SELECT id FROM products WHERE id = :id AND is_active = 1');
+    $stmtP->execute([':id' => $product_id]);
+    if (!$stmtP->fetchColumn()) { send_error('ምርቱ አልተገኘም'); }
+
+    $label = $source === 'other' ? $custom : $sources[$source];
+    $reason = 'ተቀብሎ · ምንጭ: ' . $label . ($notes !== '' ? ' · ' . $notes : '');
+    $uuid = trim((string)($data['uuid'] ?? ''));
+    if ($uuid !== '') {
+        $stmtDup = $pdo->prepare('SELECT COUNT(*) FROM stock_movements WHERE reference_id = :r');
+        $stmtDup->execute([':r' => 'rv-' . substr($uuid, 0, 30)]);
+        if ((int)$stmtDup->fetchColumn() > 0) { send_success('አስቀድሞ ተመዝግቧል'); }
+    }
+    $pdo->beginTransaction();
+    try {
+        record_stock_movement($pdo, $product_id, 'adjustment', $quantity, null, 1, 0.00,
+            $uuid !== '' ? 'rv-' . substr($uuid, 0, 30) : null, $reason, $user['id']);
+        $pdo->commit();
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        send_error('መቀበል አልተሳካም: ' . $e->getMessage());
+    }
+    log_audit($user['id'], 'STOCK_RECEIVE', 'products', (string)$product_id, null, ['quantity' => $quantity, 'source' => $label, 'notes' => $notes]);
+    send_success('ምርቱ ተቀብሎ ክምችት ጨምሯል');
+}
+
 // 5. የክምችት ማስተካከያ (Manual Stock Adjustment) — Admin ብቻ
 if ($action === 'adjust_stock') {
     if (!check_permission($user, 'products_manage')) {
@@ -252,6 +320,18 @@ if ($action === 'adjust_stock') {
 
     if ($product_id <= 0 || $quantity <= 0 || empty($reason)) {
         send_error('እባክዎ ምርት፣ መጠን እና የማስተካከያ ምክንያት ማስገባት ግዴታ ነው');
+    }
+
+    if (!in_array($adjustment_type, ['increase', 'decrease', 'wastage'], true)) {
+        send_error('የማስተካከያ ዓይነት ትክክል አይደለም');
+    }
+    if ($adjustment_type !== 'increase') {
+        $stmtAv = $pdo->prepare('SELECT COALESCE(SUM(quantity), 0) FROM stock_levels WHERE product_id = :id');
+        $stmtAv->execute([':id' => $product_id]);
+        $avail = (float)$stmtAv->fetchColumn();
+        if ($quantity > $avail + 0.0001) {
+            send_error('ያለው ክምችት ' . $avail . ' ብቻ ነው፤ ከዚህ በላይ መቀነስ አይቻልም');
+        }
     }
 
     $company_loc_id = 1;

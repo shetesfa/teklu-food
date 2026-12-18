@@ -13,6 +13,72 @@ require_once __DIR__ . '/../helpers/accounting.php';
 require_once __DIR__ . '/../helpers/audit.php';
 require_once __DIR__ . '/../helpers/cards.php';
 
+
+/**
+ * ከመስመር ውጭ የመጣ ሽያጭን ዋጋ/ድምር ከሰርቨር ዳታቤዝ ማስተካከል (የደንበኛው መሳሪያ ዋጋ አይታመንም)
+ */
+function normalize_sync_sale(PDO $pdo, array &$payload): void {
+    $items = $payload['items'] ?? [];
+    if (!is_array($items) || count($items) === 0) {
+        throw new Exception('የሽያጭ እቃዎች አልተገኙም');
+    }
+    $subtotal = 0.0;
+    foreach ($items as $k => $it) {
+        $pid = (int)($it['product_id'] ?? 0);
+        $qty = (float)($it['quantity'] ?? 0);
+        if ($pid <= 0 || $qty <= 0) {
+            throw new Exception('የሽያጭ እቃ ወይም መጠን ትክክል አይደለም');
+        }
+        $st = $pdo->prepare('SELECT selling_price, purchase_cost FROM products WHERE id = :id');
+        $st->execute([':id' => $pid]);
+        $p = $st->fetch();
+        if (!$p) {
+            throw new Exception('ምርቱ በሰርቨር አልተገኘም (id ' . $pid . ')');
+        }
+        $price = (float)$p['selling_price'];
+        $stR = $pdo->prepare('SELECT r.quantity_needed, i.purchase_cost FROM recipes r JOIN products i ON i.id = r.ingredient_product_id WHERE r.parent_product_id = :id');
+        $stR->execute([':id' => $pid]);
+        $rec = $stR->fetchAll();
+        if ($rec) {
+            $cost = 0.0;
+            foreach ($rec as $r) { $cost += (float)$r['quantity_needed'] * (float)$r['purchase_cost']; }
+        } else {
+            $cost = (float)$p['purchase_cost'];
+        }
+        $items[$k]['unit_price'] = $price;
+        $items[$k]['total_price'] = round($qty * $price, 2);
+        $items[$k]['unit_cost'] = round($cost, 2);
+        $subtotal += $items[$k]['total_price'];
+    }
+    $subtotal = round($subtotal, 2);
+    $discount = max(0.0, round((float)($payload['discount'] ?? 0.0), 2));
+    if ($discount > $subtotal) {
+        throw new Exception('ቅናሹ ከንዑስ ድምር በላይ ነው');
+    }
+    $grand = round($subtotal - $discount, 2);
+    $paid = 0.0;
+    foreach (($payload['payments'] ?? []) as $pay) {
+        $a = (float)($pay['amount'] ?? 0);
+        if ($a > 0) { $paid += $a; }
+    }
+    $isPrepaid = (($payload['payment_method'] ?? '') === 'prepaid_card');
+    if (!$isPrepaid && $paid > $grand + 0.005) {
+        throw new Exception('የተከፈለው ገንዘብ ከጠቅላላ ድምር በላይ ነው');
+    }
+    $unpaid = $isPrepaid ? 0.0 : max(0.0, round($grand - $paid, 2));
+    $cid = isset($payload['customer_id']) && is_numeric($payload['customer_id']) ? (int)$payload['customer_id'] : 0;
+    if ($unpaid > 0) {
+        throw new Exception('ሽያጩ ሙሉ ክፍያ ያስፈልገዋል');
+    }
+    $payload['items'] = $items;
+    $payload['subtotal'] = $subtotal;
+    $payload['discount'] = $discount;
+    $payload['grand_total'] = $grand;
+    $payload['unpaid_balance'] = $unpaid;
+    $payload['payment_status'] = 'paid';
+    $payload['customer_id'] = $cid > 0 ? $cid : null;
+}
+
 $user = get_authenticated_user();
 $pdo = get_db_connection();
 
@@ -43,8 +109,6 @@ try {
             'supplier_payment'    => 'receiving',
             'expense'             => 'expenses_add',
             'withdrawal'          => 'withdrawals',
-            'customer_settlement' => 'contacts_manage',
-            'customer_debt_settlement' => 'contacts_manage',
             'create_customer'     => 'contacts_manage',
         ];
         if (isset($syncPermissions[$tx_type]) && !check_permission($user, $syncPermissions[$tx_type])) {
@@ -52,6 +116,86 @@ try {
             continue;
         }
 
+        // የተዘጋ ቀን መከላከያ (Daily Closing Lock): ኦንላይን መንገዶቹ (sales/
+        // purchases/expenses/withdrawals) እንደሚከለክሉት ሁሉ፣ ከመስመር ውጭ
+        // የተመዘገበ ግብይትም ወደ ተዘጋ ቀን መግባት የለበትም። ግብይቱ በሰርቨር
+        // አይቀመጥም፤ በመሳሪያው ወረፋ ውስጥ ይቀራል፤ ሂሳቡ ዳግም ከተከፈተ በኋላ
+        // በሚቀጥለው sync ይገባል። ፍተሻው ከ PIN ማረጋገጫ በፊት ነው (የተከለከለ
+        // ሽያጭ የ PIN ሙከራ ቆጠራን አይጨምርም)። supplier_payment ኦንላይንም
+        // (contacts.php make_payment) ገና አልተከለከለም፤ ስለዚህ እዚህም
+        // አልተከለከለም (ሁለቱም በአንድ ጊዜ መከለከል አለባቸው)።
+        $syncDayFields = [
+            'sale'       => 'sale_date',
+            'purchase'   => 'purchase_date',
+            'expense'    => 'expense_date',
+            'withdrawal' => 'withdrawal_date',
+        ];
+        if (isset($syncDayFields[$tx_type])) {
+            $txDate = (string)($payload[$syncDayFields[$tx_type]] ?? date('Y-m-d H:i:s'));
+            if (is_day_closed($pdo, $txDate)) {
+                $errors[] = ['uuid' => $tx_uuid, 'error' => day_closed_message(day_closed_day($txDate)), 'code' => 'DAY_CLOSED'];
+                continue;
+            }
+        }
+
+        // Prepaid sync trust model (verified BEFORE the savepoint below so
+        // failed-PIN attempt increments survive a sale rollback):
+        // card_id + amount alone must NEVER drain a wallet. The payload
+        // must carry the card PIN entered offline; it is verified here
+        // server-side (attempts count toward the 10x lockout, like online).
+        // Customer is forced to the card owner, total recomputed from
+        // items, payments[]/unpaid_balance ignored (no wallet+account+debt).
+        if ($tx_type === 'sale') {
+            try {
+                normalize_sync_sale($pdo, $payload);
+            } catch (Exception $nEx) {
+                $errors[] = ['uuid' => $tx_uuid, 'error' => $nEx->getMessage()];
+                continue;
+            }
+        }
+
+        $syncPrepaid = null;
+        if ($tx_type === 'sale' && (($payload['payment_method'] ?? '') === 'prepaid_card')) {
+            $stmtExist = $pdo->prepare("SELECT id FROM sales WHERE uuid = :uuid");
+            $stmtExist->execute([':uuid' => $tx_uuid]);
+            if (!$stmtExist->fetch()) {
+                $syncCardId = (int)($payload['card_id'] ?? 0);
+                $syncCardPin = trim((string)($payload['card_pin'] ?? ''));
+                if ($syncCardId <= 0 || $syncCardPin === '') {
+                    $errors[] = ['uuid' => $tx_uuid, 'error' => 'የቅድመ-ክፍያ ሽያጭ ለማመሳሰል የካርድ PIN ያስፈልጋል (prepaid sync requires card PIN)'];
+                    continue;
+                }
+                $stmtSyncCard = $pdo->prepare("SELECT * FROM customer_cards WHERE id = :id");
+                $stmtSyncCard->execute([':id' => $syncCardId]);
+                $syncCard = $stmtSyncCard->fetch();
+                if (!$syncCard) {
+                    $errors[] = ['uuid' => $tx_uuid, 'error' => 'የደንበኛ ካርድ አልተገኘም'];
+                    continue;
+                }
+                $pinCheck = verify_card_pin_and_track($pdo, $syncCard, $syncCardPin, $user['id']);
+                if (!$pinCheck['ok']) {
+                    $errors[] = ['uuid' => $tx_uuid, 'error' => $pinCheck['error']];
+                    continue;
+                }
+                $recomputed = 0.0;
+                foreach (($payload['items'] ?? []) as $syncIt) {
+                    $recomputed += round((float)($syncIt['quantity'] ?? 0) * (float)($syncIt['unit_price'] ?? 0), 2);
+                }
+                $syncPrepaid = [
+                    'card_id'     => $syncCardId,
+                    'customer_id' => (int)$syncCard['customer_id'],
+                    'subtotal'    => round($recomputed, 2),
+                    'grand_total' => max(0.0, round($recomputed - (float)($payload['discount'] ?? 0.0), 2)),
+                ];
+            }
+        }
+
+        // Per-transaction SAVEPOINT: a failed item (e.g. insufficient
+        // prepaid balance) rolls back ONLY its own writes instead of
+        // committing a sale without its wallet deduction. The item is
+        // reported as an error and NOT marked synced, so a retry
+        // re-runs it fully instead of skipping on the existing uuid.
+        $pdo->exec('SAVEPOINT sync_tx');
         try {
             // 1. ሽያጭ (Sale Sync)
             if ($tx_type === 'sale') {
@@ -60,6 +204,18 @@ try {
                 if (!$stmtCheck->fetch()) {
                     $receipt_num = $payload['receipt_number'] ?? ('REC-' . date('Ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5)));
                     $p_method = $payload['payment_method'] ?? 'cash';
+
+                    if ($p_method === 'prepaid_card') {
+                        if ($syncPrepaid === null) {
+                            throw new Exception('የቅድመ-ክፍያ ሽያጭ PIN አልተረጋገጠም (prepaid PIN not verified)');
+                        }
+                        $payload['card_id'] = $syncPrepaid['card_id'];
+                        $payload['customer_id'] = $syncPrepaid['customer_id'];
+                        $payload['subtotal'] = $syncPrepaid['subtotal'];
+                        $payload['grand_total'] = $syncPrepaid['grand_total'];
+                        $payload['payments'] = [];
+                        $payload['unpaid_balance'] = 0;
+                    }
                     $stmtSale = $pdo->prepare("
                         INSERT INTO sales (uuid, receipt_number, sale_date, customer_id, subtotal, discount, grand_total, payment_status, payment_method, status, created_by, created_at)
                         VALUES (:uuid, :rec, :sdate, :cust_id, :subtot, :disc, :grand, :p_status, :p_method, 'completed', :created_by, NOW())
@@ -113,8 +269,8 @@ try {
                             ':sale_id' => $sale_id,
                             ':prod_id' => $pid,
                             ':qty'     => $qty,
-                            ':u_price' => $it['unit_price'],
-                            ':tot'     => $it['total_price'],
+                            ':u_price' => $it['unit_price'] ?? 0.0,
+                            ':tot'     => $it['total_price'] ?? round($qty * (float)($it['unit_price'] ?? 0.0), 2),
                             ':u_cost'  => $it['unit_cost'] ?? 0.0
                         ]);
 
@@ -171,31 +327,24 @@ try {
                         }
                     }
 
-                    // የደንበኛ እዳ ካለ
-                    $unpaid = (float)($payload['unpaid_balance'] ?? 0.0);
-                    if ($unpaid > 0 && !empty($payload['customer_id'])) {
-                        $pdo->prepare("UPDATE contacts SET outstanding_balance = outstanding_balance + :amt WHERE id = :cid")
-                            ->execute([':amt' => $unpaid, ':cid' => (int)$payload['customer_id']]);
-                    }
                 }
                 $synced_uuids[] = $tx_uuid;
             }
 
-            // 1c. ከመስመር ውጭ 10 ጊዜ የተሳሳተ PIN ሲገባ ካርድ ማገድ (Offline PIN Lockout Sync)
+            // 1c. ከመስመር ውጭ 10 ጊዜ የተሳሳተ PIN ሲገባ ማሳወቂያ (Offline PIN Lockout Sync)
+            // Trust model: a sync payload is NOT proof of 10 failures, so
+            // this records a security ALERT for admin review only — it never
+            // blocks the card or changes its attempt counter. The device
+            // still enforces the lockout locally offline; the server-side
+            // block happens through online PIN verification attempts, or
+            // an admin blocks the card after seeing the alert.
             elseif ($tx_type === 'card_pin_lock') {
                 $cardId = (int)($payload['card_id'] ?? 0);
                 if ($cardId > 0) {
-                    $stmtCard = $pdo->prepare("SELECT * FROM customer_cards WHERE id = :id FOR UPDATE");
+                    $stmtCard = $pdo->prepare("SELECT * FROM customer_cards WHERE id = :id");
                     $stmtCard->execute([':id' => $cardId]);
                     $c = $stmtCard->fetch();
-                    if ($c && $c['status'] === 'active') {
-                        $reason = 'ከመስመር ውጭ (Offline) 10 ጊዜ የተሳሳተ PIN ስለገባ በራስ-ሰር ታግዷል';
-                        $pdo->prepare("
-                            UPDATE customer_cards
-                            SET status = 'blocked', failed_pin_attempts = 10, blocked_at = NOW(), blocked_reason = :r, updated_at = NOW()
-                            WHERE id = :id
-                        ")->execute([':r' => $reason, ':id' => $cardId]);
-
+                    if ($c) {
                         $alertUuid = 'alt-' . $tx_uuid;
                         $stmtChkAlt = $pdo->prepare("SELECT id FROM card_security_alerts WHERE uuid = :u");
                         $stmtChkAlt->execute([':u' => $alertUuid]);
@@ -207,7 +356,7 @@ try {
                                 ':uuid'    => $alertUuid,
                                 ':card_id' => $cardId,
                                 ':cust_id' => $c['customer_id'],
-                                ':msg'     => 'ካርድ ' . $c['card_number'] . ' (Offline) 10 ጊዜ የተሳሳተ PIN በመግባቱ ታግዷል!',
+                                ':msg'     => 'ካርድ ' . $c['card_number'] . ' (Offline) 10 ጊዜ የተሳሳተ PIN እንደገባ መሳሪያው ሪፖርት አድርጓል — እባክዎ ይገምግሙ (device-reported, not server-verified; card NOT auto-blocked)',
                                 ':uid'     => $user['id']
                             ]);
                         }
@@ -222,6 +371,7 @@ try {
             // እንደገና መላክ ቢሆንም (retry) ምግቡ/ሬሲፒው እንዳይደገም UUID
             // ይረጋገጣል፤ ሬሲፒዎቹ ከመግባታቸው በፊት ይሰረዛሉ።
             elseif ($tx_type === 'create_recipe') {
+                $errBefore = count($errors);
                 $food_uuid = trim($payload['uuid'] ?? '');
                 $food_id = !empty($payload['food_id']) ? (int)$payload['food_id'] : 0;
                 $name_am = trim($payload['name_am'] ?? '');
@@ -230,6 +380,12 @@ try {
                     $name_en = $name_am;
                 }
                 $selling_price = (float)($payload['selling_price'] ?? 0.0);
+                $product_kind = in_array($payload['product_kind'] ?? '', ['sale', 'ingredient'], true)
+                    ? $payload['product_kind']
+                    : ($selling_price > 0 ? 'sale' : 'ingredient');
+                if ($product_kind === 'ingredient') {
+                    $selling_price = 0.0;
+                }
                 $unit = trim($payload['unit'] ?? 'plate');
                 $category_id = !empty($payload['category_id']) ? (int)$payload['category_id'] : 4;
                 $ingredients = $payload['ingredients'] ?? [];
@@ -261,6 +417,11 @@ try {
                         ];
                     }
 
+                    if ($valid && $product_kind === 'sale' && $selling_price <= 0) {
+                        $valid = false;
+                        $errors[] = ['uuid' => $tx_uuid, 'error' => 'የሽያጭ ምርት የመሸጫ ዋጋ ማስገባት አለበት (create_recipe)'];
+                    }
+
                     if ($valid) {
                         if ($food_id > 0) {
                             // ነባር ምግብን ማደስ (እንደገና መላክ ቢሆንም ተመሳሳይ ውጤት ነው)
@@ -270,12 +431,14 @@ try {
                                 $pdo->prepare("
                                     UPDATE products
                                     SET name_am = :name_am, name_en = :name_en, selling_price = :sprice,
+                                        product_kind = :kind,
                                         production_cost = :prod_cost, unit = :unit, category_id = :cat_id, updated_at = NOW()
                                     WHERE id = :id
                                 ")->execute([
                                     ':name_am'   => $name_am,
                                     ':name_en'   => $name_en,
                                     ':sprice'    => $selling_price,
+                                    ':kind'      => $product_kind,
                                     ':prod_cost' => round($total_production_cost, 2),
                                     ':unit'      => $unit,
                                     ':cat_id'    => $category_id,
@@ -294,6 +457,8 @@ try {
                                 $row = $stmtChk->fetch();
                                 if ($row) {
                                     $parent_id = (int)$row['id'];
+                                    $pdo->prepare("UPDATE products SET selling_price = :sprice, product_kind = :kind, production_cost = :prod_cost, updated_at = NOW() WHERE id = :id")
+                                        ->execute([':sprice' => $selling_price, ':kind' => $product_kind, ':prod_cost' => round($total_production_cost, 2), ':id' => $parent_id]);
                                 }
                             }
                             if ($parent_id === 0) {
@@ -301,10 +466,10 @@ try {
                                 $pdo->prepare("
                                     INSERT INTO products (
                                         uuid, name_en, name_am, category_id, unit, purchase_cost, production_cost,
-                                        selling_price, min_stock_level, source, has_expiry, is_active, created_at
+                                        selling_price, product_kind, min_stock_level, source, has_expiry, is_active, created_at
                                     ) VALUES (
                                         :uuid, :name_en, :name_am, :cat_id, :unit, 0.00, :prod_cost,
-                                        :sprice, 0.00, 'company', 0, 1, NOW()
+                                        :sprice, :kind, 0.00, 'company', 0, 1, NOW()
                                     )
                                 ")->execute([
                                     ':uuid'      => $new_uuid,
@@ -313,7 +478,8 @@ try {
                                     ':cat_id'    => $category_id,
                                     ':unit'      => $unit,
                                     ':prod_cost' => round($total_production_cost, 2),
-                                    ':sprice'    => $selling_price
+                                    ':sprice'    => $selling_price,
+                                    ':kind'      => $product_kind
                                 ]);
                                 $parent_id = (int)$pdo->lastInsertId();
                             }
@@ -338,13 +504,15 @@ try {
                             }
                             log_audit($user['id'], 'RECIPE_SAVE', 'recipes', (string)$parent_id, null, $payload);
                         }
-                    } else {
+                    } elseif (count($errors) === $errBefore) {
                         $errors[] = ['uuid' => $tx_uuid, 'error' => 'የሬሲፒው ግብዓቶች ትክክል አይደሉም (create_recipe)'];
                     }
                 } else {
                     $errors[] = ['uuid' => $tx_uuid, 'error' => 'የምግብ ስም ወይም ግብዓቶች አልተገኙም (create_recipe)'];
                 }
-                $synced_uuids[] = $tx_uuid;
+                if (count($errors) === $errBefore) {
+                    $synced_uuids[] = $tx_uuid;
+                }
             }
 
             // 2. እቃ መረከቢያ (Goods Receiving / Purchase Sync)
@@ -352,6 +520,48 @@ try {
                 $stmtCheck = $pdo->prepare("SELECT id FROM purchases WHERE uuid = :uuid");
                 $stmtCheck->execute([':uuid' => $tx_uuid]);
                 if (!$stmtCheck->fetch()) {
+                    $pItems = $payload['items'] ?? [];
+                    if (!is_array($pItems) || count($pItems) === 0) {
+                        throw new Exception('የርክክብ እቃዎች አልተገኙም');
+                    }
+                    $pTotal = 0.0;
+                    foreach ($pItems as $pi) {
+                        $pq = (float)($pi['quantity'] ?? 0);
+                        $pp = (float)($pi['unit_price'] ?? 0);
+                        if ((int)($pi['product_id'] ?? 0) <= 0 || $pq <= 0 || $pp < 0) {
+                            throw new Exception('የርክክብ እቃ መጠን ወይም ዋጋ ትክክል አይደለም');
+                        }
+                        $pTotal += round($pq * $pp, 2);
+                    }
+                    $pAdd = max(0.0, (float)($payload['additional_cost'] ?? 0.0));
+                    $pGrand = round($pTotal + $pAdd, 2);
+                    $pPaid = max(0.0, (float)($payload['paid_amount'] ?? 0.0));
+                    if ($pPaid > $pGrand + 0.005) {
+                        throw new Exception('የተከፈለው ገንዘብ ከጠቅላላ የግዢ ዋጋ በላይ ነው');
+                    }
+                    $pUnpaid = max(0.0, round($pGrand - $pPaid, 2));
+                    if (empty($payload['supplier_id']) && !empty($payload['new_supplier_name'])) {
+                        $pdo->prepare("INSERT INTO contacts (uuid, type, name, phone, address, outstanding_balance, created_at) VALUES (:uuid, 'supplier', :name, :phone, :addr, 0, NOW())")
+                            ->execute([
+                                ':uuid'  => 'sup-' . bin2hex(random_bytes(8)),
+                                ':name'  => trim((string)$payload['new_supplier_name']),
+                                ':phone' => trim((string)($payload['new_supplier_phone'] ?? '')),
+                                ':addr'  => trim((string)($payload['new_supplier_address'] ?? ''))
+                            ]);
+                        $payload['supplier_id'] = (int)$pdo->lastInsertId();
+                    }
+                    if ($pUnpaid > 0 && empty($payload['supplier_id'])) {
+                        throw new Exception('ያልተከፈለ ዕዳ ላለው ርክክብ አቅራቢ ያስፈልጋል');
+                    }
+                    if ($pPaid > 0 && empty($payload['payment_account_id'])) {
+                        throw new Exception('የተከፈለበት አካውንት አልተገለጸም');
+                    }
+                    $payload['total_amount'] = round($pTotal, 2);
+                    $payload['additional_cost'] = $pAdd;
+                    $payload['grand_total'] = $pGrand;
+                    $payload['paid_amount'] = $pPaid;
+                    $payload['unpaid_balance'] = $pUnpaid;
+                    $payload['payment_status'] = $pUnpaid <= 0 ? 'paid' : ($pPaid > 0 ? 'partial' : 'credit');
                     $stmtPur = $pdo->prepare("
                         INSERT INTO purchases (uuid, supplier_id, purchase_date, total_amount, additional_cost, grand_total, paid_amount, unpaid_balance, payment_status, payment_account_id, notes, created_by, created_at)
                         VALUES (:uuid, :sup_id, :pdate, :tot, :add_cost, :grand, :paid, :unpaid, :p_status, :acc_id, :notes, :created_by, NOW())
@@ -385,8 +595,8 @@ try {
                             ':loc_id'  => $company_loc_id,
                             ':qty'     => $it['quantity'],
                             ':unit'    => $it['unit'] ?? 'piece',
-                            ':u_price' => $it['unit_price'],
-                            ':tot'     => $it['total_price'],
+                            ':u_price' => $it['unit_price'] ?? 0.0,
+                            ':tot'     => $it['total_price'] ?? round((float)($it['quantity'] ?? 0.0) * (float)($it['unit_price'] ?? 0.0), 2),
                             ':exp'     => $it['expiry_date'] ?? null
                         ]);
 
@@ -470,6 +680,9 @@ try {
                 $stmtCheck = $pdo->prepare("SELECT id FROM expenses WHERE uuid = :uuid");
                 $stmtCheck->execute([':uuid' => $tx_uuid]);
                 if (!$stmtCheck->fetch()) {
+                    if ((float)($payload['amount'] ?? 0) <= 0 || (int)($payload['category_id'] ?? 0) <= 0 || (int)($payload['account_id'] ?? 0) <= 0) {
+                        throw new Exception('የወጪ መጠን፣ ምድብ ወይም አካውንት ትክክል አይደለም');
+                    }
                     $stmtExp = $pdo->prepare("
                         INSERT INTO expenses (uuid, category_id, account_id, amount, expense_date, department, description, created_by, created_at)
                         VALUES (:uuid, :cat_id, :acc_id, :amt, :edate, 'general', :desc, :created_by, NOW())
@@ -503,6 +716,9 @@ try {
                 $stmtCheck = $pdo->prepare("SELECT id FROM withdrawals WHERE uuid = :uuid");
                 $stmtCheck->execute([':uuid' => $tx_uuid]);
                 if (!$stmtCheck->fetch()) {
+                    if ((float)($payload['amount'] ?? 0) <= 0 || (int)($payload['account_id'] ?? 0) <= 0) {
+                        throw new Exception('የመውጣት መጠን ወይም አካውንት ትክክል አይደለም');
+                    }
                     $stmtWth = $pdo->prepare("
                         INSERT INTO withdrawals (uuid, account_id, amount, withdrawal_date, reason, recipient_name, notes, created_by, created_at)
                         VALUES (:uuid, :acc_id, :amt, :wdate, :reason, :rec, :notes, :created_by, NOW())
@@ -532,40 +748,6 @@ try {
                 $synced_uuids[] = $tx_uuid;
             }
 
-            // 6. የደንበኛ ዕዳ ክፍያ (Customer Credit Settlement Sync)
-            elseif ($tx_type === 'customer_settlement' || $tx_type === 'customer_debt_settlement') {
-                $stmtCheck = $pdo->prepare("SELECT id FROM payments WHERE reference_id = :ref");
-                $stmtCheck->execute([':ref' => $tx_uuid]);
-                if (!$stmtCheck->fetch()) {
-                    $cid = (int)($payload['customer_id'] ?? $payload['contact_id'] ?? 0);
-                    $acc_id = (int)($payload['account_id'] ?? 0);
-                    $amt = (float)($payload['amount'] ?? 0.0);
-                    $pdate = $payload['payment_date'] ?? date('Y-m-d H:i:s');
-                    $notes = trim($payload['notes'] ?? '');
-
-                    if ($cid > 0 && $acc_id > 0 && $amt > 0) {
-                        record_payment(
-                            $pdo,
-                            'customer_credit_settlement',
-                            $tx_uuid,
-                            $acc_id,
-                            $amt,
-                            $pdate,
-                            'የተመሳሰለ የደንበኛ ዕዳ ክፍያ: ' . $notes,
-                            $user['id'],
-                            true
-                        );
-
-                        $pdo->prepare("
-                            UPDATE contacts
-                            SET outstanding_balance = GREATEST(0, outstanding_balance - :amt), updated_at = NOW()
-                            WHERE id = :cid
-                        ")->execute([':amt' => $amt, ':cid' => $cid]);
-                    }
-                }
-                $synced_uuids[] = $tx_uuid;
-            }
-
             // 7. አዲስ ደንበኛ መመዝገብ (Customer Creation Sync)
             elseif ($tx_type === 'create_customer') {
                 $name = trim($payload['name'] ?? '');
@@ -581,7 +763,14 @@ try {
                 }
                 $synced_uuids[] = $tx_uuid;
             }
+            $pdo->exec('RELEASE SAVEPOINT sync_tx');
         } catch (Exception $txEx) {
+            try {
+                $pdo->exec('ROLLBACK TO SAVEPOINT sync_tx');
+                $pdo->exec('RELEASE SAVEPOINT sync_tx');
+            } catch (Exception $spEx) {
+                error_log('Sync savepoint rollback failed: ' . $spEx->getMessage());
+            }
             $errors[] = ['uuid' => $tx_uuid, 'error' => $txEx->getMessage()];
         }
     }

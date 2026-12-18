@@ -98,6 +98,7 @@ if ($action === 'create') {
     $uuid = $data['uuid'] ?? ('pur-' . bin2hex(random_bytes(8)));
     $supplier_id = !empty($data['supplier_id']) ? (int)$data['supplier_id'] : null;
     $purchase_date = $data['purchase_date'] ?? date('Y-m-d H:i:s');
+    assert_day_not_closed($pdo, $purchase_date);
     $additional_cost = (float)($data['additional_cost'] ?? 0.0);
     $paid_amount = (float)($data['paid_amount'] ?? 0.0);
     $payment_account_id = !empty($data['payment_account_id']) ? (int)$data['payment_account_id'] : null;
@@ -140,7 +141,13 @@ if ($action === 'create') {
         }
         $total_items_amount += round($qty * $price, 2);
     }
+    if ($additional_cost < 0 || $paid_amount < 0) {
+        send_error('የተጨማሪ ወጪ ወይም የተከፈለ መጠን አሉታዊ መሆን አይችልም');
+    }
     $grand_total = round($total_items_amount + $additional_cost, 2);
+    if ($paid_amount > $grand_total + 0.005) {
+        send_error('የተከፈለው ገንዘብ ከጠቅላላ የግዢ ዋጋ መብለጥ የለበትም');
+    }
 
     // የክፍያ እና የዕዳ ስሌት
     $unpaid_balance = max(0.0, round($grand_total - $paid_amount, 2));

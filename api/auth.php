@@ -25,7 +25,7 @@ if ($action === 'login') {
         send_error('የተጠቃሚ ስም እና የይለፍ ቃል ያስገቡ (Username & Password Required)');
     }
 
-    $stmt = $pdo->prepare("SELECT * FROM users WHERE username = :u");
+    $stmt = $pdo->prepare("SELECT * FROM users WHERE username = :u AND deleted_at IS NULL");
     $stmt->execute([':u' => $username]);
     $user = $stmt->fetch();
 
@@ -89,9 +89,9 @@ if ($action === 'users') {
     require_admin($user);
 
     if (normalize_role($user['role']) === 'admin') {
-        $stmt = $pdo->query("SELECT id, uuid, username, full_name, role, permissions, is_active, created_at FROM users WHERE role IN ('worker', 'admin_worker') ORDER BY id ASC");
+        $stmt = $pdo->query("SELECT id, uuid, username, full_name, role, permissions, is_active, created_at FROM users WHERE role IN ('worker', 'admin_worker') AND deleted_at IS NULL ORDER BY id ASC");
     } else {
-        $stmt = $pdo->query("SELECT id, uuid, username, full_name, role, permissions, is_active, created_at FROM users ORDER BY id ASC");
+        $stmt = $pdo->query("SELECT id, uuid, username, full_name, role, permissions, is_active, created_at FROM users WHERE deleted_at IS NULL ORDER BY id ASC");
     }
     $users = $stmt->fetchAll();
     foreach ($users as &$u) {
@@ -118,7 +118,7 @@ if ($action === 'create_user') {
         send_error('ሁሉንም አስፈላጊ መረጃዎች ያስገቡ');
     }
 
-    if (!in_array($role, ['super_admin', 'admin', 'admin_worker', 'worker'], true)) {
+    if (!in_array($role, ['super_admin', 'admin', 'worker'], true)) {
         send_error('ትክክለኛ ያልሆነ ሚና (Invalid Role)');
     }
 
@@ -173,7 +173,7 @@ if ($action === 'update_permissions') {
         send_error('ትክክለኛ የተጠቃሚ መለያ አልተገለጸም');
     }
 
-    if ($new_role !== null && $new_role !== '' && !in_array($new_role, ['super_admin', 'admin', 'admin_worker', 'worker'], true)) {
+    if ($new_role !== null && $new_role !== '' && !in_array($new_role, ['super_admin', 'admin', 'worker'], true)) {
         send_error('ትክክለኛ ያልሆነ ሚና (Invalid Role)');
     }
 
@@ -183,6 +183,13 @@ if ($action === 'update_permissions') {
     $oldUser = $stmtOld->fetch();
     if (!$oldUser) {
         send_error('ተጠቃሚው አልተገኘም');
+    }
+
+    if ($is_active === 0 && $target_user_id === (int)$user['id']) {
+        send_error('የራስዎን አካውንት ማሰናከል አይችሉም');
+    }
+    if ($new_role !== null && $new_role !== '' && $target_user_id === (int)$user['id'] && $new_role !== $oldUser['role']) {
+        send_error('የራስዎን ሚና መቀየር አይችሉም');
     }
 
     // የአስተዳዳሪ ገደብ: admin/super_admin አካውንት መንካት ወይም role ወደ admin/super_admin መቀየር አይቻልም
@@ -221,6 +228,49 @@ if ($action === 'update_permissions') {
     send_success('የተጠቃሚ ፈቃድ ተስተካክሏል');
 }
 
+// 5b. የይለፍ ቃል ዳግም ማዘጋጀት (Super Admin + Admin)
+if ($action === 'reset_password') {
+    $user = get_authenticated_user();
+    require_admin($user);
+    $data = get_request_data();
+    $target_user_id = (int)($data['user_id'] ?? 0);
+    $new_password = (string)($data['new_password'] ?? '');
+    if ($target_user_id <= 0 || strlen($new_password) < 6) {
+        send_error('የይለፍ ቃል ቢያንስ 6 ፊደል/ቁጥር መሆን አለበት');
+    }
+    $stmtT = $pdo->prepare("SELECT * FROM users WHERE id = :id");
+    $stmtT->execute([':id' => $target_user_id]);
+    $target = $stmtT->fetch();
+    if (!$target) { send_error('ተጠቃሚው አልተገኘም'); }
+    if ($target_user_id !== (int)$user['id']) { assert_can_manage_user($user, $target, null); }
+    $stmtU = $pdo->prepare("UPDATE users SET password_hash = :h, updated_at = NOW() WHERE id = :id");
+    $stmtU->execute([':h' => password_hash($new_password, PASSWORD_DEFAULT), ':id' => $target_user_id]);
+    log_audit($user['id'], 'USER_PASSWORD_RESET', 'users', (string)$target_user_id, null, ['username' => $target['username']]);
+    send_success('የይለፍ ቃል ተቀይሯል');
+}
+
+
+// 5c. የራስን የይለፍ ቃል መቀየር (Self-Service Change Password — Any Logged-in User)
+if ($action === 'change_password') {
+    $user = get_authenticated_user();
+    $data = get_request_data();
+    $current_password = (string)($data['current_password'] ?? '');
+    $new_password = (string)($data['new_password'] ?? '');
+    if ($current_password === '' || strlen($new_password) < 6) {
+        send_error('የአሁኑን የይለፍ ቃል እና ቢያንስ 6 ፊደል/ቁጥር ያለው አዲስ የይለፍ ቃል ያስገቡ');
+    }
+    $stmtCur = $pdo->prepare("SELECT password_hash FROM users WHERE id = :id");
+    $stmtCur->execute([':id' => $user['id']]);
+    $row = $stmtCur->fetch();
+    if (!$row || !password_verify($current_password, $row['password_hash'])) {
+        send_error('የአሁኑ የይለፍ ቃል ትክክል አይደለም', 401);
+    }
+    $stmtUpd = $pdo->prepare("UPDATE users SET password_hash = :h, updated_at = NOW() WHERE id = :id");
+    $stmtUpd->execute([':h' => password_hash($new_password, PASSWORD_DEFAULT), ':id' => $user['id']]);
+    log_audit($user['id'], 'USER_PASSWORD_CHANGE', 'users', (string)$user['id'], null, ['self' => true]);
+    send_success('የይለፍ ቃልዎ በተሳካ ሁኔታ ተቀይሯል');
+}
+
 // 6. ተጠቃሚ መሰረዝ (Super Admin + Admin)
 // Admin የሚሰርዘው worker እና admin_worker አካውንቶችን ብቻ ነው፤ የራሱን አካውንት ማንም መሰረዝ አይችልም።
 if ($action === 'delete_user') {
@@ -247,56 +297,14 @@ if ($action === 'delete_user') {
 
     assert_can_manage_user($user, $oldUser);
 
-    // የንግድ እንቅስቃሴ ማረጋገጫ — ይህ ተጠቃሚ ሽያጭ / ግዢ / ክፍያ / ወጪ / ማውጫ /
-    // የክምችት እንቅስቃሴ / የዕለት መዝጊያ ከመዘገበ፣ እነዚያ መዝገቦች የፋይናንስ
-    // ታሪክ ስለሆኑ መሰረዝ አይቻልም። (እነዚህ ሰንጠረዦች users(id) ላይ ያለ
-    // CASCADE የሌለው FOREIGN KEY አላቸው።)
-    $businessReferences = [
-        ['sales', 'created_by'],
-        ['purchases', 'created_by'],
-        ['payments', 'created_by'],
-        ['expenses', 'created_by'],
-        ['withdrawals', 'created_by'],
-        ['stock_movements', 'authorized_by'],
-        ['daily_closings', 'closed_by'],
-        ['daily_closings', 'reopened_by'],
-    ];
-    foreach ($businessReferences as [$refTable, $refColumn]) {
-        $stmtChk = $pdo->prepare("SELECT COUNT(*) FROM {$refTable} WHERE {$refColumn} = :id");
-        $stmtChk->execute([':id' => $target_user_id]);
-        if ((int)$stmtChk->fetchColumn() > 0) {
-            send_error('ይህ ተጠቃሚ የተመዘገበ የንግድ እንቅስቃሴ ስላለው መሰረዝ አይቻልም (This user has recorded business activity and cannot be deleted)');
-        }
-    }
-
-    // የመግቢያ / የመሣሪያ ታሪክ (audit_logs + devices) የተጠቃሚው የግል መዝገብ
-    // ነው — ከተጠቃሚው ጋር አብሮ ይሰረዛል። audit_logs ላይ users(id) የሚያመለክት
-    // ያለ CASCADE FOREIGN KEY ስላለ፣ መጀመሪያ እነዚህን መሰረዝ አለብን፤
-    // አለበለዚያ MySQL 1451 ስህተት ይጥላል። devices ላይ ON DELETE CASCADE
-    // ቢኖርም፣ በግልጽ እንሰርዘዋለን።
+    // Soft delete (Tesfa Dec 16): row stays in the database so all
+    // business history keeps its user reference; the user disappears
+    // from lists and can no longer log in (is_active = 0).
     try {
-        $pdo->beginTransaction();
-
-        $stmtDel = $pdo->prepare("DELETE FROM audit_logs WHERE user_id = :id");
-        $stmtDel->execute([':id' => $target_user_id]);
-
-        $stmtDel = $pdo->prepare("DELETE FROM devices WHERE user_id = :id");
-        $stmtDel->execute([':id' => $target_user_id]);
-
-        $stmt = $pdo->prepare("DELETE FROM users WHERE id = :id");
+        $stmt = $pdo->prepare("UPDATE users SET deleted_at = NOW(), is_active = 0 WHERE id = :id");
         $stmt->execute([':id' => $target_user_id]);
-
-        $pdo->commit();
     } catch (PDOException $e) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
         error_log('delete_user failed for user ' . $target_user_id . ': ' . $e->getMessage());
-        // 1451 = የውጭ ቁልፍ ገደብ (foreign key constraint) — በፍተሻና
-        // በመሰረዝ መካከል አዲስ መዝገብ ከተፈጠረ ሊከሰት ይችላል።
-        if ((int)($e->errorInfo[1] ?? 0) === 1451) {
-            send_error('ይህ ተጠቃሚ የተመዘገበ የንግድ እንቅስቃሴ ስላለው መሰረዝ አይቻልም (This user has recorded business activity and cannot be deleted)');
-        }
         send_error('ተጠቃሚውን መሰረዝ አልተሳካም (Failed to delete user)');
     }
 

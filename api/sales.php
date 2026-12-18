@@ -104,7 +104,8 @@ if ($action === 'create') {
     $uuid = $data['uuid'] ?? ('sal-' . bin2hex(random_bytes(8)));
     $customer_id = !empty($data['customer_id']) ? (int)$data['customer_id'] : null;
     $sale_date = $data['sale_date'] ?? date('Y-m-d H:i:s');
-    $discount = (float)($data['discount'] ?? 0.0);
+    assert_day_not_closed($pdo, $sale_date);
+    $discount = max(0.0, round((float)($data['discount'] ?? 0.0), 2));
     $items = $data['items'] ?? [];
     $payments = $data['payments'] ?? []; // [{'account_id': 1, 'amount': 250}, ...]
     $payment_method = $data['payment_method'] ?? 'cash';
@@ -156,12 +157,18 @@ if ($action === 'create') {
         }
 
         $prodInfo = $dbProducts[$pid];
-        $u_price = isset($it['unit_price']) ? (float)$it['unit_price'] : (float)$prodInfo['selling_price'];
+        $u_price = (float)$prodInfo['selling_price']; // ዋጋ ሁልጊዜ ከሰርቨር ዳታቤዝ ነው (ከደንበኛው መሳሪያ አይታመንም)
         $item_total = round($qty * $u_price, 2);
         $subtotal += $item_total;
 
-        // የሬሲፒ ግብዓቶች ካሉት የወጪ ስሌት
-        if (isset($recipesByParent[$pid])) {
+        // የምርቱ ራሱ ክምችት ካለው (ለምሳሌ የተጋገረ ወይም ከውጭ የተገዛ እንጀራ) ከራሱ ክምችት ይቀንሳል፤
+        // ክምችቱ 0 ከሆነ እና ሬሲፒ ካለው (ለምሳሌ ፍርፍር) ግብዓቶቹን ይቀንሳል።
+        $stmtOwn = $pdo->prepare("SELECT COALESCE(SUM(quantity), 0) FROM stock_levels WHERE product_id = :id");
+        $stmtOwn->execute([':id' => $pid]);
+        $ownStock = (float)$stmtOwn->fetchColumn();
+        $useOwnStock = !isset($recipesByParent[$pid]) || ($ownStock > 0.0001);
+
+        if (!$useOwnStock) {
             $recipeCost = 0.0;
             foreach ($recipesByParent[$pid] as $rcIng) {
                 $ing_id = (int)$rcIng['ingredient_product_id'];
@@ -181,8 +188,13 @@ if ($action === 'create') {
             }
             $calculatedCost = $recipeCost;
         } else {
-            // ቀጥታ ምርት
+            // ቀጥታ ምርት (ወይም በቅድሚያ የተጋገረ/የተገዛ ሬሲፒ ያለው ምርት)
             $calculatedCost = (float)$prodInfo['purchase_cost'];
+            if ($calculatedCost <= 0 && isset($recipesByParent[$pid])) {
+                foreach ($recipesByParent[$pid] as $rcIng) {
+                    $calculatedCost += round((float)$rcIng['quantity_needed'] * (float)$rcIng['purchase_cost'], 2);
+                }
+            }
             if (!isset($directProductDemand[$pid])) {
                 $directProductDemand[$pid] = [
                     'required' => 0.0,
@@ -195,11 +207,12 @@ if ($action === 'create') {
         }
 
         $prepared_items[] = [
-            'product_id' => $pid,
-            'quantity'   => $qty,
-            'unit_price' => $u_price,
-            'total_price'=> $item_total,
-            'unit_cost'  => $calculatedCost
+            'product_id'    => $pid,
+            'quantity'      => $qty,
+            'unit_price'    => $u_price,
+            'total_price'   => $item_total,
+            'unit_cost'     => $calculatedCost,
+            'use_own_stock' => $useOwnStock
         ];
     }
 
@@ -239,7 +252,11 @@ if ($action === 'create') {
         }
     }
 
-    $grand_total = max(0.0, $subtotal - $discount);
+    if ($discount > $subtotal + 0.005) {
+        send_error('ቅናሹ ከንዑስ ድምር መብለጥ የለበትም');
+    }
+    $subtotal = round($subtotal, 2);
+    $grand_total = max(0.0, round($subtotal - $discount, 2));
 
     // የተከፈለ ድምር
     $total_paid = 0.0;
@@ -250,7 +267,13 @@ if ($action === 'create') {
         }
     }
 
-    $payment_status = ($total_paid >= $grand_total) ? 'paid' : 'credit';
+    if ($payment_method !== 'prepaid_card' && $total_paid > $grand_total + 0.005) {
+        send_error('የተከፈለው ገንዘብ ከጠቅላላ ድምር መብለጥ የለበትም');
+    }
+    if ($payment_method !== 'prepaid_card' && $total_paid < $grand_total - 0.005) {
+        send_error('ሙሉ ክፍያ ያስፈልጋል ወይም የቅድመ-ክፍያ ካርድ ይጠቀሙ');
+    }
+    $payment_status = 'paid';
     $unpaid_balance = max(0.0, $grand_total - $total_paid);
 
     $prepaidCard = null;
@@ -270,7 +293,7 @@ if ($action === 'create') {
         // PIN ማረጋገጥ (10 ጊዜ ከተሳሳተ ካርዱ ከዚህ Transaction ውጭ በራስ-ሰር ይታገዳል)
         $pinCheck = verify_card_pin_and_track($pdo, $prepaidCard, $cardPin, $user['id']);
         if (!$pinCheck['ok']) {
-            send_error($pinCheck['error'], $pinCheck['blocked'] ? 403 : 401);
+            send_error($pinCheck['error'], $pinCheck['blocked'] ? 403 : 422);
         }
 
         $customer_id = (int)$prepaidCard['customer_id'];
@@ -278,8 +301,6 @@ if ($action === 'create') {
         $unpaid_balance = 0.0;
         $total_paid = $grand_total;
         $payments = []; // ገንዘቡ አስቀድሞ በTop-up ጊዜ ወደ ፋይናንስ አካውንት ገብቷል
-    } elseif ($payment_status === 'credit' && empty($customer_id)) {
-        send_error('በብድር ለመሸጥ ደንበኛ መምረጥ ግዴታ ነው (Customer Required for Credit Sale)');
     }
 
     // አይደምፖተንሲ ምርመራ
@@ -354,8 +375,8 @@ if ($action === 'create') {
                 ':u_cost'  => $pItem['unit_cost']
             ]);
 
-            // ምግብ ከሆነ (Recipe ያለው) -> ግብዓቶችን ከክምችት መቀነስ
-            if (isset($recipesByParent[$pItem['product_id']])) {
+            // ምግብ ከሆነ (Recipe ያለው እና የራሱ ክምችት ካልነበረው) -> ግብዓቶችን ከክምችት መቀነስ
+            if (empty($pItem['use_own_stock']) && isset($recipesByParent[$pItem['product_id']])) {
                 foreach ($recipesByParent[$pItem['product_id']] as $ingredient) {
                     $ing_qty = round((float)$ingredient['quantity_needed'] * $pItem['quantity'], 3);
                     record_stock_movement(
@@ -405,19 +426,6 @@ if ($action === 'create') {
                     true
                 );
             }
-        }
-
-        // 4. በብድር የቀረ ካለ የደንበኛውን ዕዳ መጨመር
-        if ($unpaid_balance > 0 && $customer_id !== null) {
-            $stmtDebt = $pdo->prepare("
-                UPDATE contacts
-                SET outstanding_balance = outstanding_balance + :bal, updated_at = NOW()
-                WHERE id = :c_id
-            ");
-            $stmtDebt->execute([
-                ':bal'  => $unpaid_balance,
-                ':c_id' => $customer_id
-            ]);
         }
 
         $pdo->commit();

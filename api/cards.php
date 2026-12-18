@@ -16,97 +16,9 @@ require_once __DIR__ . '/../helpers/cards.php';
 $pdo = get_db_connection();
 $action = $_GET['action'] ?? 'list';
 
-// =========================================================================
-// 1. የህዝብ/ደንበኛ QR መመልከቻ Endpoints (Public — Login አያስፈልግም)
-//    ማሳሰቢያ፡ ምንም የግል መረጃ ወይም ቀሪ ሂሳብ ያለ PIN አይመለስም!
-// =========================================================================
-
-if ($action === 'public_card_info') {
-    $qrToken = trim($_GET['qr_token'] ?? $_POST['qr_token'] ?? '');
-    if ($qrToken === '') {
-        send_error('የQR ኮድ መለያ አልተገኘም');
-    }
-
-    $stmt = $pdo->prepare("
-        SELECT id, card_number, status
-        FROM customer_cards
-        WHERE qr_token = :qt
-        LIMIT 1
-    ");
-    $stmt->execute([':qt' => $qrToken]);
-    $card = $stmt->fetch();
-
-    if (!$card) {
-        send_error('ይህ ካርድ በሲስተሙ ውስጥ አልተገኘም', 404);
-    }
-
-    // የካርድ ቁጥሩን በከፊል ደብቆ ማሳየት (ለምሳሌ TFH-****-1234)
-    $parts = explode('-', $card['card_number']);
-    $masked = (count($parts) === 3) ? ($parts[0] . '-****-' . $parts[2]) : ('****-' . substr($card['card_number'], -4));
-
-    send_success('የካርድ ሁኔታ', [
-        'exists'             => true,
-        'status'             => $card['status'],
-        'card_number_masked' => $masked
-    ]);
-}
-
-if ($action === 'public_verify_pin') {
-    $data = get_request_data();
-    $qrToken = trim($data['qr_token'] ?? '');
-    $pin = trim((string)($data['pin'] ?? ''));
-
-    if ($qrToken === '' || $pin === '') {
-        send_error('የQR ኮድ መለያ እና PIN ያስገቡ');
-    }
-
-    $stmt = $pdo->prepare("
-        SELECT c.*, ct.name AS customer_name, ct.phone AS customer_phone,
-               ct.photo_url, ct.wallet_balance
-        FROM customer_cards c
-        JOIN contacts ct ON c.customer_id = ct.id
-        WHERE c.qr_token = :qt
-        LIMIT 1
-    ");
-    $stmt->execute([':qt' => $qrToken]);
-    $card = $stmt->fetch();
-
-    if (!$card) {
-        send_error('ይህ ካርድ አልተገኘም', 404);
-    }
-
-    $check = verify_card_pin_and_track($pdo, $card, $pin, null);
-    if (!$check['ok']) {
-        send_error($check['error'], $check['blocked'] ? 403 : 401);
-    }
-
-    // የቅርብ ጊዜ 15 ግብይቶች (ለደንበኛው ብቻ)
-    $stmtTx = $pdo->prepare("
-        SELECT tx_type, amount, balance_before, balance_after, notes, tx_date
-        FROM card_transactions
-        WHERE customer_id = :cid
-        ORDER BY tx_date DESC, id DESC
-        LIMIT 15
-    ");
-    $stmtTx->execute([':cid' => $card['customer_id']]);
-    $txs = $stmtTx->fetchAll();
-    foreach ($txs as &$t) {
-        $t['amount'] = (float)$t['amount'];
-        $t['balance_before'] = (float)$t['balance_before'];
-        $t['balance_after'] = (float)$t['balance_after'];
-    }
-
-    send_success('የካርድ መረጃ', [
-        'card' => [
-            'card_number'    => $card['card_number'],
-            'status'         => $card['status'],
-            'customer_name'  => $card['customer_name'],
-            'customer_phone' => $card['customer_phone'],
-            'photo_url'      => $card['photo_url'],
-            'wallet_balance' => (float)$card['wallet_balance'],
-        ],
-        'transactions' => $txs
-    ]);
+// የህዝብ (login የሌለው) ካርድ መመልከቻ ተወግዷል — ማንኛውም ሰው QR ቢቃኝ ምንም መረጃ አያገኝም።
+if (in_array($action, ['public_card_info', 'public_verify_pin'], true)) {
+    send_error('አልተገኘም', 404);
 }
 
 // =========================================================================
@@ -170,6 +82,12 @@ if ($action === 'offline_cache') {
         $c['customer_id'] = (int)$c['customer_id'];
         $c['wallet_balance'] = (float)$c['wallet_balance'];
         $c['failed_pin_attempts'] = (int)$c['failed_pin_attempts'];
+        // Bcrypt offline hashes carry their own salt — never send pin_salt
+        // for them. Legacy sha256 hashes still need it for offline verify
+        // until the card is re-issued / PIN-reset (upgrades to bcrypt).
+        if (preg_match('/^\$2[aby]\$/', (string)$c['pin_offline_hash'])) {
+            $c['pin_salt'] = '';
+        }
     }
     send_success('የካርድ መሸጎጫ', ['cards' => $cards]);
 }
@@ -180,7 +98,7 @@ if ($action === 'offline_cache') {
 
 // 4. የሁሉም ካርዶች ዝርዝር
 if ($action === 'list') {
-    require_admin($user);
+    require_daily_worker($user);
     $stmt = $pdo->query("
         SELECT c.id, c.uuid, c.customer_id, c.card_number, c.qr_token, c.status,
                c.failed_pin_attempts, c.blocked_at, c.blocked_reason, c.created_at,
@@ -237,7 +155,7 @@ if ($action === 'alerts') {
 
 // 6. የካርድ ግብይት ታሪክ (Transactions History)
 if ($action === 'transactions') {
-    require_admin($user);
+    require_daily_worker($user);
     $customerId = (int)($_GET['customer_id'] ?? 0);
     $cardId = (int)($_GET['card_id'] ?? 0);
 
@@ -280,7 +198,7 @@ if ($action === 'transactions') {
 
 // 7. የደንበኛ ፎቶ መጫኛ (Base64 Image Upload)
 if ($action === 'upload_photo') {
-    require_admin($user);
+    require_daily_worker($user);
     $data = get_request_data();
     $imageData = $data['image_data'] ?? '';
 
@@ -312,7 +230,7 @@ if ($action === 'upload_photo') {
 
 // 8. አዲስ የደንበኛ ካርድ መፍጠር (Create Card + Optional New Customer + Optional Initial Top-up)
 if ($action === 'create_card') {
-    require_admin($user);
+    require_daily_worker($user);
     $data = get_request_data();
 
     $customerId = (int)($data['customer_id'] ?? 0);
@@ -397,7 +315,12 @@ if ($action === 'create_card') {
 
         // የመጀመሪያ ገንዘብ መሙላት ካለ
         if ($initialTopup > 0) {
-            $txUuid = 'ctx-' . bin2hex(random_bytes(10));
+            // Client-supplied uuid (per modal-open) makes the initial
+            // top-up ledger row idempotent on retry/double-tap.
+            $clientUuid = trim((string)($data['uuid'] ?? ''));
+            $txUuid = ($clientUuid !== '' && strlen($clientUuid) <= 64)
+                ? $clientUuid
+                : 'ctx-' . bin2hex(random_bytes(10));
             $now = date('Y-m-d H:i:s');
             $stmtBal = $pdo->prepare("SELECT wallet_balance FROM contacts WHERE id = :cid FOR UPDATE");
             $stmtBal->execute([':cid' => $customerId]);
@@ -462,7 +385,7 @@ if ($action === 'create_card') {
 
 // 9. ወደ ደንበኛ ዋሌት ገንዘብ መሙላት (Top-up)
 if ($action === 'topup') {
-    require_admin($user);
+    require_daily_worker($user);
     $data = get_request_data();
     $cardId = (int)($data['card_id'] ?? 0);
     $amount = (float)($data['amount'] ?? 0.0);
@@ -570,7 +493,10 @@ if ($action === 'block') {
     $stmt->execute([':id' => $cardId]);
     $card = $stmt->fetch();
     if (!$card) {
-        send_error('ካርዱ አልተገኘም');
+        send_error('ካርዱ አልተገኘም', 404);
+    }
+    if ($card['status'] === 'deactivated') {
+        send_error('ይህ ካርድ ተሰርዟል፤ ማገድ አይቻልም (Card is deactivated)', 400);
     }
 
     $pdo->prepare("
@@ -596,6 +522,16 @@ if ($action === 'unlock') {
     }
     if ($newPin !== '' && !validate_card_pin_format($newPin)) {
         send_error('አዲሱ PIN ከ 4 እስከ 8 አሃዝ ቁጥር ብቻ መሆን አለበት');
+    }
+
+    $stmtCard = $pdo->prepare("SELECT status FROM customer_cards WHERE id = :id");
+    $stmtCard->execute([':id' => $cardId]);
+    $existingCard = $stmtCard->fetch();
+    if (!$existingCard) {
+        send_error('ካርዱ አልተገኘም', 404);
+    }
+    if ($existingCard['status'] === 'deactivated') {
+        send_error('ይህ ካርድ ተሰርዟል፤ መክፈት አይቻልም (Card is deactivated)', 400);
     }
 
     $pdo->beginTransaction();
@@ -658,6 +594,9 @@ if ($action === 'replace') {
         $oldCard = $stmtOld->fetch();
         if (!$oldCard) {
             throw new Exception('አሮጌው ካርድ አልተገኘም');
+        }
+        if ($oldCard['status'] === 'deactivated') {
+            throw new Exception('ይህ ካርድ ቀድሞ ተሰርዟል፤ እንደገና መተካት አይቻልም (Card already deactivated)');
         }
 
         $cardUuid = 'crd-' . bin2hex(random_bytes(8));

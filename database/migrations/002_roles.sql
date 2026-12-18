@@ -1,17 +1,17 @@
--- ተክሉ ፉድ እና ቢዝነስ ማኔጅመንት (Teklu Food & Business Management)
--- Migration 002: አራት ሚናዎች (super_admin, admin, admin_worker, worker)
--- የቀድሞው 'manager' role ወደ 'admin' ይቀየራል።
--- ይህ ፋይል በ live ዳታቤዝ ላይ በተናጠል ይተገበራል (እዚህ commit ብቻ ነው፤
--- በዚህ push ምንም live ዳታ አይቀየርም)።
--- አተገባበር (TiDB / MySQL): mysql -h <host> -P 4000 -u <user> -p teklu_business_db < database/migrations/002_roles.sql
+-- Teklu Food — Roles migration (3 roles only, Tesfa decision 2026-12-15)
+-- Final roles: super_admin, admin, worker.
+-- Legacy 'manager' -> 'admin'; legacy 'admin_worker' -> 'worker'.
+-- Order matters: widen ENUM first (old + new values), UPDATE rows, then narrow.
 
-USE teklu_business_db;
+-- 1. Widen ENUM so existing legacy values stay valid during the update
+ALTER TABLE users MODIFY COLUMN role ENUM('super_admin', 'admin', 'worker', 'manager', 'admin_worker') NOT NULL;
 
--- 1. users.role ENUM ማስፋት
-ALTER TABLE users MODIFY COLUMN role ENUM('super_admin', 'admin', 'admin_worker', 'worker') NOT NULL;
-
--- 2. የቀድሞው 'manager' role ወደ 'admin' መቀየር (username 'manager' ሳይቀየር ይቀራል)
+-- 2. Map legacy roles
 UPDATE users SET role = 'admin' WHERE role = 'manager';
+UPDATE users SET role = 'worker' WHERE role = 'admin_worker';
 
--- 3. ማረጋገጫ — በ role ብዛት (ከተተገበረ በኋላ 'manager' 0 መሆን አለበት)
-SELECT role, COUNT(*) AS user_count FROM users GROUP BY role ORDER BY role;
+-- 3. Narrow to the final 3 roles
+ALTER TABLE users MODIFY COLUMN role ENUM('super_admin', 'admin', 'worker') NOT NULL;
+
+-- 4. Verify — legacy roles must be 0
+SELECT role, COUNT(*) AS total FROM users GROUP BY role;

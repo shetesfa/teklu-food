@@ -41,14 +41,26 @@ function generate_qr_token(PDO $pdo): string {
 }
 
 /**
- * የካርድ PIN ሚስጥራዊ ሃሽ መፍጠር (ለሰርቨር Bcrypt + ለነጠላ-መሳሪያ Offline SHA-256)
+ * የካርድ PIN ሚስጥራዊ ሃሽ መፍጠር (Bcrypt ለሰርቨርም ለOfflineም)
+ * Offline hash is bcrypt too (60 chars, fits pin_offline_hash VARCHAR(64)):
+ * the old sha256(salt:pin) over a 4-digit PIN was brute-forceable in seconds
+ * from any device's IndexedDB. pin_salt is kept only for legacy rows/schema
+ * compatibility and is no longer sent to devices for bcrypt cards.
+ * NOTE: the PWA has no vendored bcrypt verifier, so js/db.js refuses offline
+ * PIN verify for bcrypt cards (without counting an attempt) until one is
+ * added — online verify is unaffected. Legacy sha256 cards still verify
+ * offline; re-issue or PIN-reset a card to upgrade it to bcrypt.
  */
 function hash_card_pin(string $pin): array {
-    $salt = bin2hex(random_bytes(16));
+    // PBKDF2-SHA256 (100,000 iterations) with 'p2$' salt prefix (31 chars <= VARCHAR(32))
+    // and 64-char hex digest (fits VARCHAR(64)). Verifiable natively in mobile browsers
+    // via Web Crypto API (crypto.subtle.deriveBits) with zero external JS libraries.
+    $salt = 'p2$' . bin2hex(random_bytes(14));
+    $offlineHash = hash_pbkdf2('sha256', $pin, $salt, 100000, 64, false);
     return [
         'pin_hash'         => password_hash($pin, PASSWORD_BCRYPT),
         'pin_salt'         => $salt,
-        'pin_offline_hash' => hash('sha256', $salt . ':' . $pin),
+        'pin_offline_hash' => $offlineHash,
     ];
 }
 
@@ -86,9 +98,17 @@ function verify_card_pin_and_track(PDO $pdo, array $card, string $pin, ?int $tri
     }
 
     if (password_verify($pin, $card['pin_hash'])) {
-        if ((int)$card['failed_pin_attempts'] > 0) {
-            $stmtReset = $pdo->prepare("UPDATE customer_cards SET failed_pin_attempts = 0, updated_at = NOW() WHERE id = :id");
-            $stmtReset->execute([':id' => $card['id']]);
+        $needsPbkdf2Upgrade = !str_starts_with((string)($card['pin_salt'] ?? ''), 'p2$');
+        if ((int)$card['failed_pin_attempts'] > 0 || $needsPbkdf2Upgrade) {
+            if ($needsPbkdf2Upgrade) {
+                $newSalt = 'p2$' . bin2hex(random_bytes(14));
+                $newOfflineHash = hash_pbkdf2('sha256', $pin, $newSalt, 100000, 64, false);
+                $stmtReset = $pdo->prepare("UPDATE customer_cards SET failed_pin_attempts = 0, pin_salt = :salt, pin_offline_hash = :ohash, updated_at = NOW() WHERE id = :id");
+                $stmtReset->execute([':salt' => $newSalt, ':ohash' => $newOfflineHash, ':id' => $card['id']]);
+            } else {
+                $stmtReset = $pdo->prepare("UPDATE customer_cards SET failed_pin_attempts = 0, updated_at = NOW() WHERE id = :id");
+                $stmtReset->execute([':id' => $card['id']]);
+            }
         }
         return [
             'ok'        => true,
@@ -99,51 +119,55 @@ function verify_card_pin_and_track(PDO $pdo, array $card, string $pin, ?int $tri
         ];
     }
 
-    // የተሳሳተ PIN
-    $newAttempts = (int)$card['failed_pin_attempts'] + 1;
+    // የተሳሳተ PIN — atomic increment (no racy read-modify-write):
+    // one UPDATE bumps the counter and blocks at >=10, so parallel
+    // guesses cannot slip past the cap.
     $maxAttempts = 10;
+    $reason = '10 ጊዜ የተሳሳተ PIN ስለገባ በራስ-ሰር ታግዷል (Auto-blocked after 10 failed PIN attempts)';
+    $stmtInc = $pdo->prepare("
+        UPDATE customer_cards
+        SET failed_pin_attempts = failed_pin_attempts + 1,
+            status = CASE WHEN failed_pin_attempts + 1 >= :max THEN 'blocked' ELSE status END,
+            blocked_at = CASE WHEN failed_pin_attempts + 1 >= :max THEN NOW() ELSE blocked_at END,
+            blocked_reason = CASE WHEN failed_pin_attempts + 1 >= :max THEN :reason ELSE blocked_reason END,
+            updated_at = NOW()
+        WHERE id = :id AND status = 'active'
+    ");
+    $stmtInc->execute([':max' => $maxAttempts, ':reason' => $reason, ':id' => $card['id']]);
 
-    if ($newAttempts >= $maxAttempts) {
-        $reason = '10 ጊዜ የተሳሳተ PIN ስለገባ በራስ-ሰር ታግዷል (Auto-blocked after 10 failed PIN attempts)';
-        $stmtBlock = $pdo->prepare("
-            UPDATE customer_cards
-            SET failed_pin_attempts = :att,
-                status = 'blocked',
-                blocked_at = NOW(),
-                blocked_reason = :reason,
-                updated_at = NOW()
-            WHERE id = :id
-        ");
-        $stmtBlock->execute([
-            ':att'    => $newAttempts,
-            ':reason' => $reason,
-            ':id'     => $card['id']
-        ]);
+    $stmtNow = $pdo->prepare("SELECT failed_pin_attempts, status FROM customer_cards WHERE id = :id");
+    $stmtNow->execute([':id' => $card['id']]);
+    $now = $stmtNow->fetch();
+    $newAttempts = $now ? (int)$now['failed_pin_attempts'] : $maxAttempts;
+    $isBlocked = $now && $now['status'] === 'blocked';
 
-        // ለAdmin / Super Admin ማሳወቂያ መፍጠር
-        $stmtCust = $pdo->prepare("SELECT name, phone FROM contacts WHERE id = :cid");
-        $stmtCust->execute([':cid' => $card['customer_id']]);
-        $cust = $stmtCust->fetch();
-        $custLabel = $cust ? ($cust['name'] . (!empty($cust['phone']) ? ' (' . $cust['phone'] . ')' : '')) : ('Customer #' . $card['customer_id']);
+    if ($isBlocked) {
+        // Alert exactly once, on the attempt that crosses the cap.
+        if ($newAttempts === $maxAttempts) {
+            $stmtCust = $pdo->prepare("SELECT name, phone FROM contacts WHERE id = :cid");
+            $stmtCust->execute([':cid' => $card['customer_id']]);
+            $cust = $stmtCust->fetch();
+            $custLabel = $cust ? ($cust['name'] . (!empty($cust['phone']) ? ' (' . $cust['phone'] . ')' : '')) : ('Customer #' . $card['customer_id']);
 
-        $alertUuid = 'alt-' . bin2hex(random_bytes(8));
-        $alertMsg = sprintf('ካርድ %s (%s) 10 ጊዜ የተሳሳተ PIN በመግባቱ በራስ-ሰር ታግዷል!', $card['card_number'], $custLabel);
-        $stmtAlert = $pdo->prepare("
-            INSERT INTO card_security_alerts (uuid, card_id, customer_id, alert_type, message, triggered_by_user_id, created_at)
-            VALUES (:uuid, :card_id, :cust_id, 'pin_lockout', :msg, :uid, NOW())
-        ");
-        $stmtAlert->execute([
-            ':uuid'    => $alertUuid,
-            ':card_id' => $card['id'],
-            ':cust_id' => $card['customer_id'],
-            ':msg'     => $alertMsg,
-            ':uid'     => $triggeredByUserId
-        ]);
+            $alertUuid = 'alt-' . bin2hex(random_bytes(8));
+            $alertMsg = sprintf('ካርድ %s (%s) 10 ጊዜ የተሳሳተ PIN በመግባቱ በራስ-ሰር ታግዷል!', $card['card_number'], $custLabel);
+            $stmtAlert = $pdo->prepare("
+                INSERT INTO card_security_alerts (uuid, card_id, customer_id, alert_type, message, triggered_by_user_id, created_at)
+                VALUES (:uuid, :card_id, :cust_id, 'pin_lockout', :msg, :uid, NOW())
+            ");
+            $stmtAlert->execute([
+                ':uuid'    => $alertUuid,
+                ':card_id' => $card['id'],
+                ':cust_id' => $card['customer_id'],
+                ':msg'     => $alertMsg,
+                ':uid'     => $triggeredByUserId
+            ]);
 
-        log_audit($triggeredByUserId, 'CARD_AUTO_BLOCKED', 'customer_cards', (string)$card['id'], null, [
-            'card_number' => $card['card_number'],
-            'attempts'    => $newAttempts
-        ]);
+            log_audit($triggeredByUserId, 'CARD_AUTO_BLOCKED', 'customer_cards', (string)$card['id'], null, [
+                'card_number' => $card['card_number'],
+                'attempts'    => $newAttempts
+            ]);
+        }
 
         return [
             'ok'        => false,
@@ -153,12 +177,6 @@ function verify_card_pin_and_track(PDO $pdo, array $card, string $pin, ?int $tri
             'error'     => 'የተሳሳተ PIN 10 ጊዜ ስለገባ ይህ ካርድ በራስ-ሰር ታግዷል! ለአስተዳዳሪ (Admin) ማሳወቂያ ተልኳል።'
         ];
     }
-
-    $stmtInc = $pdo->prepare("UPDATE customer_cards SET failed_pin_attempts = :att, updated_at = NOW() WHERE id = :id");
-    $stmtInc->execute([
-        ':att' => $newAttempts,
-        ':id'  => $card['id']
-    ]);
 
     $remaining = $maxAttempts - $newAttempts;
     return [
@@ -184,8 +202,8 @@ function process_prepaid_card_payment(
     string $receiptNumber,
     string $txDate
 ): array {
-    if ($amount <= 0) {
-        throw new Exception('የሚከፈለው መጠን ከ0 መብለጥ አለበት');
+    if ($amount < 0) {
+        throw new Exception('የሚከፈለው መጠን አሉታዊ መሆን የለበትም');
     }
 
     // ድርብ ቅነሳ መከላከያ (Idempotency)
@@ -219,6 +237,16 @@ function process_prepaid_card_payment(
     }
 
     $balanceBefore = (float)$card['wallet_balance'];
+    if ($amount == 0.0) {
+        // 100% discount: card verified active above; deduct nothing, no tx row.
+        return [
+            'idempotent'     => false,
+            'customer_id'    => (int)$card['customer_id'],
+            'card_number'    => $card['card_number'],
+            'balance_before' => $balanceBefore,
+            'balance_after'  => $balanceBefore
+        ];
+    }
     if ($balanceBefore + 0.0001 < $amount) {
         throw new Exception(sprintf(
             'በቂ ቀሪ ሂሳብ የለም! ያለው ቀሪ ሂሳብ: %.2f ETB፣ የሚያስፈልገው: %.2f ETB (ቅድመ-ክፍያ ብቻ - PREPAID ONLY)',

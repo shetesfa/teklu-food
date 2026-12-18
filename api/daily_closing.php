@@ -15,10 +15,13 @@ $pdo = get_db_connection();
 $action = $_GET['action'] ?? 'status';
 
 $closing_date = $_GET['date'] ?? date('Y-m-d');
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$closing_date)) {
+    send_error('ትክክለኛ ቀን ያስገቡ (YYYY-MM-DD)');
+}
 
 // 1. የዕለቱን የሂሳብ ሁኔታ ማጠቃለያ (Get Daily Status) — የዕለት ሠራተኞች ሁሉ (worker ጭምር)
 if ($action === 'status') {
-    require_daily_worker($user);
+    require_admin($user);
     // የተዘጋ መዝገብ ካለ መመልከት
     $stmtClosed = $pdo->prepare("
         SELECT dc.*, u.full_name as closed_by_name, r.full_name as reopened_by_name
@@ -79,7 +82,7 @@ if ($action === 'status') {
 
 // 2. ዕለታዊ ሂሳብ መዝጋት (Close Day) — የዕለት ሠራተኞች ሁሉ (worker ጭምር)፤ ዳግም መክፈት super_admin ብቻ ነው
 if ($action === 'close') {
-    require_daily_worker($user);
+    require_admin($user);
     $data = get_request_data();
     $actual_cash = (float)($data['actual_cash'] ?? 0.0);
     $actual_cbe = (float)($data['actual_cbe'] ?? 0.0);
@@ -96,10 +99,16 @@ if ($action === 'close') {
         }
     }
 
-    $cash_diff = $actual_cash - $sysBalances['cash'];
+    $cash_diff = round($actual_cash - $sysBalances['cash'], 2);
+    $cbe_diff  = round($actual_cbe - $sysBalances['cbe'], 2);
+    $tele_diff = round($actual_telebirr - $sysBalances['telebirr'], 2);
 
-    if (abs($cash_diff) > 0.01 && empty($discrepancy_reason)) {
-        send_error('በሲስተሙ እና በእጅ ባለው ጥሬ ገንዘብ መካከል የ ' . abs($cash_diff) . ' ETB ልዩነት አለ፤ እባክዎ ምክንያቱን ያብራሩ');
+    if ((abs($cash_diff) > 0.01 || abs($cbe_diff) > 0.01 || abs($tele_diff) > 0.01) && empty($discrepancy_reason)) {
+        $diffs = [];
+        if (abs($cash_diff) > 0.01) $diffs[] = 'ጥሬ ገንዘብ: ' . number_format($cash_diff, 2) . ' ETB';
+        if (abs($cbe_diff) > 0.01) $diffs[] = 'CBE: ' . number_format($cbe_diff, 2) . ' ETB';
+        if (abs($tele_diff) > 0.01) $diffs[] = 'ቴሌብር: ' . number_format($tele_diff, 2) . ' ETB';
+        send_error('የሂሳብ ልዩነት ተገኝቷል (' . implode('፣ ', $diffs) . ')፤ እባክዎ ምክንያቱን ያብራሩ');
     }
 
     // የዕለቱ ክንውኖች
@@ -118,6 +127,12 @@ if ($action === 'close') {
     $stmtWth = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM withdrawals WHERE DATE(withdrawal_date) = :d");
     $stmtWth->execute([':d' => $closing_date]);
     $day_withdrawals = (float)$stmtWth->fetchColumn();
+
+    $stmtAlready = $pdo->prepare('SELECT id FROM daily_closings WHERE closing_date = :d AND is_reopened = 0');
+    $stmtAlready->execute([':d' => $closing_date]);
+    if ($stmtAlready->fetch()) {
+        send_error('የዚህ ቀን ሂሳብ አስቀድሞ ተዘግቷል፤ እንደገና ለመዝጋት ዋና አስተዳዳሪ መጀመሪያ ዳግም መክፈት አለበት');
+    }
 
     $uuid = 'cls-' . bin2hex(random_bytes(8));
 

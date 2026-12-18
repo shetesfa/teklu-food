@@ -1,3 +1,9 @@
+function localNow() {
+  const n = new Date();
+  const p = (v) => String(v).padStart(2, '0');
+  return n.getFullYear() + '-' + p(n.getMonth() + 1) + '-' + p(n.getDate()) + ' ' + p(n.getHours()) + ':' + p(n.getMinutes()) + ':' + p(n.getSeconds());
+}
+
 /**
  * ተክሉ ፉድ እና ቢዝነስ ማኔጅመንት (Teklu Food & Business Management)
  * የአካባቢ ዳታቤዝ እና የኦፍላይን ማከማቻ ሞተር (IndexedDB Manager - Offline-First)
@@ -348,6 +354,17 @@ const DB = {
     });
   },
 
+  async deletePendingTransaction(uuid) {
+    if (!this.instance) await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = this.instance.transaction('sync_queue', 'readwrite');
+      const store = tx.objectStore('sync_queue');
+      store.delete(uuid);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = (e) => reject(e.target.error);
+    });
+  },
+
   async markTransactionsSynced(syncedUuids) {
     if (!this.instance || !syncedUuids || syncedUuids.length === 0) return;
     return new Promise((resolve, reject) => {
@@ -468,23 +485,19 @@ const DB = {
       await this._adjustAccountBalance(parseInt(salePayload.account_id), paid);
     }
 
-    // 3. ብድር ካለ በደንበኛው ላይ መደመር
     const unpaid = parseFloat(salePayload.grand_total) - paid;
-    if (unpaid > 0 && salePayload.customer_id) {
-      await this._adjustContactBalance(parseInt(salePayload.customer_id), unpaid);
-    }
 
     // 4. ሽያጩን በአካባቢው የሽያጭ ታሪክ መዝገብ ማስቀመጥ
     const offlineSaleRecord = {
       id: 'local-' + Date.now(),
       receipt_number: 'REC-OFF-' + Math.floor(1000 + Math.random() * 9000),
-      sale_date: new Date().toISOString().replace('T', ' ').substring(0, 19),
+      sale_date: localNow(),
       grand_total: parseFloat(salePayload.grand_total),
       paid_amount: paid,
       total_paid: paid, // showReceipt() reads total_paid for the receipt
       unpaid_balance: unpaid,
       payment_method: salePayload.payment_method || 'cash',
-      payment_status: unpaid <= 0 ? 'paid' : (paid > 0 ? 'partial' : 'credit'),
+      payment_status: 'paid',
       customer_name: salePayload.customer_name || 'ተራ ደንበኛ',
       items: salePayload.items,
       is_offline: true,
@@ -495,8 +508,7 @@ const DB = {
     // 5. ዳሽቦርድ ላይ የቀኑን ሽያጭ መደመር
     await this._adjustDashboardMetrics({
       sales: parseFloat(salePayload.grand_total),
-      liquid: paid,
-      customer_debt: unpaid
+      liquid: paid
     });
 
     // 6. ግብይቱን ወደ ወረፋ ማስገባት
@@ -520,8 +532,8 @@ const DB = {
 
     // 2. የተከፈለውን ከፋይናንስ አካውንት መቀነስ
     const paid = parseFloat(receivingPayload.paid_amount || 0);
-    if (paid > 0 && receivingPayload.account_id) {
-      await this._adjustAccountBalance(parseInt(receivingPayload.account_id), -paid);
+    if (paid > 0 && (receivingPayload.account_id || receivingPayload.payment_account_id)) {
+      await this._adjustAccountBalance(parseInt(receivingPayload.account_id || receivingPayload.payment_account_id), -paid);
     }
 
     // 3. ያልተከፈለውን ዕዳ በአቅራቢው ላይ መደመር
@@ -535,7 +547,7 @@ const DB = {
       id: 'local-rec-' + Date.now(),
       supplier_name: receivingPayload.supplier_name || 'አቅራቢ',
       supplier_id: receivingPayload.supplier_id,
-      purchase_date: new Date().toISOString().replace('T', ' ').substring(0, 19),
+      purchase_date: localNow(),
       grand_total: parseFloat(receivingPayload.grand_total),
       paid_amount: paid,
       unpaid_balance: unpaid,
@@ -579,7 +591,7 @@ const DB = {
       recipient_name: withdrawalPayload.recipient_name,
       reason: withdrawalPayload.reason,
       account_name: withdrawalPayload.account_name || 'ጥሬ ገንዘብ',
-      withdrawal_date: new Date().toISOString().replace('T', ' ').substring(0, 19),
+      withdrawal_date: localNow(),
       is_offline: true,
       created_at: new Date().toISOString()
     };
@@ -617,7 +629,7 @@ const DB = {
       category_name: expensePayload.category_name || 'የስራ ማስኬጃ',
       description: expensePayload.description,
       account_name: expensePayload.account_name || 'ጥሬ ገንዘብ',
-      expense_date: new Date().toISOString().replace('T', ' ').substring(0, 19),
+      expense_date: localNow(),
       is_offline: true,
       created_at: new Date().toISOString()
     };
@@ -661,31 +673,6 @@ const DB = {
 
     // 4. ወደ ወረፋ ማስገባት
     await this.enqueueTransaction('supplier_payment', paymentPayload);
-  },
-
-  async processLocalCustomerDebtPayment(paymentPayload) {
-    const amount = parseFloat(paymentPayload.amount || 0);
-    const contactId = parseInt(paymentPayload.contact_id || paymentPayload.customer_id);
-    const accountId = parseInt(paymentPayload.account_id);
-
-    // 1. ወደ አካውንቱ ገንዘብ መጨመር
-    if (accountId) {
-      await this._adjustAccountBalance(accountId, amount);
-    }
-
-    // 2. ከደንበኛው ዕዳ መቀነስ
-    if (contactId) {
-      await this._adjustContactBalance(contactId, -amount);
-    }
-
-    // 3. ዳሽቦርድ ላይ የደንበኛ ዕዳ መቀነስ እና ጥሬ ገንዘብ መጨመር
-    await this._adjustDashboardMetrics({
-      customer_debt: -amount,
-      liquid: amount
-    });
-
-    // 4. ወደ ወረፋ ማስገባት
-    await this.enqueueTransaction('customer_debt_settlement', paymentPayload);
   },
 
   async saveLocalCustomer(customerData) {
@@ -752,6 +739,7 @@ const DB = {
       category_name_am: 'የተዘጋጁ ምግቦች',
       category_name_en: 'Prepared Foods',
       unit: recipePayload.unit || 'plate',
+      product_kind: recipePayload.product_kind || (sellingPrice > 0 ? 'sale' : 'ingredient'),
       selling_price: sellingPrice,
       cost_per_serving: Math.round(costPerServing * 100) / 100,
       estimated_profit: Math.max(0, Math.round((sellingPrice - costPerServing) * 100) / 100),
@@ -849,7 +837,6 @@ const DB = {
     if (changes.expenses) d.operations.total_expenses = (parseFloat(d.operations.total_expenses || 0) + changes.expenses).toFixed(2);
     if (changes.withdrawals) d.operations.total_withdrawals = (parseFloat(d.operations.total_withdrawals || 0) + changes.withdrawals).toFixed(2);
     if (changes.supplier_debt) d.debts.supplier_debt = (parseFloat(d.debts.supplier_debt || 0) + changes.supplier_debt).toFixed(2);
-    if (changes.customer_debt) d.debts.customer_debt = (parseFloat(d.debts.customer_debt || 0) + changes.customer_debt).toFixed(2);
     if (changes.liquid) {
       d.actual_balances.total_liquid = (parseFloat(d.actual_balances.total_liquid || 0) + changes.liquid).toFixed(2);
       d.actual_balances.cash = (parseFloat(d.actual_balances.cash || 0) + changes.liquid).toFixed(2);
@@ -870,7 +857,7 @@ const DB = {
     if (!Array.isArray(cards)) return;
     // ያልተመሳሰሉ የአካባቢ ለውጦች ካሉ (ለምሳሌ ገና ወደ ሰርቨር ያልተላከ ሽያጭ ወይም እገዳ)
     // በዚህ መሳሪያ ላይ የተቀነሰውን ሚዛን እንዳይበላሽ እንጠብቃለን
-    const pendingQueue = await this.getPendingQueue();
+    const pendingQueue = await this.getPendingTransactions();
     const hasPendingCardTx = pendingQueue.some((q) => q.type === 'sale' && q.payload && q.payload.payment_method === 'prepaid_card');
     const hasPendingLocks = new Set(
       pendingQueue.filter((q) => q.type === 'card_pin_lock' && q.payload).map((q) => parseInt(q.payload.card_id))
@@ -924,6 +911,23 @@ const DB = {
     return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
   },
 
+  async _pbkdf2Sha256Hex(pin, salt, iterations = 100000) {
+    const enc = new TextEncoder();
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      enc.encode(String(pin)),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveBits']
+    );
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt: enc.encode(String(salt)), iterations, hash: 'SHA-256' },
+      keyMaterial,
+      256
+    );
+    return Array.from(new Uint8Array(bits)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  },
+
   async verifyOfflineCardPin(cardId, pin) {
     const card = await this.getPrepaidCardById(cardId);
     if (!card) {
@@ -936,7 +940,18 @@ const DB = {
       return { ok: false, blocked: true, error: 'ይህ ካርድ አገልግሎት ላይ አይደለም።' };
     }
 
-    const computed = await this._sha256Hex(card.pin_salt + ':' + pin);
+    let computed = '';
+    if (String(card.pin_salt || '').startsWith('p2$')) {
+      computed = await this._pbkdf2Sha256Hex(pin, card.pin_salt, 100000);
+    } else if (/^\$2[aby]\$/.test(card.pin_offline_hash || '')) {
+      return {
+        ok: false,
+        blocked: false,
+        error: 'ይህ ካርድ ኦፍላይን ለመስራት አንድ ጊዜ ኢንተርኔት ሲኖር ይጠቀሙበት (ከዚያ በኋላ ሙሉ በሙሉ ኦፍላይን ይሰራል)'
+      };
+    } else {
+      computed = await this._sha256Hex(card.pin_salt + ':' + pin);
+    }
     if (computed === card.pin_offline_hash) {
       if ((card.failed_pin_attempts || 0) > 0) {
         card.failed_pin_attempts = 0;
@@ -989,7 +1004,10 @@ const DB = {
 
     // ክምችት መቀነስ እና የሽያጭ መዝገብ (ያለ ፋይናንስ አካውንት መጨመር፣ ምክንያቱም Top-up ሲደረግ ተጨምሯል)
     const cleanPayload = { ...salePayload, card_id: card.id };
-    delete cleanPayload.card_pin; // PIN በIndexedDB ውስጥ በፍጹም አይቀመጥም!
+    // card_pin stays in the queued payload ONLY so the server can verify
+    // it on sync (card_id+amount alone must never drain a wallet). It is
+    // removed from the queue once synced; until then it sits in this
+    // device's IndexedDB — a trusted-device risk, documented in the review.
     cleanPayload.payments = [];
     cleanPayload.payment_status = 'paid';
     cleanPayload.unpaid_balance = 0;

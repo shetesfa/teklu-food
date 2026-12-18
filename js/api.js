@@ -8,6 +8,7 @@ const API = {
   user: JSON.parse(localStorage.getItem('teklu_user') || 'null'),
   isOnline: navigator.onLine,
   deviceUuid: localStorage.getItem('teklu_device_uuid') || '',
+  lastSyncErrors: {},
 
   init() {
     if (!this.deviceUuid) {
@@ -229,6 +230,9 @@ const API = {
   // auth delete settles (best-effort — a cache failure must not block
   // logout, localStorage is already cleared).
   async logout() {
+    if (this.isOnline && this.token) {
+      try { await this.request('audit.php?action=log_logout', { method: 'POST', body: '{}' }); } catch (e) {}
+    }
     this.token = '';
     this.user = null;
     localStorage.removeItem('teklu_token');
@@ -274,6 +278,18 @@ const API = {
           const confirmedUuids = res.data.synced_uuids.filter((u) => !failedUuids.has(u));
           if (confirmedUuids.length > 0) {
             await DB.pruneLocalRecipesByUuids(confirmedUuids).catch(() => {});
+          }
+        }
+
+        this.lastSyncErrors = {};
+        if (res.data.errors && res.data.errors.length > 0) {
+          res.data.errors.forEach((e) => { if (e.uuid) this.lastSyncErrors[e.uuid] = e.error; });
+          this._reportedSyncErrors = this._reportedSyncErrors || new Set();
+          const fresh = res.data.errors.filter((e) => !this._reportedSyncErrors.has(e.uuid));
+          if (fresh.length > 0) {
+            fresh.forEach((e) => this._reportedSyncErrors.add(e.uuid));
+            alert('ማስጠንቀቂያ፡ ' + fresh.length + ' ከመስመር ውጭ የተመዘገበ ግብይት በሰርቨር አልተቀበለም (ሒሳቡ ውስጥ አልገባም)፦\n' +
+              fresh.slice(0, 5).map((e) => '• ' + e.error).join('\n') + '\nእባክዎ በአስተዳዳሪው ያሳውቁ።');
           }
         }
 

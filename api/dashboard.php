@@ -14,7 +14,7 @@ $user = get_authenticated_user();
 
 // Dashboard is daily-work data — every staff role (incl. worker) may view it.
 // (Worker does all daily work; the manager controls users/backup/settings.)
-require_daily_worker($user);
+require_admin($user);
 
 $pdo = get_db_connection();
 
@@ -61,6 +61,15 @@ foreach ($accounts as $acc) {
     else $other_banks_balance += $bal;
 }
 $total_liquid = $cash_balance + $cbe_balance + $telebirr_balance + $other_banks_balance;
+
+// የቅድመ-ክፍያ ካርድ ዋሌት ዕዳ (Wallet liability: money owed to card holders)
+$wallet_liability = 0.0;
+try {
+    $stmtWallet = $pdo->query("SELECT COALESCE(SUM(wallet_balance), 0) FROM contacts WHERE wallet_balance > 0");
+    if ($stmtWallet) $wallet_liability = (float)$stmtWallet->fetchColumn();
+} catch (Throwable $e) {
+    $wallet_liability = 0.0; // unmigrated DB (no wallet_balance column yet)
+}
 
 // 2. ሽያጭ እና COGS (Sales & Cost of Goods Sold)
 $stmtSales = $pdo->prepare("
@@ -141,21 +150,30 @@ $stmtLowStock = $pdo->query("
     LIMIT 15
 ");
 $low_stock_products = $stmtLowStock->fetchAll();
+$stmtLowCnt = $pdo->query("
+    SELECT COUNT(*) FROM (
+        SELECT p.id, COALESCE(SUM(sl.quantity), 0) as cs, p.min_stock_level
+        FROM products p
+        LEFT JOIN stock_levels sl ON p.id = sl.product_id
+        WHERE p.is_active = 1 AND p.min_stock_level > 0
+        GROUP BY p.id, p.min_stock_level
+        HAVING cs <= p.min_stock_level
+    ) t
+");
+$low_stock_total = (int)$stmtLowCnt->fetchColumn();
 foreach ($low_stock_products as &$lsp) {
     $lsp['min_stock_level'] = (float)$lsp['min_stock_level'];
     $lsp['current_stock'] = (float)$lsp['current_stock'];
 }
 
-// 8. ያልተከፈሉ የአቅራቢ እና የደንበኛ ዕዳዎች
+// 8. ያልተከፈለ የአቅራቢ ዕዳ
 $stmtDebt = $pdo->query("
     SELECT 
-        COALESCE(SUM(CASE WHEN type = 'supplier' THEN outstanding_balance ELSE 0 END), 0) as supplier_debt,
-        COALESCE(SUM(CASE WHEN type = 'customer' THEN outstanding_balance ELSE 0 END), 0) as customer_debt
+        COALESCE(SUM(CASE WHEN type = 'supplier' THEN outstanding_balance ELSE 0 END), 0) as supplier_debt
     FROM contacts
 ");
 $debtData = $stmtDebt->fetch();
 $supplier_debt = (float)$debtData['supplier_debt'];
-$customer_debt = (float)$debtData['customer_debt'];
 
 send_success('ዳሽቦርድ መረጃ', [
     'period' => [
@@ -169,6 +187,7 @@ send_success('ዳሽቦርድ መረጃ', [
         'telebirr'     => round($telebirr_balance, 2),
         'other_banks'  => round($other_banks_balance, 2),
         'total_liquid' => round($total_liquid, 2),
+        'wallet_liability' => round($wallet_liability, 2),
     ],
     'operations' => [
         'total_sales'       => round($total_sales, 2),
@@ -181,12 +200,11 @@ send_success('ዳሽቦርድ መረጃ', [
     ],
     'stock' => [
         'total_value'        => round($total_stock_value, 2),
-        'low_stock_count'    => count($low_stock_products),
+        'low_stock_count'    => $low_stock_total,
         'low_stock_products' => $low_stock_products,
     ],
     'debts' => [
         'supplier_debt' => round($supplier_debt, 2),
-        'customer_debt' => round($customer_debt, 2),
     ],
     'accounts' => $accounts
 ]);

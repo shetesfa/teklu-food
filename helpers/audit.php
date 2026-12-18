@@ -7,6 +7,26 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/db.php';
 
+/**
+ * ሚስጥራዊ መስኮችን (PIN / password) ከኦዲት መዝገብ ማስወገድ።
+ * Strip secret fields (card_pin, pin, new_pin, password, ...) recursively
+ * before anything is written to audit_logs — backups export audit_logs,
+ * so a PIN logged here would leak into every backup file.
+ */
+function audit_sanitize(?array $values): ?array {
+    if ($values === null) {
+        return null;
+    }
+    $clean = [];
+    foreach ($values as $key => $value) {
+        if (is_string($key) && preg_match('/(pin|password|passwd|secret|token)/i', $key)) {
+            continue;
+        }
+        $clean[$key] = is_array($value) ? audit_sanitize($value) : $value;
+    }
+    return $clean;
+}
+
 function log_audit(
     ?int $user_id,
     string $action,
@@ -31,8 +51,8 @@ function log_audit(
             ':action'      => $action,
             ':entity_type' => $entity_type,
             ':entity_id'   => $entity_id,
-            ':old_values'  => $old_values !== null ? json_encode($old_values, JSON_UNESCAPED_UNICODE) : null,
-            ':new_values'  => $new_values !== null ? json_encode($new_values, JSON_UNESCAPED_UNICODE) : null,
+            ':old_values'  => $old_values !== null ? json_encode(audit_sanitize($old_values), JSON_UNESCAPED_UNICODE) : null,
+            ':new_values'  => $new_values !== null ? json_encode(audit_sanitize($new_values), JSON_UNESCAPED_UNICODE) : null,
             ':ip_address'  => $ip,
         ]);
     } catch (Exception $e) {
