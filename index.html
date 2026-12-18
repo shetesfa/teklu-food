@@ -620,19 +620,25 @@
          ገጽ 4: የአቅራቢ ሂሳብ ዝርዝር እና ታሪክ (Supplier Statement & Ledger View)
          ----------------------------------------------------------------------- -->
     <section id="page-supplier-details" class="page">
-      <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
-        <button class="btn btn-secondary btn-sm" onclick="switchPage('page-suppliers', this)">ተመለስ</button>
-        <h3 id="stmt-supplier-name" style="font-size:1.1rem; font-weight:800; color:var(--text-main);">የአቅራቢ ሂሳብ</h3>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button class="btn btn-secondary btn-sm" onclick="switchPage('page-suppliers', this)">ተመለስ</button>
+          <h3 id="stmt-supplier-name" style="font-size:1.1rem; font-weight:800; color:var(--text-main);">የአቅራቢ ሂሳብ</h3>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="printSupplierFullReceipt()">🖨️ ደረሰኝ አትም</button>
       </div>
 
       <!-- የአቅራቢ ማጠቃለያ ካርድ -->
       <div class="card">
-        <div class="card-header-clean">
+        <div class="card-header-clean" style="flex-wrap:wrap; gap:8px;">
           <div>
             <div id="stmt-supplier-phone" style="font-size:0.85rem; color:var(--text-secondary); font-weight:600;">ስልክ፡ -</div>
             <div id="stmt-supplier-address" style="font-size:0.75rem; color:var(--text-muted);">አድራሻ፡ -</div>
           </div>
-          <button class="btn btn-primary btn-sm" onclick="openSupplierPaymentModal()" data-i18n="makePayment">ክፍያ ፈጽም</button>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="openEditSupplierModal()">✏️ ስልክ/አድራሻ</button>
+            <button class="btn btn-primary btn-sm" onclick="openSupplierPaymentModal()" data-i18n="makePayment">ክፍያ ፈጽም</button>
+          </div>
         </div>
 
         <div class="stats-grid">
@@ -1484,6 +1490,47 @@
         </div>
         <button type="submit" class="btn btn-primary" data-i18n="save">አቅራቢውን መዝግብ</button>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal 8b: የአቅራቢ መረጃ ማስተካከያ (Edit Supplier) -->
+  <div id="modal-edit-supplier" class="modal-overlay">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title">✏️ የአቅራቢ መረጃ ማስተካከያ</div>
+        <button class="modal-close" onclick="closeModal('modal-edit-supplier')">&times;</button>
+      </div>
+      <form onsubmit="handleUpdateSupplier(event)">
+        <input type="hidden" id="edit-sup-id">
+        <div class="form-group">
+          <label class="form-label">የአቅራቢ ስም *</label>
+          <input type="text" id="edit-sup-name" class="form-control" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">ስልክ ቁጥር</label>
+          <input type="text" id="edit-sup-phone" class="form-control" placeholder="09...">
+        </div>
+        <div class="form-group">
+          <label class="form-label">አድራሻ</label>
+          <input type="text" id="edit-sup-address" class="form-control" placeholder="አድራሻ...">
+        </div>
+        <div class="form-group">
+          <label class="form-label">ማስታወሻ</label>
+          <input type="text" id="edit-sup-notes" class="form-control">
+        </div>
+        <button type="submit" class="btn btn-primary">ለውጡን አስቀምጥ</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 8c: የርክክብ ዝርዝር እና የክፍያ ፍሰት (Purchase Payment Flow & Receipt) -->
+  <div id="modal-purchase-flow" class="modal-overlay">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title" id="pf-modal-title">📦 የርክክብ እና ክፍያ ፍሰት</div>
+        <button class="modal-close" onclick="closeModal('modal-purchase-flow')">&times;</button>
+      </div>
+      <div id="pf-modal-body" style="max-height:70vh; overflow-y:auto;"></div>
     </div>
   </div>
 

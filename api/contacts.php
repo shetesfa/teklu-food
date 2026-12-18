@@ -232,6 +232,9 @@ if ($action === 'make_payment') {
             ':id'       => $supplier_id
         ]);
 
+        // 3. በርክክቦች (purchases) ላይ ያልተከፈለ ዕዳን በFIFO መቀነስ
+        apply_supplier_payment_to_purchases($pdo, $supplier_id, $amount);
+
         $pdo->commit();
         log_audit($user['id'], 'SUPPLIER_PAYMENT', 'contacts', (string)$supplier_id, null, $data);
 

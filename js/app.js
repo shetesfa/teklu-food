@@ -1451,22 +1451,26 @@ function renderStatementPurchases(purchases) {
     let itemsText = p.items.map((it) => `${escapeHtml(it.product_name_am)} (${it.quantity} × ${formatMoney(it.unit_price)})`).join(', ');
     const statusClass = p.payment_status === 'paid' ? 'paid' : (p.payment_status === 'partial' ? 'partial' : 'credit');
     const statusLabel = p.payment_status === 'paid' ? 'ሙሉ የተከፈለ' : (p.payment_status === 'partial' ? 'በከፊል' : 'በብድር / ያልተከፈለ');
+    const ethD = typeof ethDateTime === 'function' ? ethDateTime(p.purchase_date) : p.purchase_date;
 
     html += `
-      <div class="trx-card">
+      <div class="trx-card" style="cursor:pointer;" onclick="openPurchaseFlowModal(${p.id})">
         <div class="trx-row">
           <span class="trx-title">ርክክብ #${p.id}</span>
           <span class="badge-tag ${statusClass}">${statusLabel}</span>
         </div>
         <div class="trx-items-summary">${itemsText}</div>
         <div class="trx-row">
-          <span class="trx-date">${p.purchase_date}</span>
+          <span class="trx-date">${escapeHtml(ethD || p.purchase_date)} <small style="color:var(--text-muted);">(${escapeHtml(String(p.purchase_date || '').slice(0, 10))})</small></span>
           <span class="trx-amount">${formatMoney(p.grand_total)}</span>
         </div>
         <div class="trx-row" style="font-size:0.75rem; border-top:1px dashed var(--border-color); padding-top:4px;">
-          <span>የተከፈለ፡ ${formatMoney(p.paid_amount)}</span>
-          <span style="color:var(--danger); font-weight:700;">የቀረ ዕዳ፡ ${formatMoney(p.unpaid_balance)}</span>
+          <span>የተከፈለ፡ <strong>${formatMoney(p.paid_amount)}</strong></span>
+          ${p.unpaid_balance > 0
+            ? `<span style="color:var(--danger); font-weight:700;">የቀረ ዕዳ፡ ${formatMoney(p.unpaid_balance)}</span>`
+            : `<span style="color:var(--primary); font-weight:700;">✔ ሙሉ ተከፍሏል</span>`}
         </div>
+        <div style="text-align:right; font-size:0.72rem; color:var(--primary); font-weight:700; margin-top:4px;">የክፍያ ፍሰት እና ደረሰኝ እይ ▸</div>
       </div>
     `;
   });
@@ -1482,6 +1486,7 @@ function renderStatementPayments(payments) {
 
   let html = '';
   payments.forEach((py) => {
+    const ethD = typeof ethDateTime === 'function' ? ethDateTime(py.payment_date) : py.payment_date;
     html += `
       <div class="trx-card" style="border-left:3px solid var(--primary);">
         <div class="trx-row">
@@ -1489,17 +1494,230 @@ function renderStatementPayments(payments) {
           <span class="badge-tag paid">ተከፍሏል</span>
         </div>
         <div class="trx-row">
-          <span style="font-size:0.8rem; color:var(--text-secondary);">${py.account_name_am || 'ባንክ/ጥሬ ገንዘብ'} - ${py.notes || ''}</span>
+          <span style="font-size:0.8rem; color:var(--text-secondary);">${escapeHtml(py.account_name_am || 'ባንክ/ጥሬ ገንዘብ')} - ${escapeHtml(py.notes || '')}</span>
           <span style="font-weight:800; color:var(--primary); font-size:0.95rem;">${formatMoney(py.amount)}</span>
         </div>
         <div class="trx-row">
-          <span class="trx-date">${py.payment_date}</span>
-          <span style="font-size:0.72rem; color:var(--text-muted);">ፈጻሚ: ${py.paid_by_name || 'Admin'}</span>
+          <span class="trx-date">${escapeHtml(ethD || py.payment_date)} <small style="color:var(--text-muted);">(${escapeHtml(String(py.payment_date || '').slice(0, 10))})</small></span>
+          <span style="font-size:0.72rem; color:var(--text-muted);">ፈጻሚ: ${escapeHtml(py.paid_by_name || 'Admin')}</span>
         </div>
       </div>
     `;
   });
   container.innerHTML = html;
+}
+
+function openEditSupplierModal() {
+  if (!currentSupplierStatementData || !currentSupplierStatementData.supplier) return;
+  const sup = currentSupplierStatementData.supplier;
+  document.getElementById('edit-sup-id').value = sup.id;
+  document.getElementById('edit-sup-name').value = sup.name || '';
+  document.getElementById('edit-sup-phone').value = sup.phone || '';
+  document.getElementById('edit-sup-address').value = sup.address || '';
+  document.getElementById('edit-sup-notes').value = sup.notes || '';
+  openModal('modal-edit-supplier');
+}
+
+async function handleUpdateSupplier(e) {
+  e.preventDefault();
+  const id = parseInt(document.getElementById('edit-sup-id').value, 10);
+  const name = document.getElementById('edit-sup-name').value.trim();
+  const phone = document.getElementById('edit-sup-phone').value.trim();
+  const address = document.getElementById('edit-sup-address').value.trim();
+  const notes = document.getElementById('edit-sup-notes').value.trim();
+  if (!id || !name) { alert('የአቅራቢ ስም ያስገቡ'); return; }
+  try {
+    const res = await API.request('contacts.php?action=update', {
+      method: 'POST',
+      body: JSON.stringify({ id, name, phone, address, notes })
+    });
+    if (res.success) {
+      closeModal('modal-edit-supplier');
+      await viewSupplierStatement(id);
+      loadSuppliers();
+      showToast('የአቅራቢው መረጃ ተስተካክሏል!');
+    } else {
+      alert(res.error || 'ማስተካከል አልተሳካም');
+    }
+  } catch (err) {
+    alert('ስህተት: ' + err.message);
+  }
+}
+
+function getPaymentsForPurchaseFlow(p) {
+  const allPay = (currentSupplierStatementData && currentSupplierStatementData.payments) || [];
+  const pUuid = p.uuid || '';
+  // Direct purchase payment + subsequent supplier debt settlements
+  return allPay.filter((py) =>
+    (py.transaction_type === 'purchase' && py.reference_id === pUuid) ||
+    py.transaction_type === 'supplier_debt_settlement'
+  ).slice().sort((a, b) => String(a.payment_date).localeCompare(String(b.payment_date)));
+}
+
+function openPurchaseFlowModal(purchaseId) {
+  if (!currentSupplierStatementData) return;
+  const sup = currentSupplierStatementData.supplier;
+  const p = (currentSupplierStatementData.purchases || []).find((x) => parseInt(x.id, 10) === parseInt(purchaseId, 10));
+  if (!p) return;
+
+  const ethPurDate = typeof ethDateTime === 'function' ? ethDateTime(p.purchase_date) : p.purchase_date;
+  const flowPayments = getPaymentsForPurchaseFlow(p);
+  const itemsRows = (p.items || []).map((it) => `
+    <div style="display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px dashed var(--border-color); font-size:0.84rem;">
+      <span>${escapeHtml(it.product_name_am)} (${it.quantity} × ${formatMoney(it.unit_price)})</span>
+      <strong>${formatMoney(it.total_price)}</strong>
+    </div>
+  `).join('');
+
+  const payRows = flowPayments.length > 0
+    ? flowPayments.map((py, idx) => {
+        const dEth = typeof ethDateTime === 'function' ? ethDateTime(py.payment_date) : py.payment_date;
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; background:var(--bg-subtle); border-left:3px solid var(--primary); border-radius:6px; margin-bottom:6px; font-size:0.82rem;">
+            <div>
+              <div style="font-weight:700;">${idx + 1}ኛ ክፍያ — ${escapeHtml(py.account_name_am || '')}</div>
+              <div style="font-size:0.74rem; color:var(--text-muted);">${escapeHtml(dEth)} (${escapeHtml(String(py.payment_date || '').slice(0, 10))})</div>
+            </div>
+            <strong style="color:var(--primary);">${formatMoney(py.amount)}</strong>
+          </div>
+        `;
+      }).join('')
+    : `<p style="color:var(--text-muted); font-size:0.82rem;">እስካሁን ምንም ክፍያ አልተፈጸመም</p>`;
+
+  const finished = p.unpaid_balance <= 0.004;
+  document.getElementById('pf-modal-title').textContent = `📦 ርክክብ #${p.id} — ${sup.name}`;
+  document.getElementById('pf-modal-body').innerHTML = `
+    <div style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:10px;">
+      <div><strong>አቅራቢ:</strong> ${escapeHtml(sup.name)} ${sup.phone ? `(${escapeHtml(sup.phone)})` : ''}</div>
+      <div><strong>የመጣበት ቀን:</strong> ${escapeHtml(ethPurDate)} (${escapeHtml(String(p.purchase_date || '').slice(0, 10))})</div>
+    </div>
+    <div style="margin-bottom:12px;">
+      <div style="font-weight:800; font-size:0.85rem; margin-bottom:4px;">የተረከቡት እቃዎች</div>
+      ${itemsRows}
+    </div>
+    <div style="margin-bottom:12px;">
+      <div style="font-weight:800; font-size:0.85rem; margin-bottom:6px;">የክፍያ ፍሰት (${flowPayments.length} ክፍያዎች)</div>
+      ${payRows}
+    </div>
+    <div style="background:${finished ? '#ecfdf5' : '#fef2f2'}; border:1px solid ${finished ? '#a7f3d0' : '#fecaca'}; border-radius:10px; padding:10px; margin-bottom:12px; font-size:0.86rem;">
+      <div style="display:flex; justify-content:space-between;"><span>ጠቅላላ ዋጋ:</span><strong>${formatMoney(p.grand_total)}</strong></div>
+      <div style="display:flex; justify-content:space-between;"><span>የተከፈለ:</span><strong style="color:var(--primary);">${formatMoney(p.paid_amount)}</strong></div>
+      <div style="display:flex; justify-content:space-between; margin-top:4px; padding-top:4px; border-top:1px dashed var(--border-color);">
+        <span>ውጤት / ቀሪ ዕዳ:</span>
+        <strong style="color:${finished ? 'var(--primary)' : 'var(--danger)'};">
+          ${finished ? '✔ ሙሉ ተከፍሏል (0.00 ETB)' : formatMoney(p.unpaid_balance)}
+        </strong>
+      </div>
+    </div>
+    <button type="button" class="btn btn-primary" style="width:100%;" onclick="printSupplierPurchaseReceipt(${p.id})">🖨️ ለአቅራቢ ደረሰኝ አትም (Print Receipt)</button>
+  `;
+  openModal('modal-purchase-flow');
+}
+
+function printSupplierPurchaseReceipt(purchaseId) {
+  if (!currentSupplierStatementData) return;
+  const sup = currentSupplierStatementData.supplier;
+  const p = (currentSupplierStatementData.purchases || []).find((x) => parseInt(x.id, 10) === parseInt(purchaseId, 10));
+  if (!p) return;
+
+  const ethPurDate = typeof ethDateTime === 'function' ? ethDateTime(p.purchase_date) : p.purchase_date;
+  const flowPayments = getPaymentsForPurchaseFlow(p);
+  const finished = p.unpaid_balance <= 0.004;
+
+  const itemsHtml = (p.items || []).map((it) => `
+    <div style="display:flex; justify-content:space-between; margin:3px 0;">
+      <span>${escapeHtml(it.product_name_am)} (${it.quantity} × ${formatMoney(it.unit_price)})</span>
+      <span>${formatMoney(it.total_price)}</span>
+    </div>
+  `).join('');
+
+  const payHtml = flowPayments.map((py, idx) => {
+    const dEth = typeof ethDateTime === 'function' ? ethDateTime(py.payment_date) : py.payment_date;
+    return `
+      <div style="display:flex; justify-content:space-between; margin:3px 0; font-size:0.78rem;">
+        <span>${idx + 1}. ${escapeHtml(dEth)} (${escapeHtml(py.account_name_am || '')})</span>
+        <strong>${formatMoney(py.amount)}</strong>
+      </div>
+    `;
+  }).join('') || '<div style="font-size:0.78rem; color:#64748b;">ምንም ክፍያ አልተፈጸመም</div>';
+
+  const box = document.getElementById('receipt-content-box');
+  if (!box) return;
+  box.innerHTML = `
+    <div style="text-align:center; margin-bottom:10px;">
+      <h3 style="margin:0; font-size:1.1rem;">ተክሉ ፉድ እና ቢዝነስ</h3>
+      <p style="margin:2px 0; font-size:0.8rem; color:#64748b;">የአቅራቢ ርክክብ እና ክፍያ ደረሰኝ</p>
+    </div>
+    <div style="border-top:1px dashed #cbd5e1; border-bottom:1px dashed #cbd5e1; padding:6px 0; font-size:0.8rem; margin-bottom:8px;">
+      <div><strong>ርክክብ ቁጥር:</strong> #${p.id}</div>
+      <div><strong>አቅራቢ:</strong> ${escapeHtml(sup.name)} ${sup.phone ? `(${escapeHtml(sup.phone)})` : ''}</div>
+      <div><strong>የመጣበት ቀን (ኢት.):</strong> ${escapeHtml(ethPurDate)}</div>
+    </div>
+    <div style="font-size:0.8rem; margin-bottom:8px;">
+      <div style="font-weight:700; margin-bottom:3px;">እቃዎች:</div>
+      ${itemsHtml}
+    </div>
+    <div style="border-top:1px dashed #cbd5e1; padding-top:6px; margin-bottom:8px;">
+      <div style="font-weight:700; font-size:0.8rem; margin-bottom:3px;">የክፍያ ታሪክ:</div>
+      ${payHtml}
+    </div>
+    <div style="border-top:1px solid #0f172a; padding-top:6px; font-size:0.85rem;">
+      <div style="display:flex; justify-content:space-between;"><span>ጠቅላላ ዋጋ:</span><strong>${formatMoney(p.grand_total)}</strong></div>
+      <div style="display:flex; justify-content:space-between;"><span>ጠቅላላ የተከፈለ:</span><strong>${formatMoney(p.paid_amount)}</strong></div>
+      <div style="display:flex; justify-content:space-between; font-size:0.95rem; margin-top:4px;">
+        <span>ቀሪ ዕዳ / ሁኔታ:</span>
+        <strong>${finished ? '✔ ሙሉ ተከፍሏል (0.00 ETB)' : formatMoney(p.unpaid_balance)}</strong>
+      </div>
+    </div>
+  `;
+  closeModal('modal-purchase-flow');
+  openModal('modal-receipt');
+}
+
+function printSupplierFullReceipt() {
+  if (!currentSupplierStatementData) return;
+  const sup = currentSupplierStatementData.supplier;
+  const sm = currentSupplierStatementData.summary;
+  const payments = (currentSupplierStatementData.payments || []).slice().reverse();
+  const nowEth = typeof ethDateTime === 'function' ? ethDateTime(localNow()) : localNow();
+  const finished = sm.outstanding_balance <= 0.004;
+
+  const payHtml = payments.map((py, idx) => {
+    const dEth = typeof ethDateTime === 'function' ? ethDateTime(py.payment_date) : py.payment_date;
+    return `
+      <div style="display:flex; justify-content:space-between; margin:3px 0; font-size:0.78rem;">
+        <span>${idx + 1}. ${escapeHtml(dEth)} (${escapeHtml(py.account_name_am || '')})</span>
+        <strong>${formatMoney(py.amount)}</strong>
+      </div>
+    `;
+  }).join('') || '<div style="font-size:0.78rem; color:#64748b;">ምንም ክፍያ አልተፈጸመም</div>';
+
+  const box = document.getElementById('receipt-content-box');
+  if (!box) return;
+  box.innerHTML = `
+    <div style="text-align:center; margin-bottom:10px;">
+      <h3 style="margin:0; font-size:1.1rem;">ተክሉ ፉድ እና ቢዝነስ</h3>
+      <p style="margin:2px 0; font-size:0.8rem; color:#64748b;">የአቅራቢ ጠቅላላ ሂሳብ ደረሰኝ</p>
+    </div>
+    <div style="border-top:1px dashed #cbd5e1; border-bottom:1px dashed #cbd5e1; padding:6px 0; font-size:0.8rem; margin-bottom:8px;">
+      <div><strong>አቅራቢ:</strong> ${escapeHtml(sup.name)}</div>
+      <div><strong>ስልክ:</strong> ${escapeHtml(sup.phone || '-')} | <strong>አድራሻ:</strong> ${escapeHtml(sup.address || '-')}</div>
+      <div><strong>የህትመት ቀን (ኢት.):</strong> ${escapeHtml(nowEth)}</div>
+    </div>
+    <div style="margin-bottom:8px;">
+      <div style="font-weight:700; font-size:0.8rem; margin-bottom:3px;">የተፈጸሙ ክፍያዎች (${payments.length}):</div>
+      ${payHtml}
+    </div>
+    <div style="border-top:1px solid #0f172a; padding-top:6px; font-size:0.85rem;">
+      <div style="display:flex; justify-content:space-between;"><span>ጠቅላላ የግዢ መጠን:</span><strong>${formatMoney(sm.total_purchase_amount)}</strong></div>
+      <div style="display:flex; justify-content:space-between;"><span>ጠቅላላ የተከፈለ:</span><strong>${formatMoney(sm.total_payments_made)}</strong></div>
+      <div style="display:flex; justify-content:space-between; font-size:0.95rem; margin-top:4px;">
+        <span>ቀሪ ዕዳ / ውጤት:</span>
+        <strong>${finished ? '✔ ሙሉ ተከፍሏል (0.00 ETB)' : formatMoney(sm.outstanding_balance)}</strong>
+      </div>
+    </div>
+  `;
+  openModal('modal-receipt');
 }
 
 function filterSupplierTx(status, btnEl) {

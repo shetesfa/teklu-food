@@ -367,3 +367,48 @@ function deduct_stock_across_locations(
         $remaining = round($remaining - $take, 3);
     }
 }
+
+/**
+ * ለአቅራቢ የተከፈለ ዕዳን በFIFO ቅደም ተከተል በርክክቦች (purchases) ላይ መቀነስ።
+ */
+function apply_supplier_payment_to_purchases(PDO $pdo, int $supplier_id, float $amount): void {
+    $remaining = round($amount, 2);
+    if ($remaining <= 0) {
+        return;
+    }
+
+    $stmt = $pdo->prepare("
+        SELECT id, grand_total, paid_amount, unpaid_balance
+        FROM purchases
+        WHERE supplier_id = :sid AND unpaid_balance > 0
+        ORDER BY purchase_date ASC, id ASC
+        FOR UPDATE
+    ");
+    $stmt->execute([':sid' => $supplier_id]);
+    $rows = $stmt->fetchAll();
+
+    $stmtUpd = $pdo->prepare("
+        UPDATE purchases
+        SET paid_amount = :paid, unpaid_balance = :unpaid, payment_status = :status, updated_at = NOW()
+        WHERE id = :id
+    ");
+
+    foreach ($rows as $row) {
+        if ($remaining <= 0.004) {
+            break;
+        }
+        $unpaid = (float)$row['unpaid_balance'];
+        $apply = min($remaining, $unpaid);
+        $newPaid = round((float)$row['paid_amount'] + $apply, 2);
+        $newUnpaid = max(0.0, round($unpaid - $apply, 2));
+        $newStatus = ($newUnpaid <= 0.004) ? 'paid' : 'partial';
+
+        $stmtUpd->execute([
+            ':paid'   => $newPaid,
+            ':unpaid' => $newUnpaid,
+            ':status' => $newStatus,
+            ':id'     => (int)$row['id']
+        ]);
+        $remaining = round($remaining - $apply, 2);
+    }
+}

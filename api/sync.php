@@ -686,6 +686,8 @@ try {
                             SET outstanding_balance = GREATEST(0, ROUND(outstanding_balance - :amt, 2)), updated_at = NOW()
                             WHERE id = :sid
                         ")->execute([':amt' => $amt, ':sid' => $sup_id]);
+
+                        apply_supplier_payment_to_purchases($pdo, $sup_id, $amt);
                     }
                 }
                 $synced_uuids[] = $tx_uuid;
