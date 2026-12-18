@@ -462,6 +462,7 @@ if ($action === 'cancel') {
     if ($sale['status'] === 'cancelled') {
         send_error('ይህ ሽያጭ አስቀድሞ ተሰርዟል');
     }
+    assert_day_not_closed($pdo, (string)$sale['sale_date']);
 
     $company_loc_id = 1;
 

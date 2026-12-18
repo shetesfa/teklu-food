@@ -3,7 +3,7 @@
  * Service Worker - በስልክና በኮምፒውተር ከመስመር ውጭ እንዲሰራ (Offline-First Cache)
  */
 
-const CACHE_NAME = 'teklu-food-v2026-12-prod-v14-r4';
+const CACHE_NAME = 'teklu-food-v2026-12-prod-v14-r5';
 // NOTE: do NOT precache anything under ./icons/ — those URLs 404 live
 // (Debian Apache's /icons/ Alias shadows the app's own icons dir), and
 // cache.addAll() is atomic: one 404 failed the whole install, so the
@@ -85,31 +85,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. ቋሚ ፋይሎች (Assets: Cache First, fallback to Network with Cache update)
+  // 2. ቋሚ ፋይሎች (Network-First when online, Cache fallback when offline)
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        // በስተጀርባ አዲሱ ፋይል ካለ አድስ
-        fetch(event.request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, networkResponse));
-          }
-        }).catch(() => {/* ከመስመር ውጭ ቢሆን ችግር የለውም */});
-        return cachedResponse;
-      }
-
-      // መሸጎጫ ውስጥ ካልተገኘ ከኔትወርክ አምጣና ሸጉጠው
-      return fetch(event.request).then((networkResponse) => {
-        if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
-          return networkResponse;
-        }
+    fetch(event.request).then((networkResponse) => {
+      if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
         const responseToCache = networkResponse.clone();
         caches.open(CACHE_NAME).then((cache) => {
           cache.put(event.request, responseToCache);
         });
-        return networkResponse;
-      }).catch(() => {
-        // ገጹ ከመስመር ውጭ ሲከፈት እና ምንም ኔትወርክ ከሌለ ወደ index.html ምራው
+      }
+      return networkResponse;
+    }).catch(() => {
+      return caches.match(event.request).then((cachedResponse) => {
+        if (cachedResponse) return cachedResponse;
         if (event.request.mode === 'navigate') {
           return caches.match('./index.html');
         }
