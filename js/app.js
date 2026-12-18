@@ -534,37 +534,6 @@ function renderLowStockAlerts(items) {
   container.innerHTML = html;
 }
 
-function renderPurchasePaymentsList(items) {
-  const container = document.getElementById('purchase-payments-list-container');
-  if (!container) return;
-  if (!items || items.length === 0) {
-    container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">ምንም የእቃ ግዢ ክፍያ የለም</p>`;
-    return;
-  }
-  container.innerHTML = items.map((pp) => {
-    const title = pp.transaction_type === 'supplier_payment' ? 'የአቅራቢ ዕዳ ክፍያ' : 'የእቃ ግዢ ክፍያ';
-    const unpaid = parseFloat(pp.purchase_unpaid || 0);
-    return `
-      <div class="trx-card" style="border-left:3px solid var(--warning, #d97706);">
-        <div class="trx-row">
-          <span class="trx-title">${title}${pp.supplier_name ? ` — ${escapeHtml(pp.supplier_name)}` : ''}</span>
-          <span class="trx-amount" style="color:var(--danger);">${formatMoney(pp.amount)}</span>
-        </div>
-        <div class="trx-row">
-          <span style="font-size:0.8rem; color:var(--text-secondary);">${escapeHtml(pp.notes || '')}</span>
-          <span class="badge-tag neutral">${escapeHtml(pp.account_name_am || 'አካውንት')}</span>
-        </div>
-        <div class="trx-row">
-          <span class="trx-date">${escapeHtml(String(pp.payment_date || '').slice(0, 16))}</span>
-          ${unpaid > 0
-            ? `<span style="font-size:0.75rem; color:var(--danger); font-weight:700;">ቀሪ ዕዳ: ${formatMoney(unpaid)}</span>`
-            : `<span style="font-size:0.72rem; color:var(--text-muted);">መዝጋቢ: ${escapeHtml(pp.created_by_name || 'Admin')}</span>`}
-        </div>
-      </div>
-    `;
-  }).join('');
-}
-
 // =========================================================================
 // 6. ሽያጭ / POS (Sales Controller)
 // =========================================================================
@@ -617,7 +586,7 @@ function renderPosProducts() {
   let html = '';
   filtered.forEach((p) => {
     const isOutOfStock = !isRecipeDish(p) && p.total_stock <= 0;
-    const stockText = (isRecipeDish(p) && p.total_stock <= 0) ? 'በሬሲፒ የሚዘጋጅ' : `ክምችት: ${p.total_stock} ${p.unit}`;
+    const stockText = isRecipeDish(p) ? 'በሬሲፒ የሚዘጋጅ' : `ክምችት: ${p.total_stock} ${p.unit}`;
 
     html += `
       <div class="pos-prod-card ${isOutOfStock ? 'out-of-stock' : ''}" onclick="addToCart(${p.id})">
@@ -676,8 +645,8 @@ function changeCartQty(productId, delta) {
   const idx = globalCart.findIndex((it) => it.product.id === productId);
   if (idx < 0) return;
 
-  globalCart[idx].quantity = Math.round((globalCart[idx].quantity + delta) * 100) / 100;
-  if (globalCart[idx].quantity <= 0.001) {
+  globalCart[idx].quantity += delta;
+  if (globalCart[idx].quantity <= 0) {
     globalCart.splice(idx, 1);
   }
   renderCart();
@@ -693,7 +662,7 @@ function clearCart() {
 function renderCart() {
   const list = document.getElementById('cart-items-list');
   const countEl = document.getElementById('cart-items-count');
-  countEl.textContent = Math.round(globalCart.reduce((sum, it) => sum + it.quantity, 0) * 100) / 100;
+  countEl.textContent = globalCart.reduce((sum, it) => sum + it.quantity, 0);
 
   if (globalCart.length === 0) {
     list.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px; font-size:0.85rem;" data-i18n="emptyCart">ምንም የተመረጠ ዕቃ የለም</p>`;
@@ -712,9 +681,7 @@ function renderCart() {
         </div>
         <div class="cart-qty-ctrl">
           <button class="btn-qty" onclick="changeCartQty(${it.product.id}, -1)">-</button>
-          <button class="btn-qty" style="font-size:0.7rem; padding:0 5px;" onclick="changeCartQty(${it.product.id}, -0.5)">-0.5</button>
-          <span style="font-weight:700; min-width:26px; text-align:center;">${it.quantity}</span>
-          <button class="btn-qty" style="font-size:0.7rem; padding:0 5px;" onclick="changeCartQty(${it.product.id}, 0.5)">+0.5</button>
+          <span style="font-weight:700; min-width:20px; text-align:center;">${it.quantity}</span>
           <button class="btn-qty" onclick="changeCartQty(${it.product.id}, 1)">+</button>
         </div>
         <div style="font-weight:800; font-size:0.9rem; min-width:65px; text-align:right;">
@@ -735,28 +702,6 @@ function updateCartTotals() {
 
   document.getElementById('cart-subtotal').textContent = formatMoney(subtotal);
   document.getElementById('cart-grand-total').textContent = formatMoney(grandTotal);
-  posCalcChange();
-}
-
-function posCalcChange() {
-  const paidEl = document.getElementById('pos-calc-paid');
-  const outEl = document.getElementById('pos-calc-change');
-  if (!paidEl || !outEl) return;
-  const paid = parseFloat(paidEl.value);
-  const grand = Math.max(0, globalCart.reduce((s, it) => s + (it.quantity * it.product.selling_price), 0) - (Math.max(0, parseFloat(document.getElementById('cart-discount')?.value) || 0)));
-  if (!Number.isFinite(paid) || paid <= 0) {
-    outEl.textContent = 'መልስ (ቀሪ): 0.00 ETB';
-    outEl.style.color = 'var(--primary)';
-    return;
-  }
-  const diff = paid - grand;
-  if (diff >= 0) {
-    outEl.textContent = 'መልስ (ቀሪ): ' + formatMoney(diff);
-    outEl.style.color = 'var(--primary)';
-  } else {
-    outEl.textContent = 'የቀረ (የጎደለ): ' + formatMoney(Math.abs(diff));
-    outEl.style.color = 'var(--danger, #b91c1c)';
-  }
 }
 
 function togglePosPaymentDetails() {
@@ -919,9 +864,7 @@ async function submitSale() {
     });
 
     if (res.success) {
-      showPosStatus('✔ ሽያጩ በተሳካ ሁኔታ ተጠናቋል!');
-      const paidCalc = document.getElementById('pos-calc-paid');
-      if (paidCalc) paidCalc.value = '';
+      alert('ሽያጩ በተሳካ ሁኔታ ተጠናቋል!');
       showReceipt(res.data, globalCart);
       clearCart();
       loadInitialData(); // ክምችቶችን ማደስ
@@ -1036,23 +979,7 @@ async function executePrepaidSaleWithPin(pin) {
   }
 }
 
-let _lastReceiptSale = null;
-let _lastReceiptItems = null;
-
-function openLastReceipt() {
-  if (_lastReceiptSale && _lastReceiptItems) {
-    showReceipt(_lastReceiptSale, _lastReceiptItems);
-  }
-}
-
 function showReceipt(saleData, cartItems) {
-  _lastReceiptSale = saleData;
-  _lastReceiptItems = (cartItems || []).map((it) => ({
-    ...it,
-    product: it.product ? { ...it.product } : undefined
-  }));
-  const lastBtn = document.getElementById('btn-last-receipt');
-  if (lastBtn) lastBtn.style.display = '';
   const box = document.getElementById('receipt-content-box');
   let itemsHtml = '';
   cartItems.forEach((it) => {
@@ -1531,37 +1458,6 @@ function renderStatementPurchases(purchases) {
   container.innerHTML = html;
 }
 
-function renderPurchasePaymentsList(items) {
-  const container = document.getElementById('purchase-payments-list-container');
-  if (!container) return;
-  if (!items || items.length === 0) {
-    container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">ምንም የእቃ ግዢ ክፍያ የለም</p>`;
-    return;
-  }
-  container.innerHTML = items.map((pp) => {
-    const title = pp.transaction_type === 'supplier_payment' ? 'የአቅራቢ ዕዳ ክፍያ' : 'የእቃ ግዢ ክፍያ';
-    const unpaid = parseFloat(pp.purchase_unpaid || 0);
-    return `
-      <div class="trx-card" style="border-left:3px solid var(--warning, #d97706);">
-        <div class="trx-row">
-          <span class="trx-title">${title}${pp.supplier_name ? ` — ${escapeHtml(pp.supplier_name)}` : ''}</span>
-          <span class="trx-amount" style="color:var(--danger);">${formatMoney(pp.amount)}</span>
-        </div>
-        <div class="trx-row">
-          <span style="font-size:0.8rem; color:var(--text-secondary);">${escapeHtml(pp.notes || '')}</span>
-          <span class="badge-tag neutral">${escapeHtml(pp.account_name_am || 'አካውንት')}</span>
-        </div>
-        <div class="trx-row">
-          <span class="trx-date">${escapeHtml(String(pp.payment_date || '').slice(0, 16))}</span>
-          ${unpaid > 0
-            ? `<span style="font-size:0.75rem; color:var(--danger); font-weight:700;">ቀሪ ዕዳ: ${formatMoney(unpaid)}</span>`
-            : `<span style="font-size:0.72rem; color:var(--text-muted);">መዝጋቢ: ${escapeHtml(pp.created_by_name || 'Admin')}</span>`}
-        </div>
-      </div>
-    `;
-  }).join('');
-}
-
 function renderStatementPayments(payments) {
   const container = document.getElementById('stmt-payments-container');
   if (!payments || payments.length === 0) {
@@ -1589,37 +1485,6 @@ function renderStatementPayments(payments) {
     `;
   });
   container.innerHTML = html;
-}
-
-function renderPurchasePaymentsList(items) {
-  const container = document.getElementById('purchase-payments-list-container');
-  if (!container) return;
-  if (!items || items.length === 0) {
-    container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">ምንም የእቃ ግዢ ክፍያ የለም</p>`;
-    return;
-  }
-  container.innerHTML = items.map((pp) => {
-    const title = pp.transaction_type === 'supplier_payment' ? 'የአቅራቢ ዕዳ ክፍያ' : 'የእቃ ግዢ ክፍያ';
-    const unpaid = parseFloat(pp.purchase_unpaid || 0);
-    return `
-      <div class="trx-card" style="border-left:3px solid var(--warning, #d97706);">
-        <div class="trx-row">
-          <span class="trx-title">${title}${pp.supplier_name ? ` — ${escapeHtml(pp.supplier_name)}` : ''}</span>
-          <span class="trx-amount" style="color:var(--danger);">${formatMoney(pp.amount)}</span>
-        </div>
-        <div class="trx-row">
-          <span style="font-size:0.8rem; color:var(--text-secondary);">${escapeHtml(pp.notes || '')}</span>
-          <span class="badge-tag neutral">${escapeHtml(pp.account_name_am || 'አካውንት')}</span>
-        </div>
-        <div class="trx-row">
-          <span class="trx-date">${escapeHtml(String(pp.payment_date || '').slice(0, 16))}</span>
-          ${unpaid > 0
-            ? `<span style="font-size:0.75rem; color:var(--danger); font-weight:700;">ቀሪ ዕዳ: ${formatMoney(unpaid)}</span>`
-            : `<span style="font-size:0.72rem; color:var(--text-muted);">መዝጋቢ: ${escapeHtml(pp.created_by_name || 'Admin')}</span>`}
-        </div>
-      </div>
-    `;
-  }).join('');
 }
 
 function filterSupplierTx(status, btnEl) {
@@ -1761,17 +1626,11 @@ function renderFoodRecipes(foods) {
 
   let html = '';
   foods.forEach((f) => {
-    let ingBadges = (f.ingredients || []).map((ing) => {
-      const qNum = parseFloat(ing.quantity_needed) || 0;
-      const ratioHint = (qNum > 0 && qNum < 1)
-        ? ` (1 ${escapeHtml(ing.unit)} = ${fmtQty(Math.round((1 / qNum) * 100) / 100)} ${escapeHtml(f.unit || '')})`
-        : '';
-      return `
+    let ingBadges = (f.ingredients || []).map((ing) => `
       <span style="background:var(--bg-subtle); border:1px solid var(--border-color); padding:2px 6px; border-radius:4px; font-size:0.75rem; white-space:nowrap;">
-        ${escapeHtml(ing.ingredient_name_am)}: <strong>${fmtQty(ing.quantity_needed)} ${escapeHtml(ing.unit)}</strong>${ratioHint}
+        ${ing.ingredient_name_am}: <strong>${fmtQty(ing.quantity_needed)} ${ing.unit}</strong>
       </span>
-    `;
-    }).join(' ');
+    `).join(' ');
 
     const servingsColor = f.max_servings > 5 ? 'var(--primary)' : (f.max_servings > 0 ? 'var(--warning)' : 'var(--danger)');
 
@@ -1817,37 +1676,6 @@ function renderFoodRecipes(foods) {
     `;
   });
   container.innerHTML = html;
-}
-
-function renderPurchasePaymentsList(items) {
-  const container = document.getElementById('purchase-payments-list-container');
-  if (!container) return;
-  if (!items || items.length === 0) {
-    container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">ምንም የእቃ ግዢ ክፍያ የለም</p>`;
-    return;
-  }
-  container.innerHTML = items.map((pp) => {
-    const title = pp.transaction_type === 'supplier_payment' ? 'የአቅራቢ ዕዳ ክፍያ' : 'የእቃ ግዢ ክፍያ';
-    const unpaid = parseFloat(pp.purchase_unpaid || 0);
-    return `
-      <div class="trx-card" style="border-left:3px solid var(--warning, #d97706);">
-        <div class="trx-row">
-          <span class="trx-title">${title}${pp.supplier_name ? ` — ${escapeHtml(pp.supplier_name)}` : ''}</span>
-          <span class="trx-amount" style="color:var(--danger);">${formatMoney(pp.amount)}</span>
-        </div>
-        <div class="trx-row">
-          <span style="font-size:0.8rem; color:var(--text-secondary);">${escapeHtml(pp.notes || '')}</span>
-          <span class="badge-tag neutral">${escapeHtml(pp.account_name_am || 'አካውንት')}</span>
-        </div>
-        <div class="trx-row">
-          <span class="trx-date">${escapeHtml(String(pp.payment_date || '').slice(0, 16))}</span>
-          ${unpaid > 0
-            ? `<span style="font-size:0.75rem; color:var(--danger); font-weight:700;">ቀሪ ዕዳ: ${formatMoney(unpaid)}</span>`
-            : `<span style="font-size:0.72rem; color:var(--text-muted);">መዝጋቢ: ${escapeHtml(pp.created_by_name || 'Admin')}</span>`}
-        </div>
-      </div>
-    `;
-  }).join('');
 }
 
 // MySQL FLOAT values (e.g. 0.2) come back as 0.20000000298023224 — round
@@ -2079,7 +1907,7 @@ function openConnectProductsModal() {
   const exSel = document.getElementById('rcp-existing-product');
   if (exSel) {
     exSel.required = true;
-    exSel.innerHTML = '<option value="">-- ምርት ይምረጡ --</option>' +
+    exSel.innerHTML = '<option value="">-- ምርት ይምረጡ (ምሳሌ: እንጀራ) --</option>' +
       (globalProducts || []).map((p) => `<option value="${p.id}">${escapeHtml(p.name_am)} (${productKindOf(p) === 'sale' ? 'የሽያጭ' : 'ግብዓት'} · ${escapeHtml(p.unit)})</option>`).join('');
     exSel.value = '';
   }
@@ -2182,23 +2010,6 @@ function openNewProductModal() {
   openModal('modal-new-product');
 }
 
-function populateProductCategoriesForKind(catSel, kind) {
-  if (!catSel || !Array.isArray(globalCategories)) return;
-  const prodCats = globalCategories.filter((c) => !c.type || c.type === 'product');
-  const filtered = kind === 'ingredient'
-    ? prodCats.filter((c) => [1, 5].includes(Number(c.id)))
-    : prodCats.filter((c) => [2, 3, 4].includes(Number(c.id)));
-  const list = filtered.length ? filtered : prodCats;
-  const prev = catSel.value;
-  catSel.innerHTML = list.map((c) => `<option value="${c.id}">${escapeHtml(c.name_am)} (${escapeHtml(c.name_en)})</option>`).join('');
-  if ([...catSel.options].some((o) => o.value === prev)) {
-    catSel.value = prev;
-  } else {
-    const preset = kind === 'sale' ? '2' : '1';
-    if ([...catSel.options].some((o) => o.value === preset)) catSel.value = preset;
-  }
-}
-
 function onProductKindChange() {
   const kind = document.getElementById('np-kind')?.value || 'sale';
   const grp = document.getElementById('np-selling-price-group');
@@ -2208,7 +2019,6 @@ function onProductKindChange() {
     priceEl.required = kind === 'sale';
     if (kind !== 'sale') priceEl.value = '0';
   }
-  populateProductCategoriesForKind(document.getElementById('np-category'), kind);
   const titleEl = document.getElementById('np-modal-title');
   if (titleEl) titleEl.textContent = kind === 'sale' ? 'የሽያጭ ምርት መመዝገብ' : 'የግብዓት ጥሬ እቃ መመዝገብ';
 }
@@ -2306,37 +2116,6 @@ function renderStockTable() {
     `;
   });
   container.innerHTML = html;
-}
-
-function renderPurchasePaymentsList(items) {
-  const container = document.getElementById('purchase-payments-list-container');
-  if (!container) return;
-  if (!items || items.length === 0) {
-    container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">ምንም የእቃ ግዢ ክፍያ የለም</p>`;
-    return;
-  }
-  container.innerHTML = items.map((pp) => {
-    const title = pp.transaction_type === 'supplier_payment' ? 'የአቅራቢ ዕዳ ክፍያ' : 'የእቃ ግዢ ክፍያ';
-    const unpaid = parseFloat(pp.purchase_unpaid || 0);
-    return `
-      <div class="trx-card" style="border-left:3px solid var(--warning, #d97706);">
-        <div class="trx-row">
-          <span class="trx-title">${title}${pp.supplier_name ? ` — ${escapeHtml(pp.supplier_name)}` : ''}</span>
-          <span class="trx-amount" style="color:var(--danger);">${formatMoney(pp.amount)}</span>
-        </div>
-        <div class="trx-row">
-          <span style="font-size:0.8rem; color:var(--text-secondary);">${escapeHtml(pp.notes || '')}</span>
-          <span class="badge-tag neutral">${escapeHtml(pp.account_name_am || 'አካውንት')}</span>
-        </div>
-        <div class="trx-row">
-          <span class="trx-date">${escapeHtml(String(pp.payment_date || '').slice(0, 16))}</span>
-          ${unpaid > 0
-            ? `<span style="font-size:0.75rem; color:var(--danger); font-weight:700;">ቀሪ ዕዳ: ${formatMoney(unpaid)}</span>`
-            : `<span style="font-size:0.72rem; color:var(--text-muted);">መዝጋቢ: ${escapeHtml(pp.created_by_name || 'Admin')}</span>`}
-        </div>
-      </div>
-    `;
-  }).join('');
 }
 
 async function handleCreateProduct(e) {
@@ -2488,37 +2267,6 @@ function renderWithdrawalsList(withdrawals) {
   container.innerHTML = html;
 }
 
-function renderPurchasePaymentsList(items) {
-  const container = document.getElementById('purchase-payments-list-container');
-  if (!container) return;
-  if (!items || items.length === 0) {
-    container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">ምንም የእቃ ግዢ ክፍያ የለም</p>`;
-    return;
-  }
-  container.innerHTML = items.map((pp) => {
-    const title = pp.transaction_type === 'supplier_payment' ? 'የአቅራቢ ዕዳ ክፍያ' : 'የእቃ ግዢ ክፍያ';
-    const unpaid = parseFloat(pp.purchase_unpaid || 0);
-    return `
-      <div class="trx-card" style="border-left:3px solid var(--warning, #d97706);">
-        <div class="trx-row">
-          <span class="trx-title">${title}${pp.supplier_name ? ` — ${escapeHtml(pp.supplier_name)}` : ''}</span>
-          <span class="trx-amount" style="color:var(--danger);">${formatMoney(pp.amount)}</span>
-        </div>
-        <div class="trx-row">
-          <span style="font-size:0.8rem; color:var(--text-secondary);">${escapeHtml(pp.notes || '')}</span>
-          <span class="badge-tag neutral">${escapeHtml(pp.account_name_am || 'አካውንት')}</span>
-        </div>
-        <div class="trx-row">
-          <span class="trx-date">${escapeHtml(String(pp.payment_date || '').slice(0, 16))}</span>
-          ${unpaid > 0
-            ? `<span style="font-size:0.75rem; color:var(--danger); font-weight:700;">ቀሪ ዕዳ: ${formatMoney(unpaid)}</span>`
-            : `<span style="font-size:0.72rem; color:var(--text-muted);">መዝጋቢ: ${escapeHtml(pp.created_by_name || 'Admin')}</span>`}
-        </div>
-      </div>
-    `;
-  }).join('');
-}
-
 async function handleCreateWithdrawal(e) {
   e.preventDefault();
   if (_activeSubmitLocks.has('withdrawal')) return;
@@ -2629,9 +2377,6 @@ async function loadExpenses(skipLocal = false) {
         const list = res.data.expenses || [];
         renderExpensesList(list);
         document.getElementById('expenses-total-badge').textContent = formatMoney(res.data.total_expenses);
-        renderPurchasePaymentsList(res.data.purchase_payments || []);
-        const ppBadge = document.getElementById('purchase-payments-total-badge');
-        if (ppBadge) ppBadge.textContent = formatMoney(res.data.total_purchase_paid || 0);
         // The expense form's dropdowns come from THIS response:
         // products.php only returns type='product' categories, so
         // exp-category stayed empty forever.
@@ -2678,37 +2423,6 @@ function renderExpensesList(expenses) {
     `;
   });
   container.innerHTML = html;
-}
-
-function renderPurchasePaymentsList(items) {
-  const container = document.getElementById('purchase-payments-list-container');
-  if (!container) return;
-  if (!items || items.length === 0) {
-    container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">ምንም የእቃ ግዢ ክፍያ የለም</p>`;
-    return;
-  }
-  container.innerHTML = items.map((pp) => {
-    const title = pp.transaction_type === 'supplier_payment' ? 'የአቅራቢ ዕዳ ክፍያ' : 'የእቃ ግዢ ክፍያ';
-    const unpaid = parseFloat(pp.purchase_unpaid || 0);
-    return `
-      <div class="trx-card" style="border-left:3px solid var(--warning, #d97706);">
-        <div class="trx-row">
-          <span class="trx-title">${title}${pp.supplier_name ? ` — ${escapeHtml(pp.supplier_name)}` : ''}</span>
-          <span class="trx-amount" style="color:var(--danger);">${formatMoney(pp.amount)}</span>
-        </div>
-        <div class="trx-row">
-          <span style="font-size:0.8rem; color:var(--text-secondary);">${escapeHtml(pp.notes || '')}</span>
-          <span class="badge-tag neutral">${escapeHtml(pp.account_name_am || 'አካውንት')}</span>
-        </div>
-        <div class="trx-row">
-          <span class="trx-date">${escapeHtml(String(pp.payment_date || '').slice(0, 16))}</span>
-          ${unpaid > 0
-            ? `<span style="font-size:0.75rem; color:var(--danger); font-weight:700;">ቀሪ ዕዳ: ${formatMoney(unpaid)}</span>`
-            : `<span style="font-size:0.72rem; color:var(--text-muted);">መዝጋቢ: ${escapeHtml(pp.created_by_name || 'Admin')}</span>`}
-        </div>
-      </div>
-    `;
-  }).join('');
 }
 
 async function handleCreateExpense(e) {
@@ -2819,7 +2533,7 @@ function renderSuppliersCards(suppliers) {
         <div class="trx-row">
           <span class="trx-title">${escapeHtml(s.name)}</span>
           <span class="badge-tag ${hasDebt ? 'unpaid' : 'paid'}">
-            ${hasDebt ? 'የምንከፍለው ዕዳ (የእኛ ዕዳ)' : 'ዕዳ የለብንም'}
+            ${hasDebt ? 'ያልተከፈለ ዕዳ አለበት' : 'ዕዳ የለበትም'}
           </span>
         </div>
         <div class="trx-row">
@@ -2835,37 +2549,6 @@ function renderSuppliersCards(suppliers) {
     `;
   });
   container.innerHTML = html;
-}
-
-function renderPurchasePaymentsList(items) {
-  const container = document.getElementById('purchase-payments-list-container');
-  if (!container) return;
-  if (!items || items.length === 0) {
-    container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">ምንም የእቃ ግዢ ክፍያ የለም</p>`;
-    return;
-  }
-  container.innerHTML = items.map((pp) => {
-    const title = pp.transaction_type === 'supplier_payment' ? 'የአቅራቢ ዕዳ ክፍያ' : 'የእቃ ግዢ ክፍያ';
-    const unpaid = parseFloat(pp.purchase_unpaid || 0);
-    return `
-      <div class="trx-card" style="border-left:3px solid var(--warning, #d97706);">
-        <div class="trx-row">
-          <span class="trx-title">${title}${pp.supplier_name ? ` — ${escapeHtml(pp.supplier_name)}` : ''}</span>
-          <span class="trx-amount" style="color:var(--danger);">${formatMoney(pp.amount)}</span>
-        </div>
-        <div class="trx-row">
-          <span style="font-size:0.8rem; color:var(--text-secondary);">${escapeHtml(pp.notes || '')}</span>
-          <span class="badge-tag neutral">${escapeHtml(pp.account_name_am || 'አካውንት')}</span>
-        </div>
-        <div class="trx-row">
-          <span class="trx-date">${escapeHtml(String(pp.payment_date || '').slice(0, 16))}</span>
-          ${unpaid > 0
-            ? `<span style="font-size:0.75rem; color:var(--danger); font-weight:700;">ቀሪ ዕዳ: ${formatMoney(unpaid)}</span>`
-            : `<span style="font-size:0.72rem; color:var(--text-muted);">መዝጋቢ: ${escapeHtml(pp.created_by_name || 'Admin')}</span>`}
-        </div>
-      </div>
-    `;
-  }).join('');
 }
 
 async function handleCreateSupplier(e) {
@@ -3870,8 +3553,9 @@ async function runModernReport() {
 // =========================================================================
 function populateCategoryDropdowns() {
   const npCat = document.getElementById('np-category');
-  const kind = document.getElementById('np-kind')?.value || stockKindTab || 'sale';
-  populateProductCategoriesForKind(npCat, kind);
+  if (npCat) {
+    npCat.innerHTML = globalCategories.map((c) => `<option value="${c.id}">${escapeHtml(c.name_am)} (${escapeHtml(c.name_en)})</option>`).join('');
+  }
   populateExpenseDropdowns();
 }
 
@@ -4385,11 +4069,12 @@ function openProduceModal() {
   const prevEl = document.getElementById('prod-batch-preview');
   if (!sel) return;
 
-  // ሬሲፒ ያለው ማንኛውም ምርት (ለምሳሌ እንጀራ ← ጤፍ) መጋገር/መዘጋጀት ይችላል
+  // መጋገር የሚቻለው ግብዓት ለሆኑ ምርቶች ብቻ ነው (እንጀራ ← ጤፍ)።
+  // የሚሸጡ ምግቦች (ፍርፍር) በሽያጭ ጊዜ ግብዓታቸው በራስ-ሰር ይቀንሳል — እዚህ አይታዩም።
   const foodsWithRecipes = (globalFoodRecipes || []).filter((f) =>
-    Array.isArray(f.ingredients) && f.ingredients.length > 0);
+    productKindOf(f) === 'ingredient' && Array.isArray(f.ingredients) && f.ingredients.length > 0);
   if (foodsWithRecipes.length === 0) {
-    alert('መጀመሪያ በማገናኛ ገጽ ምርት ከግብዓት ጋር ያገናኙ (ለምሳሌ እንጀራ ← ጤፍ)።');
+    alert('መጀመሪያ በማገናኛ ገጽ የግብዓት ምርት ያገናኙ (ለምሳሌ እንጀራ ← ጤፍ)። የሚሸጡ ምግቦች (ለምሳሌ ፍርፍር) በሽያጭ ጊዜ ግብዓታቸው በራስ-ሰር ስለሚቀንስ መጋገር አያስፈልጋቸውም።');
     return;
   }
 

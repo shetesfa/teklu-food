@@ -1058,20 +1058,6 @@ select.form-control {
 .eh-chg b { margin-right:6px; }
 .eh-old { color:var(--danger); font-weight:700; text-decoration:line-through; text-decoration-thickness:1px; }
 .eh-new { color:var(--primary-dark,#047857); font-weight:800; }
-
-/* ===== የታሪክ ገጽ ቀለም (History Page Colorful Theme) ===== */
-#page-history { background:#f1f5f9; border-radius:16px; padding:12px; }
-#page-history .pg-head { background:linear-gradient(135deg, #065f46 0%, #059669 60%, #10b981 100%); color:#fff; padding:14px 16px; border-radius:14px; margin-bottom:12px; box-shadow:0 4px 14px rgba(5,150,105,.22); }
-#page-history .pg-head h3, #page-history .pg-head small { color:#fff !important; }
-#page-history .pg-head .btn { background:rgba(255,255,255,.18); color:#fff; border:1px solid rgba(255,255,255,.35); }
-#page-history .seg { background:#e2e8f0; }
-#page-history .hist-filter-card { border-top:3px solid #059669; background:#ffffff; box-shadow:0 2px 10px rgba(15,23,42,.05); }
-#page-history #hist-summary .stat-box { background:linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%); border:1px solid #a7f3d0; }
-#page-history #hist-summary .stat-box:nth-child(2) { background:linear-gradient(135deg, #ffffff 0%, #eff6ff 100%); border-color:#bfdbfe; }
-#page-history #hist-summary .stat-box:nth-child(3) { background:linear-gradient(135deg, #ffffff 0%, #fffbeb 100%); border-color:#fde68a; }
-#page-history #hist-summary .stat-box:nth-child(4) { background:linear-gradient(135deg, #ffffff 0%, #fef2f2 100%); border-color:#fecaca; }
-#page-history .hist-chart { background:linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%); border-color:#bbf7d0; }
-#page-history .hist-row { box-shadow:0 2px 6px rgba(15,23,42,.05); }
 @media print { .bottom-nav, .sidebar, .pg-head button, .hist-filter-card, header { display:none !important; } }
 
 .role-help { display:grid; gap:6px; font-size:.8rem; color:var(--text-secondary); }

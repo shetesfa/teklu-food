@@ -3,7 +3,7 @@
  * Service Worker - በስልክና በኮምፒውተር ከመስመር ውጭ እንዲሰራ (Offline-First Cache)
  */
 
-const CACHE_NAME = 'teklu-food-v2026-12-prod-v28';
+const CACHE_NAME = 'teklu-food-v2026-12-prod-v14';
 // NOTE: do NOT precache anything under ./icons/ — those URLs 404 live
 // (Debian Apache's /icons/ Alias shadows the app's own icons dir), and
 // cache.addAll() is atomic: one 404 failed the whole install, so the
@@ -26,8 +26,7 @@ const ASSETS_TO_CACHE = [
   './img/logo.svg',
   './img/card-food.jpg',
   './js/history.js',
-  './js/receive.js',
-  './js/audit.js'
+  './js/receive.js'
 ];
 
 // 1. መጫን እና ፋይሎችን መሸጎጥ (Install Event)
@@ -86,19 +85,31 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. ቋሚ ፋይሎች (Network-First when online, Cache fallback when offline)
+  // 2. ቋሚ ፋይሎች (Assets: Cache First, fallback to Network with Cache update)
   event.respondWith(
-    fetch(event.request).then((networkResponse) => {
-      if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+    caches.match(event.request).then((cachedResponse) => {
+      if (cachedResponse) {
+        // በስተጀርባ አዲሱ ፋይል ካለ አድስ
+        fetch(event.request).then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, networkResponse));
+          }
+        }).catch(() => {/* ከመስመር ውጭ ቢሆን ችግር የለውም */});
+        return cachedResponse;
+      }
+
+      // መሸጎጫ ውስጥ ካልተገኘ ከኔትወርክ አምጣና ሸጉጠው
+      return fetch(event.request).then((networkResponse) => {
+        if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
+          return networkResponse;
+        }
         const responseToCache = networkResponse.clone();
         caches.open(CACHE_NAME).then((cache) => {
           cache.put(event.request, responseToCache);
         });
-      }
-      return networkResponse;
-    }).catch(() => {
-      return caches.match(event.request).then((cachedResponse) => {
-        if (cachedResponse) return cachedResponse;
+        return networkResponse;
+      }).catch(() => {
+        // ገጹ ከመስመር ውጭ ሲከፈት እና ምንም ኔትወርክ ከሌለ ወደ index.html ምራው
         if (event.request.mode === 'navigate') {
           return caches.match('./index.html');
         }

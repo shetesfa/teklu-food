@@ -174,35 +174,39 @@ if ($action === 'make_payment') {
     if ($supplier_id <= 0 || $account_id <= 0 || $amount <= 0) {
         send_error('እባክዎ አቅራቢ፣ የክፍያ አካውንት እና ትክክለኛ የገንዘብ መጠን ያስገቡ');
     }
-
-    $stmt = $pdo->prepare("SELECT * FROM contacts WHERE id = :id AND type = 'supplier'");
-    $stmt->execute([':id' => $supplier_id]);
-    $supplier = $stmt->fetch();
-    if (!$supplier) {
-        send_error('አቅራቢው አልተገኘም');
-    }
-
-    $currentDebt = (float)$supplier['outstanding_balance'];
-    if ($currentDebt <= 0) {
-        send_error('ይህ አቅራቢ ምንም ያልተከፈለ ዕዳ የለበትም');
-    }
-
-    // በፋይናንስ አካውንቱ በቂ ገንዘብ መኖሩን ማረጋገጥ
-    if ($amount > $currentDebt + 0.005) {
-        send_error('የሚከፈለው መጠን ከቀሪው ዕዳ (' . number_format($currentDebt, 2) . ' ETB) መብለጥ የለበትም');
-    }
-    $stmtBal = $pdo->prepare("SELECT current_balance, name_am FROM financial_accounts WHERE id = :id");
-    $stmtBal->execute([':id' => $account_id]);
-    $accRow = $stmtBal->fetch();
-    $accBal = (float)($accRow['current_balance'] ?? 0.0);
-    if ($accBal < $amount) {
-        send_error(sprintf('በተመረጠው %s አካውንት ውስጥ በቂ ሂሳብ የለም! ያለው: %s ETB ብቻ ነው', $accRow['name_am'] ?? 'አካውንት', $accBal));
-    }
+    assert_day_not_closed($pdo, $payment_date);
 
     $ref_id = 'sup-pay-' . $supplier_id . '-' . bin2hex(random_bytes(6));
 
     $pdo->beginTransaction();
     try {
+        $stmt = $pdo->prepare("SELECT * FROM contacts WHERE id = :id AND type = 'supplier' FOR UPDATE");
+        $stmt->execute([':id' => $supplier_id]);
+        $supplier = $stmt->fetch();
+        if (!$supplier) {
+            throw new Exception('አቅራቢው አልተገኘም');
+        }
+
+        $currentDebt = (float)$supplier['outstanding_balance'];
+        if ($currentDebt <= 0) {
+            throw new Exception('ይህ አቅራቢ ምንም ያልተከፈለ ዕዳ የለበትም');
+        }
+
+        if ($amount > $currentDebt + 0.005) {
+            throw new Exception('የሚከፈለው መጠን ከቀሪው ዕዳ (' . number_format($currentDebt, 2) . ' ETB) መብለጥ የለበትም');
+        }
+
+        $stmtBal = $pdo->prepare("SELECT current_balance, name_am FROM financial_accounts WHERE id = :id FOR UPDATE");
+        $stmtBal->execute([':id' => $account_id]);
+        $accRow = $stmtBal->fetch();
+        if (!$accRow) {
+            throw new Exception('የክፍያ አካውንቱ አልተገኘም');
+        }
+        $accBal = (float)$accRow['current_balance'];
+        if ($accBal < $amount) {
+            throw new Exception(sprintf('በተመረጠው %s አካውንት ውስጥ በቂ ሂሳብ የለም! ያለው: %s ETB ብቻ ነው', $accRow['name_am'] ?? 'አካውንት', $accBal));
+        }
+
         // 1. ክፍያውን መመዝገብ (ከፋይናንስ አካውንት ይቀንሳል)
         record_payment(
             $pdo,

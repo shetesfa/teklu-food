@@ -244,11 +244,6 @@ function renderHistorySummary() {
     h = histTile('የርክክብ ብዛት', s.count, '') + histTile('ጠቅላላ ግዢ', formatMoney(s.total), 'highlight') +
         histTile('የተከፈለ', formatMoney(s.paid), '') + histTile('ያልተከፈለ ዕዳ', formatMoney(s.unpaid), s.unpaid > 0 ? 'danger-highlight' : '');
     document.getElementById('hist-extra').innerHTML = '';
-  } else if (HIST.tab === 'cards') {
-    h = histTile('የካርድ ግብይት', s.count || 0, '') + histTile('የተሞላ (Top-up)', formatMoney(s.topup_total || 0), 'highlight') +
-        histTile('የተሸጠ (Purchase)', formatMoney(s.purchase_total || 0), 'info-highlight') +
-        histTile('ተመላሽ', formatMoney(s.refund_total || 0), (s.refund_total || 0) > 0 ? 'warning-highlight' : '');
-    document.getElementById('hist-extra').innerHTML = '';
   } else {
     h = histTile('ጠቅላላ እንቅስቃሴ', s.count, '') + histTile('የገባ (+)', s.ins, 'highlight') + histTile('የወጣ (−)', s.outs, s.outs ? 'warning-highlight' : '');
     document.getElementById('hist-extra').innerHTML = '';
@@ -288,16 +283,6 @@ function renderHistoryList() {
         <div class="hist-items">${histItemsText(r.items) || '-'}</div>
         <div class="hist-meta"><span>${histDate(r.purchase_date)}</span><span class="badge-tag ${cls}">${HIST_PSTATUS[r.payment_status] || ''}</span>
           <span>የተከፈለ ${formatMoney(r.paid_amount)}</span>${r.unpaid_balance > 0 ? `<span style="color:var(--danger);font-weight:700;">ዕዳ ${formatMoney(r.unpaid_balance)}</span>` : ''}
-          <span>👤 ${histEsc(r.user_name)}</span>${r.notes ? `<span>📝 ${histEsc(r.notes)}</span>` : ''}</div></div>`;
-    } else if (HIST.tab === 'cards') {
-      const txLabels = { topup: '💰 ገንዘብ መሙላት', purchase: '🛒 በካርድ ሽያጭ', refund: '↩️ ተመላሽ', adjust: '⚖️ ማስተካከያ' };
-      const isIn = r.transaction_type === 'topup' || r.transaction_type === 'refund';
-      h += `<div class="hist-row">
-        <div class="hist-top"><strong>🪪 ${histEsc(r.customer_name || '')} (${histEsc(r.card_number || '')})</strong>
-          <span class="hist-amt" style="color:${isIn ? 'var(--primary)' : 'var(--danger)'}">${isIn ? '+' : '−'}${formatMoney(r.amount)}</span></div>
-        <div class="hist-meta"><span>${histDate(r.created_at)}</span>
-          <span class="badge-tag ${isIn ? 'paid' : 'partial'}">${txLabels[r.transaction_type] || histEsc(r.transaction_type)}</span>
-          <span>ቀሪ: <strong>${formatMoney(r.balance_after)}</strong></span>
           <span>👤 ${histEsc(r.user_name)}</span>${r.notes ? `<span>📝 ${histEsc(r.notes)}</span>` : ''}</div></div>`;
     } else {
       const inn = r.direction === 'in';

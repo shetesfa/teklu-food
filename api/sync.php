@@ -106,7 +106,7 @@ try {
         $syncPermissions = [
             'create_recipe'       => 'food_manage',
             'purchase'            => 'receiving',
-            'supplier_payment'    => 'receiving',
+            'supplier_payment'    => 'contacts_manage',
             'expense'             => 'expenses_add',
             'withdrawal'          => 'withdrawals',
             'create_customer'     => 'contacts_manage',
@@ -125,10 +125,11 @@ try {
         // (contacts.php make_payment) ገና አልተከለከለም፤ ስለዚህ እዚህም
         // አልተከለከለም (ሁለቱም በአንድ ጊዜ መከለከል አለባቸው)።
         $syncDayFields = [
-            'sale'       => 'sale_date',
-            'purchase'   => 'purchase_date',
-            'expense'    => 'expense_date',
-            'withdrawal' => 'withdrawal_date',
+            'sale'             => 'sale_date',
+            'purchase'         => 'purchase_date',
+            'expense'          => 'expense_date',
+            'withdrawal'       => 'withdrawal_date',
+            'supplier_payment' => 'payment_date',
         ];
         if (isset($syncDayFields[$tx_type])) {
             $txDate = (string)($payload[$syncDayFields[$tx_type]] ?? date('Y-m-d H:i:s'));
@@ -653,6 +654,21 @@ try {
                     $notes = trim($payload['notes'] ?? '');
 
                     if ($sup_id > 0 && $acc_id > 0 && $amt > 0) {
+                        $stmtSup = $pdo->prepare("SELECT outstanding_balance FROM contacts WHERE id = :id AND type = 'supplier' FOR UPDATE");
+                        $stmtSup->execute([':id' => $sup_id]);
+                        $supDebt = $stmtSup->fetchColumn();
+                        if ($supDebt === false) {
+                            throw new Exception('አቅራቢው አልተገኘም');
+                        }
+                        if ((float)$supDebt <= 0 || $amt > (float)$supDebt + 0.005) {
+                            throw new Exception('የሚከፈለው መጠን ከአቅራቢው ቀሪ ዕዳ ይበልጣል');
+                        }
+                        $stmtAcc = $pdo->prepare("SELECT current_balance FROM financial_accounts WHERE id = :id FOR UPDATE");
+                        $stmtAcc->execute([':id' => $acc_id]);
+                        $accBal = $stmtAcc->fetchColumn();
+                        if ($accBal === false || (float)$accBal < $amt) {
+                            throw new Exception('በተመረጠው አካውንት ውስጥ በቂ ሂሳብ የለም');
+                        }
                         record_payment(
                             $pdo,
                             'supplier_debt_settlement',
@@ -667,7 +683,7 @@ try {
 
                         $pdo->prepare("
                             UPDATE contacts
-                            SET outstanding_balance = GREATEST(0, outstanding_balance - :amt), updated_at = NOW()
+                            SET outstanding_balance = GREATEST(0, ROUND(outstanding_balance - :amt, 2)), updated_at = NOW()
                             WHERE id = :sid
                         ")->execute([':amt' => $amt, ':sid' => $sup_id]);
                     }

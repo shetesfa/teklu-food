@@ -386,21 +386,6 @@
           </div>
           <!-- የሽያጭ ሁኔታ መልእክት (ከመስመር ውጭ ሲሆን alert() ምትክ እዚህ ይታያል) -->
           <div id="pos-status-msg" style="margin-top:10px; font-size:0.9rem; font-weight:700;"></div>
-
-          <!-- ቀሪ ለማወቅ (Change Calculator) -->
-          <div style="margin-top:12px; padding:10px; background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:var(--radius-sm);">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-              <label for="pos-calc-paid" style="font-size:0.8rem; font-weight:700; margin:0;">💵 ቀሪ ለማወቅ (የተቀበሉት ብር):</label>
-              <input type="number" id="pos-calc-paid" class="form-control" style="max-width:130px; padding:4px 8px; font-size:0.85rem;" placeholder="0.00" min="0" step="0.01" inputmode="decimal" oninput="posCalcChange()">
-            </div>
-            <div id="pos-calc-change" style="margin-top:6px; font-size:0.85rem; font-weight:800; color:var(--primary); text-align:right;">መልስ (ቀሪ): 0.00 ETB</div>
-          </div>
-
-          <!-- ፈጣን ማውጫ (ልክ እንደ aleltu) -->
-          <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; margin-top:12px;">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="switchPage('page-history')">📜 የተሸጠውን እይ</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-last-receipt" onclick="openLastReceipt()" style="display:none;">🧾 የመጨረሻ ደረሰኝ</button>
-          </div>
         </div>
       </div>
     </section>
@@ -460,14 +445,43 @@
           <button type="button" class="btn btn-secondary btn-sm" id="rcv-kind-ingredient" onclick="setRcvKindTab('ingredient', this)">🧅 የግብዓት ጥሬ እቃዎች <span id="rcv-kind-ing-count" class="badge-tag neutral">0</span></button>
         </div>
 
-        <div class="rec-step" id="rcv-step-title" style="margin-bottom:8px;">➕ የሽያጭ ምርት መቀበያ</div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+          <div class="rec-step" id="rcv-step-title" style="margin:0;">➕ የሽያጭ ምርት መቀበያ</div>
+          <button type="button" class="btn btn-outline-primary btn-sm" id="rcv-btn-new-product" onclick="openNewProductFromReceiving()">+ አዲስ የሽያጭ ምርት ጨምር</button>
+        </div>
 
         <form id="rcv-form" onsubmit="handleQuickReceive(event)" autocomplete="off">
           <div class="form-group">
-            <label class="form-label" id="rcv-product-label">የሽያጭ ምርት ይምረጡ</label>
+            <label class="form-label" id="rcv-product-label">የሽያጭ ምርት ስም (ይምረጡ ወይም አዲስ ይጻፉ)</label>
             <input type="text" id="rcv-product" class="form-control" list="rcv-product-list" placeholder="ምሳሌ: ብስኩት፣ ውሃ..." required oninput="rcvOnProduct()">
             <datalist id="rcv-product-list"></datalist>
             <div id="rcv-stock-hint" class="rcv-hint"></div>
+          </div>
+
+          <!-- አዲስ ምርት ከሆነ በራሱ የሚታይ ፈጣን መለኪያ -->
+          <div id="rcv-new-prod-box" style="display:none; background:#f0fdf4; border:1px solid #bbf7d0; padding:8px 10px; border-radius:var(--radius-sm); margin-bottom:10px;">
+            <div style="font-size:0.78rem; font-weight:700; color:#065f46; margin-bottom:6px;">✨ አዲስ ምርት ነው — መለኪያና ምድብ ይምረጡ (በራሱ ይመዘገባል)</div>
+            <div class="row-2">
+              <label style="font-size:0.78rem;">መለኪያ (Unit)
+                <select id="rcv-new-unit" class="form-control">
+                  <option value="kg">ኪሎግራም (Kg)</option>
+                  <option value="piece">ፍሬ/ቁጥር (Piece)</option>
+                  <option value="liter">ሊትር (Liter)</option>
+                  <option value="bottle">ጠርሙስ (Bottle)</option>
+                  <option value="packet">ፓኬት (Packet)</option>
+                  <option value="box">ሳጥን (Box)</option>
+                  <option value="gram">ግራም (Gram)</option>
+                  <option value="ml">ሚሊሊትር (ml)</option>
+                </select>
+              </label>
+              <label style="font-size:0.78rem;">ምድብ (Category)
+                <select id="rcv-new-cat" class="form-control"></select>
+              </label>
+            </div>
+            <div id="rcv-sell-price-wrap" style="margin-top:8px;">
+              <label class="form-label" style="font-size:0.78rem;">የአንዱ መሸጫ ዋጋ (ETB — ለሽያጭ)</label>
+              <input type="number" id="rcv-sell-price" class="form-control" step="0.01" min="0" inputmode="decimal" value="0" placeholder="0.00">
+            </div>
           </div>
 
           <!-- ሬሲፒ ያለው ምርት (ለምሳሌ እንጀራ -> ጤፍ) ሲሆን በራሱ የሚታይ -->
@@ -770,23 +784,12 @@
       <!-- የወጪዎች ዝርዝር -->
       <div class="card">
         <div class="card-header-clean">
-          <div class="card-title"><span>የወጪዎች ታሪክ (የስራ ማስኬጃ)</span></div>
+          <div class="card-title"><span>የወጪዎች ታሪክ</span></div>
           <span id="expenses-total-badge" class="badge-tag credit">0.00 ETB</span>
         </div>
         <input type="text" id="exp-search-input" class="form-control" placeholder="በማብራሪያ ወይም ምድብ ፈልግ..." oninput="loadExpenses()" style="margin-bottom:10px;">
         <div id="expenses-list-container">
           <!-- በ JS በካርድ መልክ ይሞላል -->
-        </div>
-      </div>
-
-      <!-- የእቃ ግዢ እና የአቅራቢ ክፍያዎች -->
-      <div class="card" style="margin-top:12px;">
-        <div class="card-header-clean">
-          <div class="card-title"><span>የእቃ ግዢ እና የአቅራቢ ክፍያዎች</span></div>
-          <span id="purchase-payments-total-badge" class="badge-tag partial">0.00 ETB</span>
-        </div>
-        <div id="purchase-payments-list-container">
-          <p style="color:var(--text-muted); text-align:center; padding:12px;">ምንም የእቃ ግዢ ክፍያ የለም</p>
         </div>
       </div>
     </section>
@@ -1764,7 +1767,6 @@
   <script src="./js/cards.js"></script>
   <script src="./js/history.js"></script>
   <script src="./js/receive.js"></script>
-  <script src="./js/audit.js"></script>
   <script src="./js/app.js"></script>
 
   <!-- ሞዳል: ምርት ማስተካከያ (Edit Product Modal) -->

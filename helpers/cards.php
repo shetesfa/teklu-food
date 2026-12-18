@@ -127,9 +127,9 @@ function verify_card_pin_and_track(PDO $pdo, array $card, string $pin, ?int $tri
     $stmtInc = $pdo->prepare("
         UPDATE customer_cards
         SET failed_pin_attempts = failed_pin_attempts + 1,
-            status = CASE WHEN failed_pin_attempts + 1 >= :max THEN 'blocked' ELSE status END,
-            blocked_at = CASE WHEN failed_pin_attempts + 1 >= :max THEN NOW() ELSE blocked_at END,
-            blocked_reason = CASE WHEN failed_pin_attempts + 1 >= :max THEN :reason ELSE blocked_reason END,
+            status = CASE WHEN failed_pin_attempts >= :max THEN 'blocked' ELSE status END,
+            blocked_at = CASE WHEN failed_pin_attempts >= :max THEN NOW() ELSE blocked_at END,
+            blocked_reason = CASE WHEN failed_pin_attempts >= :max THEN :reason ELSE blocked_reason END,
             updated_at = NOW()
         WHERE id = :id AND status = 'active'
     ");

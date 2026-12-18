@@ -90,16 +90,6 @@ if ($action === 'create') {
         send_error('እባክዎ አካውንት፣ መጠን፣ ተቀባይ ሰው እና ምክንያት በትክክል ያስገቡ');
     }
 
-    // በአካውንቱ ውስጥ በቂ ገንዘብ መኖሩን ማረጋገጥ
-    $stmtBal = $pdo->prepare("SELECT current_balance, name_am FROM financial_accounts WHERE id = :id");
-    $stmtBal->execute([':id' => $account_id]);
-    $accRow = $stmtBal->fetch();
-    $currBal = (float)($accRow['current_balance'] ?? 0.0);
-
-    if ($currBal < $amount) {
-        send_error(sprintf('በተመረጠው %s አካውንት ውስጥ በቂ ሂሳብ የለም! ያለው: %s ETB ብቻ ነው', $accRow['name_am'] ?? 'አካውንት', $currBal));
-    }
-
     // በአይደምፖተንሲ ቁልፍ ማረጋገጥ
     $stmtCheck = $pdo->prepare("SELECT id FROM withdrawals WHERE uuid = :uuid");
     $stmtCheck->execute([':uuid' => $uuid]);
@@ -109,6 +99,17 @@ if ($action === 'create') {
 
     $pdo->beginTransaction();
     try {
+        // በአካውንቱ ውስጥ በቂ ገንዘብ መኖሩን ከ row lock ጋር ማረጋገጥ
+        $stmtBal = $pdo->prepare("SELECT current_balance, name_am FROM financial_accounts WHERE id = :id FOR UPDATE");
+        $stmtBal->execute([':id' => $account_id]);
+        $accRow = $stmtBal->fetch();
+        if (!$accRow) {
+            throw new Exception('የክፍያ አካውንቱ አልተገኘም');
+        }
+        $currBal = (float)$accRow['current_balance'];
+        if ($currBal < $amount) {
+            throw new Exception(sprintf('በተመረጠው %s አካውንት ውስጥ በቂ ሂሳብ የለም! ያለው: %s ETB ብቻ ነው', $accRow['name_am'] ?? 'አካውንት', $currBal));
+        }
         $stmt = $pdo->prepare("
             INSERT INTO withdrawals (uuid, account_id, amount, withdrawal_date, reason, recipient_name, notes, created_by, created_at)
             VALUES (:uuid, :acc_id, :amt, :wdate, :reason, :rec, :notes, :created_by, NOW())

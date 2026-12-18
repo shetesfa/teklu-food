@@ -38,6 +38,9 @@ if ($action === 'export_json') {
         if ($tbl === 'users') {
             foreach ($rows as &$row) { unset($row['password_hash']); }
             unset($row);
+        } elseif ($tbl === 'customer_cards') {
+            foreach ($rows as &$row) { unset($row['pin_hash'], $row['pin_salt'], $row['pin_offline_hash']); }
+            unset($row);
         }
         $backupData['tables'][$tbl] = $rows;
     }

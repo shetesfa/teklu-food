@@ -328,6 +328,9 @@ if ($action === 'produce') {
     if (!$prod) {
         send_error('ምርቱ አልተገኘም', 404);
     }
+    if (($prod['product_kind'] ?? 'ingredient') !== 'ingredient') {
+        send_error('ይህ የሚሸጥ ምግብ ነው፤ ወደ ክምችት አይዘጋጅም — በሽያጭ ጊዜ ግብዓቱ በራስ-ሰር ይቀንሳል');
+    }
 
     $stmtRec = $pdo->prepare("
         SELECT r.ingredient_product_id, r.quantity_needed,
@@ -365,17 +368,27 @@ if ($action === 'produce') {
     try {
         $pdo->beginTransaction();
 
+        // በተመሳሳይ ሰዓት ሁለት ጥያቄ ክምችቱን እንዳያሳልፍ ረድፎቹን ቆልፎ እንደገና ማረጋገጥ
+        $stmtLockStock = $pdo->prepare("SELECT COALESCE(SUM(quantity),0) FROM stock_levels WHERE product_id = :pid FOR UPDATE");
+        foreach ($ingredients as $ing) {
+            $needed = round((float)$ing['quantity_needed'] * $qty_produced, 3);
+            $stmtLockStock->execute([':pid' => (int)$ing['ingredient_product_id']]);
+            if ((float)$stmtLockStock->fetchColumn() + 0.0001 < $needed) {
+                $pdo->rollBack();
+                send_error("በቂ ጥሬ እቃ የለም፦ {$ing['ing_name']}");
+            }
+        }
+
         foreach ($ingredients as $ing) {
             $ingId = (int)$ing['ingredient_product_id'];
             $needed = round((float)$ing['quantity_needed'] * $qty_produced, 3);
             $ingReason = "ለምርት ዝግጅት የወጣ: {$prod['name_am']} ({$qty_produced} {$prod['unit']})" . ($notes !== '' ? " · {$notes}" : '');
-            record_stock_movement(
+            deduct_stock_across_locations(
                 $pdo,
                 $ingId,
                 'production',
                 $needed,
                 $location_id,
-                null,
                 (float)$ing['ing_cost'],
                 $batchRef,
                 $ingReason,
@@ -402,10 +415,6 @@ if ($action === 'produce') {
             $prodReason,
             (int)$user['id']
         );
-
-        if ($unitProducedCost > 0) {
-            update_weighted_average_cost($pdo, $product_id, $qty_produced, $unitProducedCost);
-        }
 
         log_audit(
             (int)$user['id'],

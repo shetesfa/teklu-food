@@ -337,22 +337,33 @@ if ($action === 'adjust_stock') {
     $company_loc_id = 1;
     $pdo->beginTransaction();
     try {
-        $from_loc = ($adjustment_type === 'increase') ? null : $company_loc_id;
-        $to_loc   = ($adjustment_type === 'increase') ? $company_loc_id : null;
         $mov_type = ($adjustment_type === 'wastage') ? 'wastage' : 'adjustment';
-
-        record_stock_movement(
-            $pdo,
-            $product_id,
-            $mov_type,
-            $quantity,
-            $from_loc,
-            $to_loc,
-            0.00,
-            null,
-            $reason,
-            $user['id']
-        );
+        if ($adjustment_type === 'increase') {
+            record_stock_movement(
+                $pdo,
+                $product_id,
+                $mov_type,
+                $quantity,
+                null,
+                $company_loc_id,
+                0.00,
+                null,
+                $reason,
+                $user['id']
+            );
+        } else {
+            deduct_stock_across_locations(
+                $pdo,
+                $product_id,
+                $mov_type,
+                $quantity,
+                $company_loc_id,
+                0.00,
+                null,
+                $reason,
+                $user['id']
+            );
+        }
 
         $pdo->commit();
         log_audit($user['id'], 'STOCK_ADJUSTMENT', 'products', (string)$product_id, null, $data);

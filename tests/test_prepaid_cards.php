@@ -11,6 +11,10 @@ if (PHP_SAPI !== 'cli') { http_response_code(403); exit('Forbidden: CLI only'); 
 
 
 require_once __DIR__ . '/../config/db.php';
+if (!defined('DB_NAME') || stripos(DB_NAME, 'test') === false) {
+    fwrite(STDERR, "REFUSED: Test must run against a TEST database (got '" . (defined('DB_NAME') ? DB_NAME : 'none') . "').\n");
+    exit(2);
+}
 require_once __DIR__ . '/../helpers/cards.php';
 
 $pdo = get_db_connection();

@@ -189,14 +189,9 @@ if ($type === 'stock') {
     if ($prodId) { $w[] = 'sm.product_id = :pid'; $p[':pid'] = $prodId; }
     if (in_array($mt, ['opening', 'purchase', 'production', 'sale', 'adjustment', 'wastage', 'return'], true)) { $w[] = 'sm.movement_type = :mt'; $p[':mt'] = $mt; }
     if ($dir === 'in' || $dir === 'out') { $w[] = "($dirSql) = :dir"; $p[':dir'] = $dir; }
-    if ($q !== '') { $w[] = '(pr.name_am LIKE :q OR pr.name_en LIKE :q OR sm.reason LIKE :q OR sup.name LIKE :q)'; $p[':q'] = $like; }
+    if ($q !== '') { $w[] = '(pr.name_am LIKE :q OR pr.name_en LIKE :q OR sm.reason LIKE :q)'; $p[':q'] = $like; }
     $where = implode(' AND ', $w);
-    $base = "FROM stock_movements sm
-        JOIN products pr ON pr.id = sm.product_id
-        JOIN users u ON u.id = sm.authorized_by
-        LEFT JOIN purchases pur ON sm.movement_type = 'purchase' AND sm.reference_id = pur.uuid
-        LEFT JOIN contacts sup ON pur.supplier_id = sup.id
-        WHERE $where";
+    $base = "FROM stock_movements sm JOIN products pr ON pr.id = sm.product_id JOIN users u ON u.id = sm.authorized_by WHERE $where";
 
     $st = $pdo->prepare("SELECT COUNT(*) AS cnt,
         COALESCE(SUM(CASE WHEN ($dirSql)='in' THEN 1 ELSE 0 END),0) AS ins,
@@ -205,27 +200,56 @@ if ($type === 'stock') {
     $sum = $st->fetch();
 
     $st = $pdo->prepare("SELECT sm.id, sm.created_at, sm.movement_type, ABS(sm.quantity) AS quantity, sm.unit_cost, sm.total_cost, sm.reason,
-        pr.name_am AS product_name, pr.unit, u.full_name AS user_name, ($dirSql) AS direction,
-        pur.grand_total AS purchase_total, pur.paid_amount AS purchase_paid, pur.unpaid_balance AS purchase_unpaid, pur.payment_status AS purchase_status,
-        sup.name AS supplier_name $base
+        pr.name_am AS product_name, pr.unit, u.full_name AS user_name, ($dirSql) AS direction $base
         ORDER BY sm.created_at DESC, sm.id DESC LIMIT $limit OFFSET $offset");
     $st->execute($p);
     $rows = $st->fetchAll();
-    foreach ($rows as &$r) {
-        $r['quantity'] = (float)$r['quantity'];
-        $r['unit_cost'] = (float)$r['unit_cost'];
-        $r['total_cost'] = abs((float)$r['total_cost']);
-        if ($r['purchase_total'] !== null) {
-            $r['purchase_total'] = (float)$r['purchase_total'];
-            $r['purchase_paid'] = (float)$r['purchase_paid'];
-            $r['purchase_unpaid'] = (float)$r['purchase_unpaid'];
-        }
-    }
+    foreach ($rows as &$r) { $r['quantity'] = (float)$r['quantity']; $r['unit_cost'] = (float)$r['unit_cost']; $r['total_cost'] = abs((float)$r['total_cost']); }
     unset($r);
 
     send_success('የክምችት ታሪክ', [
         'rows' => $rows,
         'summary' => ['count' => (int)$sum['cnt'], 'ins' => (int)$sum['ins'], 'outs' => (int)$sum['outs']],
+        'has_more' => ($offset + count($rows)) < (int)$sum['cnt'],
+    ]);
+}
+
+// ---------------------------------------------------------------- የቅድመ-ክፍያ ካርድ እንቅስቃሴ (መሙላት / ግዢ / ተመላሽ)
+if ($type === 'cards') {
+    $tt = $_GET['tx_type'] ?? '';
+    $w = ['1=1']; $p = [];
+    if ($from) { $w[] = 'DATE(t.tx_date) >= :f'; $p[':f'] = $from; }
+    if ($to)   { $w[] = 'DATE(t.tx_date) <= :t'; $p[':t'] = $to; }
+    if ($userId) { $w[] = 't.cashier_id = :u'; $p[':u'] = $userId; }
+    if (in_array($tt, ['topup', 'purchase', 'refund', 'adjustment'], true)) { $w[] = 't.tx_type = :tt'; $p[':tt'] = $tt; }
+    if ($q !== '') { $w[] = '(ct.name LIKE :q OR ct.phone LIKE :q OR c.card_number LIKE :q OR t.notes LIKE :q)'; $p[':q'] = $like; }
+    $where = implode(' AND ', $w);
+    $base = "FROM card_transactions t JOIN customer_cards c ON c.id = t.card_id JOIN contacts ct ON ct.id = t.customer_id JOIN users u ON u.id = t.cashier_id WHERE $where";
+
+    $st = $pdo->prepare("SELECT COUNT(*) AS cnt,
+        COALESCE(SUM(CASE WHEN t.tx_type='topup' THEN t.amount END),0) AS topups,
+        COALESCE(SUM(CASE WHEN t.tx_type='purchase' THEN t.amount END),0) AS purchases,
+        COALESCE(SUM(CASE WHEN t.tx_type='refund' THEN t.amount END),0) AS refunds,
+        COALESCE(SUM(t.tx_type='topup'),0) AS topup_cnt $base");
+    $st->execute($p);
+    $sum = $st->fetch();
+    // አሁን ያለ ሁኔታ (ከማጣሪያ ነጻ): በካርዶች ያለ ጠቅላላ ቀሪ ሂሳብ = የድርጅቱ ዕዳ ለደንበኞች
+    $live = $pdo->query("SELECT COUNT(*) AS cards, COALESCE(SUM(ct.wallet_balance),0) AS balance,
+        SUM(c.status='blocked') AS blocked, SUM(c.status='active' AND ct.wallet_balance < 50) AS low
+        FROM customer_cards c JOIN contacts ct ON ct.id = c.customer_id WHERE c.status IN ('active','blocked')")->fetch();
+
+    $st = $pdo->prepare("SELECT t.id, t.tx_type, t.amount, t.balance_before, t.balance_after, t.notes, t.tx_date,
+        c.card_number, ct.name AS customer_name, ct.phone AS customer_phone, u.full_name AS user_name $base
+        ORDER BY t.tx_date DESC, t.id DESC LIMIT $limit OFFSET $offset");
+    $st->execute($p);
+    $rows = $st->fetchAll();
+    foreach ($rows as &$r) { $r['amount'] = (float)$r['amount']; $r['balance_before'] = (float)$r['balance_before']; $r['balance_after'] = (float)$r['balance_after']; }
+    unset($r);
+    send_success('የካርድ ታሪክ', [
+        'rows' => $rows,
+        'summary' => ['count' => (int)$sum['cnt'], 'topups' => (float)$sum['topups'], 'purchases' => (float)$sum['purchases'], 'refunds' => (float)$sum['refunds'],
+            'topup_cnt' => (int)$sum['topup_cnt'], 'live_cards' => (int)$live['cards'], 'live_balance' => (float)$live['balance'],
+            'live_blocked' => (int)$live['blocked'], 'live_low' => (int)$live['low']],
         'has_more' => ($offset + count($rows)) < (int)$sum['cnt'],
     ]);
 }
@@ -259,51 +283,6 @@ if ($type === 'edits') {
     }
     unset($r);
     send_success('የምርት ለውጥ ታሪክ', ['rows' => $rows, 'summary' => ['count' => $cnt], 'has_more' => ($offset + count($rows)) < $cnt]);
-}
-
-// ---------------------------------------------------------------- የቅድመ-ክፍያ ካርድ ግብይቶች (Prepaid Card Transactions)
-if ($type === 'cards') {
-    $w = ['1=1']; $p = [];
-    if ($from) { $w[] = 'DATE(ct.created_at) >= :f'; $p[':f'] = $from; }
-    if ($to)   { $w[] = 'DATE(ct.created_at) <= :t'; $p[':t'] = $to; }
-    if ($userId) { $w[] = 'ct.created_by = :u'; $p[':u'] = $userId; }
-    if ($q !== '') { $w[] = '(cc.card_number LIKE :q OR c.name LIKE :q OR ct.notes LIKE :q)'; $p[':q'] = $like; }
-    $where = implode(' AND ', $w);
-    $base = "FROM card_transactions ct
-        JOIN customer_cards cc ON cc.id = ct.card_id
-        JOIN contacts c ON c.id = cc.customer_id
-        LEFT JOIN users u ON u.id = ct.created_by
-        WHERE $where";
-
-    $st = $pdo->prepare("SELECT COUNT(*) AS cnt,
-        COALESCE(SUM(CASE WHEN ct.transaction_type='topup' THEN ct.amount ELSE 0 END), 0) AS topup_total,
-        COALESCE(SUM(CASE WHEN ct.transaction_type='purchase' THEN ct.amount ELSE 0 END), 0) AS purchase_total,
-        COALESCE(SUM(CASE WHEN ct.transaction_type='refund' THEN ct.amount ELSE 0 END), 0) AS refund_total $base");
-    $st->execute($p);
-    $sum = $st->fetch();
-
-    $st = $pdo->prepare("SELECT ct.id, ct.transaction_type, ct.amount, ct.balance_before, ct.balance_after, ct.notes, ct.created_at,
-        cc.card_number, c.name AS customer_name, COALESCE(u.full_name, 'ሲስተም') AS user_name $base
-        ORDER BY ct.created_at DESC, ct.id DESC LIMIT $limit OFFSET $offset");
-    $st->execute($p);
-    $rows = $st->fetchAll();
-    foreach ($rows as &$r) {
-        $r['amount'] = (float)$r['amount'];
-        $r['balance_before'] = (float)$r['balance_before'];
-        $r['balance_after'] = (float)$r['balance_after'];
-    }
-    unset($r);
-
-    send_success('የካርድ ግብይት ታሪክ', [
-        'rows' => $rows,
-        'summary' => [
-            'count' => (int)$sum['cnt'],
-            'topup_total' => (float)$sum['topup_total'],
-            'purchase_total' => (float)$sum['purchase_total'],
-            'refund_total' => (float)$sum['refund_total'],
-        ],
-        'has_more' => ($offset + count($rows)) < (int)$sum['cnt'],
-    ]);
 }
 
 send_error('ያልታወቀ ዓይነት', 400);

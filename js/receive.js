@@ -34,8 +34,10 @@ function setRcvKindTab(kind, btn) {
   const isSale = RCV.kind === 'sale';
   const stepEl = document.getElementById('rcv-step-title');
   if (stepEl) stepEl.textContent = isSale ? '➕ የሽያጭ ምርት መቀበያ' : '➕ የግብዓት ጥሬ እቃ መቀበያ';
+  const addBtn = document.getElementById('rcv-btn-new-product');
+  if (addBtn) addBtn.textContent = isSale ? '+ አዲስ የሽያጭ ምርት ጨምር' : '+ አዲስ ግብዓት ጨምር';
   const lbl = document.getElementById('rcv-product-label');
-  if (lbl) lbl.textContent = isSale ? 'የሽያጭ ምርት ይምረጡ' : 'የግብዓት ጥሬ እቃ ይምረጡ';
+  if (lbl) lbl.textContent = isSale ? 'የሽያጭ ምርት ስም (ይምረጡ ወይም ይጻፉ)' : 'የግብዓት ጥሬ እቃ ስም (ይምረጡ ወይም ይጻፉ)';
   const inp = document.getElementById('rcv-product');
   if (inp) {
     inp.value = '';
@@ -46,9 +48,7 @@ function setRcvKindTab(kind, btn) {
   const newUnit = document.getElementById('rcv-new-unit');
   if (newUnit) newUnit.value = isSale ? 'piece' : 'kg';
   const newCat = document.getElementById('rcv-new-cat');
-  if (newCat && typeof populateProductCategoriesForKind === 'function') {
-    populateProductCategoriesForKind(newCat, RCV.kind);
-  } else if (newCat && typeof globalCategories !== 'undefined') {
+  if (newCat && typeof globalCategories !== 'undefined') {
     const cats = (globalCategories || []).filter((c) => c.type === 'product');
     newCat.innerHTML = cats.map((c) => `<option value="${c.id}">${escapeHtml(c.name_am)}</option>`).join('');
     const preset = isSale ? '2' : '1';
@@ -60,7 +60,7 @@ function setRcvKindTab(kind, btn) {
 
 function rcvRefreshProductList() {
   const all = globalProducts || [];
-  const saleList = all.filter((p) => rcvProductKind(p) === 'sale');
+  const saleList = all.filter((p) => rcvProductKind(p) === 'sale' && p.category_id !== 4);
   const ingList = all.filter((p) => rcvProductKind(p) === 'ingredient');
   const sc = document.getElementById('rcv-kind-sale-count');
   if (sc) sc.textContent = saleList.length;
@@ -155,8 +155,8 @@ function rcvOnProduct() {
   const rcp = rcvFindRecipe(p);
   const prodBox = document.getElementById('rcv-produce-box');
   const chk = document.getElementById('rcv-use-recipe');
-  // ሬሲፒ ያለው ምርት (ለምሳሌ እንጀራ ← ጤፍ) ሲሆን መጋገር ይችላል
-  const canProduce = !!(rcp && p);
+  // መጋገር ለግብዓት ምርቶች ብቻ — የሚሸጥ ምግብ (ፍርፍር) በሽያጭ ጊዜ ይቀንሳል
+  const canProduce = !!(rcp && p && rcvProductKind(p) === 'ingredient');
   if (prodBox) prodBox.style.display = canProduce ? 'block' : 'none';
   if (chk && !canProduce) chk.checked = false;
   rcvToggleUseRecipe();
@@ -164,7 +164,7 @@ function rcvOnProduct() {
   const otherKind = p && rcvProductKind(p) !== RCV.kind;
   document.getElementById('rcv-stock-hint').textContent = p
     ? `አሁን ያለ ክምችት: ${p.total_stock} ${p.unit}` + (otherKind ? ' — ⚠️ ይህ ምርት በሌላው ክፍል ውስጥ አለ፤ መቀበያው በዚያ ምርት ላይ ይመዘገባል' : '')
-    : (val.length > 0 ? '⚠️ ይህ ምርት አልተመዘገበም — መጀመሪያ በ «የመጋዘን ዝርዝር እና ዋጋ (Stock)» ገጽ ይመዝግቡት' : '');
+    : (val.length > 0 ? 'አዲስ ምርት — ከታች ዋጋና መለኪያውን አስገብተው መቀበል ይችላሉ' : '');
   const spEl = document.getElementById('rcv-sell-price');
   if (spEl) {
     // ነባር ምርት: የመሸጫ ዋጋ እዚህ አይቀየርም (በክምችት ማስተካከያ ብቻ)
@@ -280,27 +280,12 @@ function rcvRender() {
   }
   list.innerHTML = '<div class="rcv-table">' + filtered.map((r) => {
     const src = rcvSourceOf(r.reason) || (r.movement_type === 'purchase' ? 'የተገዛ' : HIST_MOVE[r.movement_type] || '');
-    const hasPurchase = r.purchase_total !== null && r.purchase_total !== undefined;
-    const unpaid = hasPurchase ? (parseFloat(r.purchase_unpaid) || 0) : 0;
-    const paid = hasPurchase ? (parseFloat(r.purchase_paid) || 0) : 0;
-    const total = hasPurchase ? (parseFloat(r.purchase_total) || 0) : (parseFloat(r.total_cost) || 0);
-    const finHtml = hasPurchase
-      ? `<div class="hist-meta" style="margin-top:4px; gap:10px;">
-          ${r.supplier_name ? `<span>🏪 ${escapeHtml(r.supplier_name)}</span>` : ''}
-          <span>ጠቅላላ: <strong>${formatMoney(total)}</strong></span>
-          <span>የተከፈለ: <strong style="color:var(--primary);">${formatMoney(paid)}</strong></span>
-          ${unpaid > 0
-            ? `<span style="color:var(--danger); font-weight:800;">ዕዳ: ${formatMoney(unpaid)}</span>`
-            : `<span style="color:var(--primary); font-weight:700;">✔ ሙሉ ተከፍሏል</span>`}
-        </div>`
-      : (total > 0 ? `<div class="hist-meta" style="margin-top:4px;"><span>ዋጋ: <strong>${formatMoney(total)}</strong></span></div>` : '');
     return `<div class="rcv-row">
       <div class="rcv-main"><strong>${escapeHtml(r.product_name)}</strong>
         <span class="hist-amt" style="color:var(--primary)">+${r.quantity} ${escapeHtml(r.unit || '')}</span></div>
       <div class="hist-meta"><span>${histDate(r.created_at)}</span>
         ${src ? `<span class="badge-tag neutral">${escapeHtml(src)}</span>` : ''}
         <span>👤 ${escapeHtml(r.user_name)}</span></div>
-      ${finHtml}
       ${r.reason && r.movement_type === 'adjustment' ? `<div class="rec-note">📝 ${escapeHtml(String(r.reason).replace(/^ተቀብሎ · ምንጭ: [^·]*(· )?/, ''))}</div>` : ''}
     </div>`;
   }).join('') + '</div>';
@@ -339,7 +324,7 @@ async function handleQuickReceive(e) {
   btn.disabled = true;
   try {
     let p = rcvFindProduct();
-    const useRecipe = document.getElementById('rcv-use-recipe')?.checked && rcvFindRecipe(p) && p;
+    const useRecipe = document.getElementById('rcv-use-recipe')?.checked && rcvFindRecipe(p) && p && rcvProductKind(p) === 'ingredient';
     if (useRecipe && p) {
       const prodRes = await API.request('recipes.php?action=produce', {
         method: 'POST',
@@ -359,8 +344,33 @@ async function handleQuickReceive(e) {
       return;
     }
     if (!p) {
-      alert('ይህ ምርት በሲስተሙ ውስጥ አልተመዘገበም! መጀመሪያ በ "የመጋዘን ዝርዝር እና ዋጋ (Stock)" ገጽ ላይ ይመዝግቡት።');
-      return;
+      if (RCV.kind === 'sale' && sellPrice <= 0) {
+        alert('አዲስ የሽያጭ ምርት ስለሆነ የመሸጫ ዋጋ ያስገቡ');
+        btn.disabled = false;
+        return;
+      }
+      const createRes = await API.request('products.php?action=create', {
+        method: 'POST',
+        body: JSON.stringify({
+          name_am: prodName,
+          name_en: prodName,
+          category_id: parseInt(document.getElementById('rcv-new-cat')?.value) || (RCV.kind === 'sale' ? 2 : 1),
+          unit: document.getElementById('rcv-new-unit')?.value || (RCV.kind === 'sale' ? 'piece' : 'kg'),
+          purchase_cost: buyPrice,
+          selling_price: RCV.kind === 'sale' ? sellPrice : 0,
+          product_kind: RCV.kind,
+          opening_stock: 0,
+          min_stock_level: 0,
+        }),
+      });
+      if (!createRes || !createRes.success) {
+        alert((createRes && createRes.error) || 'አዲሱን ምርት መመዝገብ አልተሳካም');
+        btn.disabled = false;
+        return;
+      }
+      await loadInitialData();
+      p = (globalProducts || []).find((x) => (x.name_am || '').toLowerCase() === prodName.toLowerCase());
+      if (!p) { alert('ምርቱ ተፈጥሯል ግን መለየት አልተቻለም'); btn.disabled = false; return; }
     }
 
     const srcLabel = source === 'farm' ? 'ከፋርም የተላከ' : `የተገዛ (${customSrc})`;

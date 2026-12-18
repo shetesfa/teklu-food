@@ -25,11 +25,29 @@ if ($action === 'login') {
         send_error('የተጠቃሚ ስም እና የይለፍ ቃል ያስገቡ (Username & Password Required)');
     }
 
+    // የይለፍ ቃል ለመገመት የሚደረግ ተደጋጋሚ ሙከራ መከላከል (በ audit_logs ላይ የተመሠረተ፤ አዲስ ሠንጠረዥ አያስፈልግም)
+    $attemptKey = substr($username, 0, 36);
+    $clientIp = $_SERVER['REMOTE_ADDR'] ?? '';
+    // በተጠቃሚ ስም 10 ሙከራ፤ በ IP 50 (ሁሉም ሠራተኛ አንድ WiFi ስለሚጠቀም IP ገደቡ ከፍ ያለ ነው)
+    $stmtThr = $pdo->prepare("
+        SELECT SUM(entity_id = :k) AS by_user, COUNT(*) AS by_ip FROM audit_logs
+        WHERE action = 'LOGIN_FAILED' AND created_at >= (NOW() - INTERVAL 15 MINUTE)
+          AND ip_address = :ip
+    ");
+    $stmtThr->execute([':k' => $attemptKey, ':ip' => $clientIp]);
+    $thr = $stmtThr->fetch();
+    $stmtUserOnly = $pdo->prepare("SELECT COUNT(*) FROM audit_logs WHERE action = 'LOGIN_FAILED' AND entity_id = :k AND created_at >= (NOW() - INTERVAL 15 MINUTE)");
+    $stmtUserOnly->execute([':k' => $attemptKey]);
+    if ((int)$stmtUserOnly->fetchColumn() >= 10 || (int)($thr['by_ip'] ?? 0) >= 50) {
+        send_error('ብዙ የተሳሳተ ሙከራ ተደርጓል። ከ15 ደቂቃ በኋላ እንደገና ይሞክሩ', 429);
+    }
+
     $stmt = $pdo->prepare("SELECT * FROM users WHERE username = :u AND deleted_at IS NULL");
     $stmt->execute([':u' => $username]);
     $user = $stmt->fetch();
 
     if (!$user || !password_verify($password, $user['password_hash'])) {
+        log_audit(null, 'LOGIN_FAILED', 'users', $attemptKey);
         send_error('የተሳሳተ የተጠቃሚ ስም ወይም የይለፍ ቃል (Invalid Credentials)', 401);
     }
 

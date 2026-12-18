@@ -212,6 +212,12 @@ if ($action === 'upload_photo') {
         send_error('የፎቶው መጠን ከ 5MB መብለጥ የለበትም');
     }
 
+    // ይዘቱ በእርግጥ ፎቶ መሆኑን ያረጋግጣል (ሐሰተኛ ፋይል እንዳይገባ)
+    $info = @getimagesizefromstring($raw);
+    if ($info === false || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
+        send_error('ትክክለኛ የፎቶ ፋይል (JPG, PNG, WEBP) ይምረጡ');
+    }
+
     $uploadDir = __DIR__ . '/../uploads/customers';
     if (!is_dir($uploadDir)) {
         mkdir($uploadDir, 0775, true);
@@ -235,8 +241,14 @@ if ($action === 'create_card') {
 
     $customerId = (int)($data['customer_id'] ?? 0);
     $pin = trim((string)($data['pin'] ?? ''));
-    $photoUrl = trim($data['photo_url'] ?? '');
+    $photoUrl = trim((string)($data['photo_url'] ?? ''));
+    if ($photoUrl !== '' && !preg_match('/^uploads\/customers\/cust-[a-f0-9]+\.(jpg|png|webp)$/', $photoUrl)) {
+        send_error('የፎቶ መንገድ ትክክል አይደለም');
+    }
     $initialTopup = (float)($data['initial_topup'] ?? 0.0);
+    if ($initialTopup > 0) {
+        assert_day_not_closed($pdo, date('Y-m-d H:i:s'));
+    }
     $accountId = (int)($data['account_id'] ?? 0);
 
     if (!validate_card_pin_format($pin)) {
@@ -396,6 +408,7 @@ if ($action === 'topup') {
     if ($cardId <= 0 || $amount <= 0 || $accountId <= 0) {
         send_error('ካርድ፣ የገንዘብ መጠን እና የክፍያ አካውንት በትክክል ይምረጡ');
     }
+    assert_day_not_closed($pdo, date('Y-m-d H:i:s'));
 
     $pdo->beginTransaction();
     try {

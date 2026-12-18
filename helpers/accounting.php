@@ -273,14 +273,97 @@ function calculate_recipe_cost(PDO $pdo, int $product_id): array {
 /**
  * የተዘጋ ቀን ላይ አዲስ ግብይት እንዳይመዘገብ መከላከል (Daily Closing Lock)
  */
-function assert_day_not_closed(PDO $pdo, string $dateOrDateTime): void {
+function day_closed_day(string $dateOrDateTime): string {
     $day = substr(trim($dateOrDateTime), 0, 10);
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) {
-        $day = date('Y-m-d');
-    }
+    return preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) ? $day : date('Y-m-d');
+}
+
+/**
+ * የተዘጋ ቀን መልእክት — ለኦንላይን መንገድም ለ sync መንገድም አንድ አይነት ጽሑፍ
+ */
+function day_closed_message(string $day): string {
+    return 'የዚህ ቀን (' . $day . ') ሂሳብ ተዘግቷል፤ አዲስ ግብይት ለመመዝገብ ዋና አስተዳዳሪ ቀኑን ዳግም መክፈት አለበት';
+}
+
+/**
+ * ቀኑ ተዘግቶ እንደሆነ መፈተሽ (sync.php ለእያንዳንዱ ግብይት ስህተት እንዲመዝግብ፤
+ * assert_day_not_closed እንደሚያደርገው ሙሉውን ጥያቄ አያቋርጥም)
+ */
+function is_day_closed(PDO $pdo, string $dateOrDateTime): bool {
     $stmt = $pdo->prepare("SELECT id FROM daily_closings WHERE closing_date = :d AND is_reopened = 0 LIMIT 1");
-    $stmt->execute([':d' => $day]);
-    if ($stmt->fetch()) {
-        send_error('የዚህ ቀን (' . $day . ') ሂሳብ ተዘግቷል፤ አዲስ ግብይት ለመመዝገብ ዋና አስተዳዳሪ ቀኑን ዳግም መክፈት አለበት', 423);
+    $stmt->execute([':d' => day_closed_day($dateOrDateTime)]);
+    return (bool)$stmt->fetch();
+}
+
+function assert_day_not_closed(PDO $pdo, string $dateOrDateTime): void {
+    if (is_day_closed($pdo, $dateOrDateTime)) {
+        $day = day_closed_day($dateOrDateTime);
+        // code=DAY_CLOSED: ደንበኛው (JS) ስህተቱን ለይቶ በገጹ ላይ ግልጽ
+        // እንዲያሳይ፤ ሽያጩም ከመስመር ውጭ ወረፋ ውስጥ እንዳይገባ ያደርጋል።
+        send_error(day_closed_message($day), 423, ['code' => 'DAY_CLOSED', 'day' => $day]);
+    }
+}
+
+/**
+ * በተመረጠው መጋዘን (preferred_location_id) ጀምሮ ካሉት መጋዘኖች ሁሉ ክምችትን በ row lock (FOR UPDATE) መቀነስ።
+ * የክምችት መገኘት ፍተሻ ከሁሉም መጋዘኖች ድምር ስለሚሰላ፣ ቅነሳውም ከተመሳሳይ መጋዘኖች እንዲሆን ያደርጋል።
+ */
+function deduct_stock_across_locations(
+    PDO $pdo,
+    int $product_id,
+    string $movement_type,
+    float $quantity,
+    int $preferred_location_id,
+    float $unit_cost,
+    ?string $reference_id,
+    ?string $reason,
+    int $authorized_by
+): void {
+    if ($quantity <= 0) {
+        return;
+    }
+
+    $stmtLock = $pdo->prepare("
+        SELECT location_id, quantity
+        FROM stock_levels
+        WHERE product_id = :pid AND quantity > 0
+        ORDER BY (location_id = :pref) DESC, location_id ASC
+        FOR UPDATE
+    ");
+    $stmtLock->execute([':pid' => $product_id, ':pref' => $preferred_location_id]);
+    $rows = $stmtLock->fetchAll();
+
+    $totalAvail = 0.0;
+    foreach ($rows as $r) {
+        $totalAvail += (float)$r['quantity'];
+    }
+    if ($totalAvail + 0.0001 < $quantity) {
+        throw new Exception(sprintf('በቂ ክምችት የለም! የሚያስፈልገው: %s፣ በአሁን ሰዓት ያለው: %s ብቻ ነው።', $quantity, round($totalAvail, 3)));
+    }
+
+    $remaining = $quantity;
+    foreach ($rows as $r) {
+        if ($remaining <= 0.00001) {
+            break;
+        }
+        $locAvail = (float)$r['quantity'];
+        $take = min($remaining, $locAvail);
+        $take = round($take, 3);
+        if ($take <= 0) {
+            continue;
+        }
+        record_stock_movement(
+            $pdo,
+            $product_id,
+            $movement_type,
+            $take,
+            (int)$r['location_id'],
+            null,
+            $unit_cost,
+            $reference_id,
+            $reason,
+            $authorized_by
+        );
+        $remaining = round($remaining - $take, 3);
     }
 }

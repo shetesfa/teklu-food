@@ -16,13 +16,16 @@ if (($__secretEnv === false || strlen($__secretEnv) < 32) && function_exists('tf
 if ($__secretEnv === false || strlen($__secretEnv) < 32) {
     // Local dev only (CLI / localhost). Production MUST set AUTH_SECRET_KEY (>= 32 chars).
     $__host = $_SERVER['HTTP_HOST'] ?? '';
-    $__isLocal = PHP_SAPI === 'cli' || preg_match('/^(localhost|127\.0\.0\.1|\[::1\]|192\.168\.\d+\.\d+)(:\d+)?$/', $__host) === 1;
+    $__remote = $_SERVER['REMOTE_ADDR'] ?? '';
+    $__isLocalAddr = in_array($__remote, ['127.0.0.1', '::1'], true);
+    $__isLocal = PHP_SAPI === 'cli' || ($__isLocalAddr && preg_match('/^(localhost|127\.0\.0\.1|\[::1\]|192\.168\.\d+\.\d+)(:\d+)?$/', $__host) === 1);
     if (!$__isLocal) {
-        // Deploy-safe rollout: warn loudly but keep serving with the legacy
-        // key until AUTH_SECRET_KEY is set in the host env (Render dashboard
-        // / page.gd SetEnv). Once set everywhere, remove this fallback.
-        error_log('WARNING: AUTH_SECRET_KEY env var missing/short - using legacy fallback key; set AUTH_SECRET_KEY (>= 32 chars) in host env');
-        $__secretEnv = 'Teklu_Food_House_Secret_Key_2026_Ethio!#';
+        // ሚስጥራዊ ቁልፍ ካልተዘጋጀ በመደበኛ (በ Git የታተመ) ቁልፍ መቀጠል ማንም ቶከን እንዲሰርቅ ያደርጋል፤ ስለዚህ አገልግሎቱን ማቆም
+        error_log('FATAL: AUTH_SECRET_KEY env var missing/short (>= 32 chars required) on non-local host');
+        http_response_code(500);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['success' => false, 'error' => 'የሰርቨር ደህንነት ቁልፍ (AUTH_SECRET_KEY) አልተዘጋጀም']);
+        exit;
     } else {
         $__secretEnv = 'dev-only-secret-do-not-use-in-production-0123456789';
     }
@@ -93,7 +96,7 @@ function get_authenticated_user(): array {
     }
     
     $pdo = get_db_connection();
-    $stmt = $pdo->prepare("SELECT id, uuid, username, full_name, role, permissions, is_active FROM users WHERE id = :id");
+    $stmt = $pdo->prepare("SELECT id, uuid, username, full_name, role, permissions, is_active FROM users WHERE id = :id AND deleted_at IS NULL");
     $stmt->execute([':id' => $payload['user_id']]);
     $user = $stmt->fetch();
     
