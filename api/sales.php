@@ -134,9 +134,8 @@ if ($action === 'create') {
     $subtotal = 0.0;
     $prepared_items = [];
 
-    // በአንድ ጊዜ በቅርጫቱ ውስጥ አንድ ግብዓት በበርካታ ምግቦች ሊጠየቅ ስለሚችል ድምር ፍላጎት እናሰላለን
-    $aggregatedIngredientDemand = []; // [ing_id => ['required' => x, 'name' => y, 'unit' => z]]
-    $directProductDemand = [];        // [prod_id => ['required' => x, 'name' => y, 'unit' => z]]
+    // በአንድ ጊዜ በቅርጫቱ ውስጥ አንድ ግብዓት በበርካታ ምግቦች ሊጠየቅ ስለሚችል
+    // የክምችት ካርታው ($stockAvail) እቅዱ ሲዘጋጅ እየቀነሰ ይሄዳል (resolve_stock_deduction)
 
     // ሬሲፒዎችን ማምጣት
     $stmtAllRecipes = $pdo->query("
@@ -149,45 +148,16 @@ if ($action === 'create') {
         $recipesByParent[$rc['parent_product_id']][] = $rc;
     }
 
-    $resolveRecipe = function (int $targetPid, float $targetQty, array $visited = []) use ($pdo, $recipesByParent, &$aggregatedIngredientDemand, &$resolveRecipe): array {
-        $plan = [];
-        $totalCost = 0.0;
-        foreach ($recipesByParent[$targetPid] ?? [] as $rcIng) {
-            $ing_id = (int)$rcIng['ingredient_product_id'];
-            $neededPerUnit = (float)$rcIng['quantity_needed'];
-            $totalIngNeeded = round($neededPerUnit * $targetQty, 3);
-
-            $stmtIngSt = $pdo->prepare("SELECT COALESCE(SUM(quantity), 0) FROM stock_levels WHERE product_id = :id");
-            $stmtIngSt->execute([':id' => $ing_id]);
-            $ingAvail = (float)$stmtIngSt->fetchColumn();
-
-            if ($ingAvail <= 0.0001 && isset($recipesByParent[$ing_id]) && !in_array($ing_id, $visited, true)) {
-                $sub = $resolveRecipe($ing_id, $totalIngNeeded, array_merge($visited, [$targetPid]));
-                $totalCost += $sub['cost'];
-                foreach ($sub['plan'] as $sp) {
-                    $plan[] = $sp;
-                }
-            } else {
-                $ingUnitCost = (float)$rcIng['purchase_cost'];
-                $totalCost += round($totalIngNeeded * $ingUnitCost, 2);
-                if (!isset($aggregatedIngredientDemand[$ing_id])) {
-                    $aggregatedIngredientDemand[$ing_id] = [
-                        'required' => 0.0,
-                        'name_am'  => $rcIng['ing_name_am'],
-                        'name_en'  => $rcIng['ing_name_en'],
-                        'unit'     => $rcIng['ing_unit'] ?: $rcIng['unit']
-                    ];
-                }
-                $aggregatedIngredientDemand[$ing_id]['required'] += $totalIngNeeded;
-                $plan[] = [
-                    'ingredient_product_id' => $ing_id,
-                    'qty'                   => $totalIngNeeded,
-                    'purchase_cost'         => $ingUnitCost,
-                ];
-            }
-        }
-        return ['plan' => $plan, 'cost' => $totalCost];
-    };
+    // የክምችት ካርታ + የወጪ ካርታ (አንድ ጊዜ ብቻ — resolver እነዚህን ይጠቀማል)
+    $stockAvail = load_stock_availability_map($pdo);
+    $costMap = [];
+    $nameMap = [];
+    $stmtCost = $pdo->query("SELECT id, name_am, name_en, unit, purchase_cost FROM products");
+    foreach ($stmtCost->fetchAll() as $cp) {
+        $costMap[(int)$cp['id']] = (float)$cp['purchase_cost'];
+        $nameMap[(int)$cp['id']] = $cp;
+    }
+    $allShortages = []; // [pid => ['required'=>x, 'available'=>y]]
 
     foreach ($items as $it) {
         $pid = (int)$it['product_id'];
@@ -201,35 +171,16 @@ if ($action === 'create') {
         $item_total = round($qty * $u_price, 2);
         $subtotal += $item_total;
 
-        // የምርቱ ራሱ ክምችት ካለው (ለምሳሌ የተጋገረ ወይም ከውጭ የተገዛ እንጀራ) ከራሱ ክምችት ይቀንሳል፤
-        // ክምችቱ 0 ከሆነ እና ሬሲፒ ካለው (ለምሳሌ ፍርፍር) ግብዓቶቹን ይቀንሳል።
-        $stmtOwn = $pdo->prepare("SELECT COALESCE(SUM(quantity), 0) FROM stock_levels WHERE product_id = :id");
-        $stmtOwn->execute([':id' => $pid]);
-        $ownStock = (float)$stmtOwn->fetchColumn();
-        $useOwnStock = !isset($recipesByParent[$pid]) || ($ownStock > 0.0001);
-
-        $deductionPlan = [];
-        if (!$useOwnStock) {
-            $resolved = $resolveRecipe($pid, $qty, [$pid]);
-            $deductionPlan = $resolved['plan'];
-            $calculatedCost = $qty > 0 ? round($resolved['cost'] / $qty, 2) : 0.0;
-        } else {
-            // ቀጥታ ምርት (ወይም በቅድሚያ የተጋገረ/የተገዛ ሬሲፒ ያለው ምርት)
-            $calculatedCost = (float)$prodInfo['purchase_cost'];
-            if ($calculatedCost <= 0 && isset($recipesByParent[$pid])) {
-                foreach ($recipesByParent[$pid] as $rcIng) {
-                    $calculatedCost += round((float)$rcIng['quantity_needed'] * (float)$rcIng['purchase_cost'], 2);
-                }
+        // የክምችት ቅነሳ እቅድ: የራሱ ክምችት በመጀመሪያ፣ ቀሪው በግብዓቶች፣
+        // ግብዓቱ ክምችት ካልበቃው ወደ ንዑስ-ሬሲፒው (ለምሳሌ እንጀራ 0 -> ጤፍ)
+        $resolved = resolve_stock_deduction($recipesByParent, $costMap, $stockAvail, $pid, $qty);
+        $calculatedCost = $qty > 0 ? round($resolved['cost'] / $qty, 2) : 0.0;
+        foreach ($resolved['shortages'] as $sPid => $sInfo) {
+            if (!isset($allShortages[$sPid])) {
+                $allShortages[$sPid] = $sInfo;
+            } else {
+                $allShortages[$sPid]['required'] = round($allShortages[$sPid]['required'] + $sInfo['required'], 3);
             }
-            if (!isset($directProductDemand[$pid])) {
-                $directProductDemand[$pid] = [
-                    'required' => 0.0,
-                    'name_am'  => $prodInfo['name_am'],
-                    'name_en'  => $prodInfo['name_en'],
-                    'unit'     => $prodInfo['unit']
-                ];
-            }
-            $directProductDemand[$pid]['required'] += $qty;
         }
 
         $prepared_items[] = [
@@ -238,45 +189,22 @@ if ($action === 'create') {
             'unit_price'     => $u_price,
             'total_price'    => $item_total,
             'unit_cost'      => $calculatedCost,
-            'use_own_stock'  => $useOwnStock,
-            'deduction_plan' => $deductionPlan
+            'deduction_plan' => $resolved['plan']
         ];
     }
 
-    // የግብዓቶችን ክምችት ማረጋገጥ
-    foreach ($aggregatedIngredientDemand as $ing_id => $dem) {
-        $stmtSt = $pdo->prepare("SELECT COALESCE(SUM(quantity), 0) FROM stock_levels WHERE product_id = :id");
-        $stmtSt->execute([':id' => $ing_id]);
-        $avail = (float)$stmtSt->fetchColumn();
-        if ($avail < $dem['required']) {
-            send_error(sprintf(
-                'በቂ የግብዓት ክምችት የለም! %s (%s) የሚያስፈልገው: %s %s፣ በአሁን ሰዓት ያለው: %s %s ብቻ ነው።',
-                $dem['name_am'],
-                $dem['name_en'],
-                $dem['required'],
-                $dem['unit'],
-                $avail,
-                $dem['unit']
-            ));
-        }
-    }
-
-    // የቀጥታ ምርቶችን ክምችት ማረጋገጥ
-    foreach ($directProductDemand as $dir_id => $dem) {
-        $stmtSt = $pdo->prepare("SELECT COALESCE(SUM(quantity), 0) FROM stock_levels WHERE product_id = :id");
-        $stmtSt->execute([':id' => $dir_id]);
-        $avail = (float)$stmtSt->fetchColumn();
-        if ($avail < $dem['required']) {
-            send_error(sprintf(
-                'በቂ ክምችት የለም! %s (%s) የሚያስፈልገው: %s %s፣ በአሁን ሰዓት ያለው: %s %s ብቻ ነው።',
-                $dem['name_am'],
-                $dem['name_en'],
-                $dem['required'],
-                $dem['unit'],
-                $avail,
-                $dem['unit']
-            ));
-        }
+    // በቂ ክምችት መኖሩን ማረጋገጥ (እቅዱ ካልተሟላ ሽያጩ ይቋረጣል)
+    foreach ($allShortages as $sPid => $sInfo) {
+        $nm = $nameMap[$sPid] ?? ['name_am' => '', 'name_en' => '', 'unit' => ''];
+        send_error(sprintf(
+            'በቂ ክምችት የለም! %s (%s) የሚያስፈልገው: %s %s፣ በአሁን ሰዓት ያለው: %s %s ብቻ ነው።',
+            $nm['name_am'],
+            $nm['name_en'],
+            $sInfo['required'],
+            $nm['unit'],
+            $sInfo['available'],
+            $nm['unit']
+        ));
     }
 
     if ($discount > $subtotal + 0.005) {
@@ -402,32 +330,19 @@ if ($action === 'create') {
                 ':u_cost'  => $pItem['unit_cost']
             ]);
 
-            // ምግብ ከሆነ (Recipe ያለው እና የራሱ ክምችት ካልነበረው) -> ግብዓቶችን ከክምችት መቀነስ
-            if (empty($pItem['use_own_stock']) && !empty($pItem['deduction_plan'])) {
-                foreach ($pItem['deduction_plan'] as $dp) {
-                    deduct_stock_across_locations(
-                        $pdo,
-                        (int)$dp['ingredient_product_id'],
-                        'sale',
-                        (float)$dp['qty'],
-                        $company_loc_id,
-                        (float)$dp['purchase_cost'],
-                        $uuid,
-                        'የምግብ ዝግጅት ግብዓት ቅነሳ ለሽያጭ #' . $receipt_number,
-                        $user['id']
-                    );
-                }
-            } else {
-                // ተራ ምርት ከሆነ -> ምርቱን ራሱን ከክምችት መቀነስ
+            // በእቅዱ መሠረት ክምችት መቀነስ (የራሱ ክምችት + ግብዓቶች + ንዑስ-ግብዓቶች)
+            foreach ($pItem['deduction_plan'] as $dp) {
                 deduct_stock_across_locations(
                     $pdo,
-                    $pItem['product_id'],
+                    (int)$dp['product_id'],
                     'sale',
-                    $pItem['quantity'],
+                    (float)$dp['qty'],
                     $company_loc_id,
-                    $pItem['unit_cost'],
+                    (float)$dp['unit_cost'],
                     $uuid,
-                    'ቀጥታ ሽያጭ #' . $receipt_number,
+                    ((int)$dp['product_id'] === (int)$pItem['product_id']
+                        ? 'ቀጥታ ሽያጭ #'
+                        : 'የምግብ ዝግጅት ግብዓት ቅነሳ ለሽያጭ #') . $receipt_number,
                     $user['id']
                 );
             }
@@ -526,40 +441,68 @@ if ($action === 'cancel') {
             $recipesByParent[$rc['parent_product_id']][] = $rc;
         }
 
-        // የተቀነሱትን ግብዓቶች ወይም እቃዎች ወደ ክምችት መመለስ (Restore stock accurately)
-        foreach ($items as $item) {
-            $pid = (int)$item['product_id'];
-            $qty = (float)$item['quantity'];
+        // የተቀነሱትን ክምችቶች ወደ ነበሩበት መመለስ — ሽያጩ ሲፈጸም በተመዘገቡት
+        // ትክክለኛ እንቅስቃሴዎች (stock_movements) መሠረት። ይህ የራሱ ክምችት
+        // የሸጠ ምግብንም፣ ንዑስ-ሬሲፒ (እንጀራ 0 -> ጤፍ) የተቀነሰበትንም በትክክል ይመልሳል።
+        $stmtMov = $pdo->prepare("
+            SELECT product_id, from_location_id, quantity, unit_cost
+            FROM stock_movements
+            WHERE reference_id = :ref AND movement_type = 'sale'
+        ");
+        $stmtMov->execute([':ref' => $sale['uuid']]);
+        $saleMovements = $stmtMov->fetchAll();
 
-            if (isset($recipesByParent[$pid])) {
-                foreach ($recipesByParent[$pid] as $ing) {
-                    $ing_qty = round((float)$ing['quantity_needed'] * $qty, 3);
+        if (!empty($saleMovements)) {
+            foreach ($saleMovements as $mv) {
+                record_stock_movement(
+                    $pdo,
+                    (int)$mv['product_id'],
+                    'return',
+                    (float)$mv['quantity'],
+                    null,
+                    (int)($mv['from_location_id'] ?? $company_loc_id),
+                    (float)$mv['unit_cost'],
+                    $sale['uuid'],
+                    'የተሰረዘ ሽያጭ ተመላሽ #' . $sale['receipt_number'] . ': ' . $reason,
+                    $user['id']
+                );
+            }
+        } else {
+            // የድሮ ሽያጭ (እንቅስቃሴ መዝገብ የሌለው) — በሬሲፒ ቀመር መመለስ
+            foreach ($items as $item) {
+                $pid = (int)$item['product_id'];
+                $qty = (float)$item['quantity'];
+
+                if (isset($recipesByParent[$pid])) {
+                    foreach ($recipesByParent[$pid] as $ing) {
+                        $ing_qty = round((float)$ing['quantity_needed'] * $qty, 3);
+                        record_stock_movement(
+                            $pdo,
+                            (int)$ing['ingredient_product_id'],
+                            'return',
+                            $ing_qty,
+                            null,
+                            $company_loc_id,
+                            0.00,
+                            $sale['uuid'],
+                            'የተሰረዘ ሽያጭ ግብዓት ተመላሽ #' . $sale['receipt_number'] . ': ' . $reason,
+                            $user['id']
+                        );
+                    }
+                } else {
                     record_stock_movement(
                         $pdo,
-                        (int)$ing['ingredient_product_id'],
+                        $pid,
                         'return',
-                        $ing_qty,
+                        $qty,
                         null,
                         $company_loc_id,
-                        0.00,
+                        (float)$item['unit_cost'],
                         $sale['uuid'],
-                        'የተሰረዘ ሽያጭ ግብዓት ተመላሽ #' . $sale['receipt_number'] . ': ' . $reason,
+                        'የተሰረዘ ሽያጭ እቃ ተመላሽ #' . $sale['receipt_number'] . ': ' . $reason,
                         $user['id']
                     );
                 }
-            } else {
-                record_stock_movement(
-                    $pdo,
-                    $pid,
-                    'return',
-                    $qty,
-                    null,
-                    $company_loc_id,
-                    (float)$item['unit_cost'],
-                    $sale['uuid'],
-                    'የተሰረዘ ሽያጭ እቃ ተመላሽ #' . $sale['receipt_number'] . ': ' . $reason,
-                    $user['id']
-                );
             }
         }
 

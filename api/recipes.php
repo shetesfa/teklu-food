@@ -305,12 +305,14 @@ if ($action === 'delete') {
 
 
 // 4. ግብዓት ማዘጋጀት / መጋገር (Ingredient Production: ለምሳሌ ጤፍ -> እንጀራ)
-// የሚሸጡ ምግቦች (sale) ወደ ክምችት አይዘጋጁም — በሽያጭ ጊዜ ግብዓታቸው ይቀንሳል።
+// ሬሲፒ ያለው ማንኛውም ምርት (የሚሸጥ ምግብ ጭምር) ወደ ክምችት ሊዘጋጅ ይችላል፤
+// በሽያጭ ጊዜ የራሱ ክምችት በመጀመሪያ ይቀንሳል።
 if ($action === 'produce') {
     require_daily_worker($user);
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         send_error('POST ዘዴ ብቻ ይፈቀዳል', 405);
     }
+    assert_day_not_closed($pdo, date('Y-m-d H:i:s'));
 
     $input = get_request_data();
     $product_id = (int)($input['product_id'] ?? 0);
@@ -344,19 +346,51 @@ if ($action === 'produce') {
         send_error('ለዚህ ምርት የጥሬ እቃ ሬሲፒ አልተመዘገበም — መጀመሪያ የጥሬ እቃ ቀመር (ለምሳሌ ጤፍ -> እንጀራ) ይመዝግቡ');
     }
 
-    $shortages = [];
+    // የሁሉም ሬሲፒዎች + የክምችት/ወጪ ካርታዎች — ግብዓቱ ክምችት ካልበቃው
+    // ወደ ንዑስ-ሬሲፒው ይወርዳል (ለምሳሌ qiqil መጋገር: እንጀራ 5 + ጤፍ ለቀሪው)
+    $stmtAllRecipes = $pdo->query("SELECT * FROM recipes");
+    $recipesByParent = [];
+    foreach ($stmtAllRecipes->fetchAll() as $rc) {
+        $recipesByParent[$rc['parent_product_id']][] = $rc;
+    }
+    $stockAvail = load_stock_availability_map($pdo);
+    $costMap = [];
+    $nameMap = [];
+    $stmtCost = $pdo->query("SELECT id, name_am, name_en, unit, purchase_cost FROM products");
+    foreach ($stmtCost->fetchAll() as $cp) {
+        $costMap[(int)$cp['id']] = (float)$cp['purchase_cost'];
+        $nameMap[(int)$cp['id']] = $cp;
+    }
+
+    $deductionPlan = [];
     $totalBatchCost = 0.0;
+    $shortages = [];
     foreach ($ingredients as $ing) {
         $needed = round((float)$ing['quantity_needed'] * $qty_produced, 3);
-        $avail = (float)$ing['current_stock'];
-        $totalBatchCost += round($needed * (float)$ing['ing_cost'], 2);
-        if ($avail + 0.0001 < $needed) {
-            $shortages[] = "{$ing['ing_name']} (ያለው: {$avail} {$ing['ing_unit']}፣ የሚያስፈልገው: {$needed} {$ing['ing_unit']})";
+        $resolved = resolve_stock_deduction($recipesByParent, $costMap, $stockAvail, (int)$ing['ingredient_product_id'], $needed, [$product_id]);
+        $totalBatchCost += $resolved['cost'];
+        foreach ($resolved['plan'] as $sp) {
+            $deductionPlan[] = $sp;
+        }
+        foreach ($resolved['shortages'] as $sPid => $sInfo) {
+            $nm = $nameMap[$sPid] ?? ['name_am' => '', 'unit' => ''];
+            $shortages[] = "{$nm['name_am']} (ያለው: {$sInfo['available']} {$nm['unit']}፣ የሚያስፈልገው: {$sInfo['required']} {$nm['unit']})";
         }
     }
     if (!empty($shortages)) {
         send_error('በቂ ጥሬ እቃ የለም፦ ' . implode(' | ', $shortages));
     }
+    // ተመሳሳይ ምርት በብዙ መስመሮች ከተከፈለ ማዋሃድ
+    $mergedPlan = [];
+    foreach ($deductionPlan as $dp) {
+        $key = (int)$dp['product_id'];
+        if (!isset($mergedPlan[$key])) {
+            $mergedPlan[$key] = $dp;
+        } else {
+            $mergedPlan[$key]['qty'] = round($mergedPlan[$key]['qty'] + $dp['qty'], 3);
+        }
+    }
+    $deductionPlan = array_values($mergedPlan);
 
     $unitProducedCost = $qty_produced > 0 ? round($totalBatchCost / $qty_produced, 2) : (float)$prod['purchase_cost'];
     $batchRef = 'PROD-' . date('Ymd-His');
@@ -367,35 +401,35 @@ if ($action === 'produce') {
 
         // በተመሳሳይ ሰዓት ሁለት ጥያቄ ክምችቱን እንዳያሳልፍ ረድፎቹን ቆልፎ እንደገና ማረጋገጥ
         $stmtLockStock = $pdo->prepare("SELECT COALESCE(SUM(quantity),0) FROM stock_levels WHERE product_id = :pid FOR UPDATE");
-        foreach ($ingredients as $ing) {
-            $needed = round((float)$ing['quantity_needed'] * $qty_produced, 3);
-            $stmtLockStock->execute([':pid' => (int)$ing['ingredient_product_id']]);
-            if ((float)$stmtLockStock->fetchColumn() + 0.0001 < $needed) {
+        foreach ($deductionPlan as $dp) {
+            $stmtLockStock->execute([':pid' => (int)$dp['product_id']]);
+            if ((float)$stmtLockStock->fetchColumn() + 0.0001 < (float)$dp['qty']) {
                 $pdo->rollBack();
-                send_error("በቂ ጥሬ እቃ የለም፦ {$ing['ing_name']}");
+                $nm = $nameMap[(int)$dp['product_id']] ?? ['name_am' => ''];
+                send_error("በቂ ጥሬ እቃ የለም፦ {$nm['name_am']}");
             }
         }
 
-        foreach ($ingredients as $ing) {
-            $ingId = (int)$ing['ingredient_product_id'];
-            $needed = round((float)$ing['quantity_needed'] * $qty_produced, 3);
+        foreach ($deductionPlan as $dp) {
+            $dpId = (int)$dp['product_id'];
+            $nm = $nameMap[$dpId] ?? ['name_am' => '', 'unit' => ''];
             $ingReason = "ለምርት ዝግጅት የወጣ: {$prod['name_am']} ({$qty_produced} {$prod['unit']})" . ($notes !== '' ? " · {$notes}" : '');
             deduct_stock_across_locations(
                 $pdo,
-                $ingId,
+                $dpId,
                 'production',
-                $needed,
+                (float)$dp['qty'],
                 $location_id,
-                (float)$ing['ing_cost'],
+                (float)$dp['unit_cost'],
                 $batchRef,
                 $ingReason,
                 (int)$user['id']
             );
             $deducted[] = [
-                'ingredient_id' => $ingId,
-                'name_am'       => $ing['ing_name'],
-                'unit'          => $ing['ing_unit'],
-                'deducted_qty'  => $needed
+                'ingredient_id' => $dpId,
+                'name_am'       => $nm['name_am'],
+                'unit'          => $nm['unit'],
+                'deducted_qty'  => (float)$dp['qty']
             ];
         }
 

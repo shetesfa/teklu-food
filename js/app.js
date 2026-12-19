@@ -32,6 +32,7 @@ let globalAvailableIngredients = []; // from recipes.php list (raw materials + c
 let globalExpenseCategories = []; // from expenses.php list (type='expense')
 let productsLoadError = false; // products.php list failed — lists show an error, not a fake "0"
 let initialDataLoading = true; // true until the first loadInitialData() finishes
+let initialServerSyncPending = false; // online boot: hold local render until first server fetch settles (no stale seed flash)
 let globalCart = []; // [{product, quantity}]
 let currentSupplierStatementData = null;
 
@@ -173,15 +174,19 @@ function initAppLayout() {
   // የመነሻ ዳታዎችን መጫን
   loadInitialData();
   // መግቢያ/Refresh በኋላ: ቀድሞ የነበሩበት ገጽ ካለ እዚያው ይቆያሉ፤ ከሌለ worker ወደ POS፣ admin ወደ ዳሽቦርድ
+  // የታደሰው ገጽ ትክክለኛ .page መሆኑን እና ለroleው የተፈቀደ መሆኑን ማረጋገጥ (blank page መከላከል)
+  const pageIds = Array.from(document.querySelectorAll('.page')).map((p) => p.id);
+  const roleDefaultPage = ['super_admin', 'admin'].includes(currentRole()) ? 'page-dashboard' : 'page-pos';
+  const isRestorablePage = (pid) => pid && pageIds.includes(pid) && isPageAllowedForRole(pid);
   const hashPage = (window.location.hash || '').replace(/^#/, '');
   let savedPage = '';
   try { savedPage = sessionStorage.getItem('teklu_active_page') || ''; } catch (e) {}
-  let restorePage = (hashPage && document.getElementById(hashPage)) ? hashPage
-    : (savedPage && document.getElementById(savedPage) ? savedPage : '');
+  let restorePage = isRestorablePage(hashPage) ? hashPage
+    : (isRestorablePage(savedPage) ? savedPage : '');
   if (restorePage === 'page-supplier-details') restorePage = 'page-suppliers';
   if (restorePage && restorePage !== 'page-dashboard') {
     switchPage(restorePage);
-  } else if (['super_admin', 'admin'].includes(currentRole())) {
+  } else if (roleDefaultPage === 'page-dashboard') {
     loadDashboard('today');
   } else {
     switchPage('page-pos');
@@ -192,6 +197,10 @@ function initAppLayout() {
 async function loadInitialData() {
   initialDataLoading = true;
   productsLoadError = false;
+  // ኦንላይን ስንሆን የሰርቨር ዳታ እስኪደርስ የአካባቢ (IndexedDB) ዝርዝሮችን አንሰራም —
+  // ያለፈ የሙከራ/የድሮ ዳታ ለአፍታ ብልጭ እንዳይል። ከመስመር ውጭ ከሆንን የአካባቢው ዳታ
+  // ወዲያውኑ ይታያል (ትክክለኛ offline ባህሪ)።
+  initialServerSyncPending = !!(API.isOnline && API.token);
 
   // 1. መጀመሪያ ከአካባቢው (IndexedDB) በማንበብ ወዲያውኑ UI ማሳየት (Instant Local Render)
   // allSettled: one broken local read must not kill the rest or the server fetch.
@@ -211,8 +220,10 @@ async function loadInitialData() {
     globalProducts = localProds;
     globalCategories = localCats || [];
     populateCategoryDropdowns();
-    renderPosProducts();
-    renderStockTable();
+    if (!initialServerSyncPending) {
+      renderPosProducts();
+      renderStockTable();
+    }
   }
   if (localSups && localSups.length > 0) {
     globalSuppliers = localSups;
@@ -231,7 +242,7 @@ async function loadInitialData() {
   }
   if (localRecs && localRecs.length > 0) {
     globalFoodRecipes = localRecs;
-    renderFoodRecipes(globalFoodRecipes);
+    if (!initialServerSyncPending) renderFoodRecipes(globalFoodRecipes);
   }
 
   // 2. ኦንላይን ከሆንን ከሰርቨር API አዲሱን ዳታ ማምጣት እና ማደስ
@@ -247,6 +258,9 @@ async function loadInitialData() {
       API.request('recipes.php?action=list'),
       API.request('expenses.php?action=list')
     ]).then((results) => results.map((r) => (r.status === 'fulfilled' ? r.value : null)));
+
+    // የሰርቨር ምላሽ ደርሷል (ተሳክቶም ሆነ አልተሳካም) — ከአሁን ጀምሮ ዝርዝሮች ይሰራሉ
+    initialServerSyncPending = false;
 
     const ok = (res) => res && res.success;
 
@@ -316,25 +330,32 @@ async function loadInitialData() {
     if (typeof refreshCardsAlertBadge === 'function') refreshCardsAlertBadge();
   }
 
+  initialServerSyncPending = false;
   initialDataLoading = false;
   renderPosProducts();
   renderStockTable();
 }
 
 // 3. ገጾችን መቀየር (Page Switching - Mobile & Desktop Synced)
-function switchPage(pageId, btnEl) {
-  // የአስተዳዳሪ (Admin + Super Admin) ገጾች ቁጥጥር
+// ለአሁኑ role ገጹ የተፈቀደ መሆኑን ማረጋገጫ (switchPage እና hash-restore ይጠቀማሉ)
+function isPageAllowedForRole(pageId) {
   const adminOnlyPages = [
     'page-dashboard', 'page-history', 'page-expenses', 'page-withdrawals',
     'page-suppliers', 'page-supplier-details', 'page-users', 'page-edit-history',
     'page-audit-log'
   ];
-  if (adminOnlyPages.includes(pageId)) {
-    const role = currentRole();
-    if (role !== 'super_admin' && role !== 'admin') {
-      alert('ይህ ገጽ ለአስተዳዳሪ (Admin) እና ለዋና አስተዳዳሪ ብቻ የተፈቀደ ነው');
-      return;
-    }
+  if (!adminOnlyPages.includes(pageId)) return true;
+  const role = currentRole();
+  return role === 'super_admin' || role === 'admin';
+}
+
+function switchPage(pageId, btnEl) {
+  // የአስተዳዳሪ (Admin + Super Admin) ገጾች ቁጥጥር — ካልተፈቀደ ወደ role default
+  // ገጽ ይሄዳል (ባዶ ገጽ እንዳይቀር)
+  if (!isPageAllowedForRole(pageId)) {
+    showToast('ይህ ገጽ ለአስተዳዳሪ (Admin) እና ለዋና አስተዳዳሪ ብቻ የተፈቀደ ነው', true);
+    pageId = ['super_admin', 'admin'].includes(currentRole()) ? 'page-dashboard' : 'page-pos';
+    btnEl = null;
   }
   // ሁሉንም ገጾች ደብቅ
   document.querySelectorAll('.page').forEach((p) => p.classList.remove('active'));
@@ -571,6 +592,10 @@ function renderPosProducts() {
     return;
   }
   if (initialDataLoading && globalProducts.length === 0) {
+    grid.innerHTML = '<div class="empty-state">ምርቶች በመጫን ላይ...</div>';
+    return;
+  }
+  if (initialServerSyncPending) {
     grid.innerHTML = '<div class="empty-state">ምርቶች በመጫን ላይ...</div>';
     return;
   }
@@ -1525,7 +1550,7 @@ async function handleUpdateSupplier(e) {
   const phone = document.getElementById('edit-sup-phone').value.trim();
   const address = document.getElementById('edit-sup-address').value.trim();
   const notes = document.getElementById('edit-sup-notes').value.trim();
-  if (!id || !name) { alert('የአቅራቢ ስም ያስገቡ'); return; }
+  if (!id || !name) { showToast('የአቅራቢ ስም ያስገቡ', true); return; }
   try {
     const res = await API.request('contacts.php?action=update', {
       method: 'POST',
@@ -1537,21 +1562,45 @@ async function handleUpdateSupplier(e) {
       loadSuppliers();
       showToast('የአቅራቢው መረጃ ተስተካክሏል!');
     } else {
-      alert(res.error || 'ማስተካከል አልተሳካም');
+      showToast(res.error || 'ማስተካከል አልተሳካም', true);
     }
   } catch (err) {
-    alert('ስህተት: ' + err.message);
+    showToast('ስህተት: ' + err.message, true);
   }
 }
 
 function getPaymentsForPurchaseFlow(p) {
-  const allPay = (currentSupplierStatementData && currentSupplierStatementData.payments) || [];
-  const pUuid = p.uuid || '';
-  // Direct purchase payment + subsequent supplier debt settlements
-  return allPay.filter((py) =>
-    (py.transaction_type === 'purchase' && py.reference_id === pUuid) ||
-    py.transaction_type === 'supplier_debt_settlement'
-  ).slice().sort((a, b) => String(a.payment_date).localeCompare(String(b.payment_date)));
+  const data = currentSupplierStatementData || {};
+  const allPay = data.payments || [];
+  const purchases = (data.purchases || []).slice().sort((a, b) =>
+    String(a.purchase_date).localeCompare(String(b.purchase_date)) || (parseInt(a.id, 10) - parseInt(b.id, 10)));
+  const settlements = allPay
+    .filter((py) => py.transaction_type === 'supplier_debt_settlement')
+    .slice().sort((a, b) => String(a.payment_date).localeCompare(String(b.payment_date)));
+
+  // የዕዳ ክፍያዎችን (settlements) በFIFO ቅደም ተከተል በርክክቦች ላይ መመደብ —
+  // እያንዳንዱ ርክክብ የራሱን ክፍያዎች ብቻ ያሳያል (የሌላ ርክክብ ክፍያ አይቀላቀልም)
+  const attributed = {}; // purchaseId -> [payment slices]
+  const settlementLeft = settlements.map((py) => ({ py, left: parseFloat(py.amount) || 0 }));
+  purchases.forEach((pur) => {
+    const directPaid = allPay
+      .filter((py) => py.transaction_type === 'purchase' && py.reference_id === (pur.uuid || ''))
+      .reduce((sum, py) => sum + (parseFloat(py.amount) || 0), 0);
+    let need = Math.max(0, (parseFloat(pur.grand_total) || 0) - directPaid);
+    attributed[pur.id] = [];
+    for (const s of settlementLeft) {
+      if (need <= 0.004) break;
+      if (s.left <= 0.004) continue;
+      const take = Math.min(s.left, need);
+      attributed[pur.id].push(Object.assign({}, s.py, { amount: Math.round(take * 100) / 100, _fifo_slice: take < (parseFloat(s.py.amount) || 0) - 0.004 }));
+      s.left = Math.round((s.left - take) * 100) / 100;
+      need = Math.round((need - take) * 100) / 100;
+    }
+  });
+
+  const direct = allPay.filter((py) => py.transaction_type === 'purchase' && py.reference_id === (p.uuid || ''));
+  return direct.concat(attributed[p.id] || [])
+    .slice().sort((a, b) => String(a.payment_date).localeCompare(String(b.payment_date)));
 }
 
 function openPurchaseFlowModal(purchaseId) {
@@ -1575,7 +1624,7 @@ function openPurchaseFlowModal(purchaseId) {
         return `
           <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; background:var(--bg-subtle); border-left:3px solid var(--primary); border-radius:6px; margin-bottom:6px; font-size:0.82rem;">
             <div>
-              <div style="font-weight:700;">${idx + 1}ኛ ክፍያ — ${escapeHtml(py.account_name_am || '')}</div>
+              <div style="font-weight:700;">${idx + 1}ኛ ክፍያ — ${escapeHtml(py.account_name_am || '')}${py._fifo_slice ? ' <span style="font-weight:400; color:var(--text-muted);">(የጠቅላላ ክፍያው ክፍል)</span>' : ''}</div>
               <div style="font-size:0.74rem; color:var(--text-muted);">${escapeHtml(dEth)} (${escapeHtml(String(py.payment_date || '').slice(0, 10))})</div>
             </div>
             <strong style="color:var(--primary);">${formatMoney(py.amount)}</strong>
@@ -1635,7 +1684,7 @@ function printSupplierPurchaseReceipt(purchaseId) {
     const dEth = typeof ethDateTime === 'function' ? ethDateTime(py.payment_date) : py.payment_date;
     return `
       <div style="display:flex; justify-content:space-between; margin:3px 0; font-size:0.78rem;">
-        <span>${idx + 1}. ${escapeHtml(dEth)} (${escapeHtml(py.account_name_am || '')})</span>
+        <span>${idx + 1}. ${escapeHtml(dEth)} (${escapeHtml(py.account_name_am || '')})${py._fifo_slice ? ' (የክፍያው ክፍል)' : ''}</span>
         <strong>${formatMoney(py.amount)}</strong>
       </div>
     `;
@@ -2300,6 +2349,10 @@ function renderStockTable() {
     container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">ምርቶች በመጫን ላይ...</p>`;
     return;
   }
+  if (initialServerSyncPending) {
+    container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">ምርቶች በመጫን ላይ...</p>`;
+    return;
+  }
 
   const search = (document.getElementById('stock-search-input')?.value || '').toLowerCase().trim();
 
@@ -2871,12 +2924,12 @@ function showSubModule(subId) {
   const isAdminWorker = isAdmin || role === 'admin_worker';
   const isWorker = role === 'worker';
   const allowed =
-    (subId === 'sub-reports' && isAdmin) ||
-    (subId === 'sub-closing' && isAdmin) ||
+    (subId === 'sub-reports') ||
+    (subId === 'sub-closing') ||
     (subId === 'sub-backup' && isSuperAdmin) ||
     (subId === 'sub-sync-conflicts');
   if (!allowed) {
-    alert('ይህን ሞጁል ለመክፈት ፈቃድ የለዎትም');
+    showToast('ይህን ሞጁል ለመክፈት ፈቃድ የለዎትም', true);
     return;
   }
   document.querySelectorAll('.sub-module').forEach((sm) => sm.style.display = 'none');

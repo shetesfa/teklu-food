@@ -3,30 +3,34 @@
  * Service Worker - በስልክና በኮምፒውተር ከመስመር ውጭ እንዲሰራ (Offline-First Cache)
  */
 
-const CACHE_NAME = 'teklu-food-v2026-12-prod-v14-r6';
+const CACHE_NAME = 'teklu-food-v2026-12-prod-v14-r7';
 // NOTE: do NOT precache anything under ./icons/ — those URLs 404 live
 // (Debian Apache's /icons/ Alias shadows the app's own icons dir), and
 // cache.addAll() is atomic: one 404 failed the whole install, so the
 // worker never activated and an offline reload showed Chrome's
 // "no internet" page. Only assets verified to return 200 live are listed.
+// JS entries carry the same ?v= as index.html — cache keys are
+// query-sensitive, so precaching './js/app.js' would NOT match the
+// page's './js/app.js?v=14r7' request offline. Bump ?v= and CACHE_NAME
+// together in the same commit whenever assets change.
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './card.html',
   './manifest.json',
   './css/app.css',
-  './js/i18n.js',
-  './js/db.js',
-  './js/api.js',
-  './js/cards.js',
-  './js/app.js',
+  './js/i18n.js?v=14r7',
+  './js/db.js?v=14r7',
+  './js/api.js?v=14r7',
+  './js/cards.js?v=14r7',
+  './js/app.js?v=14r7',
   './js/vendor/html5-qrcode.min.js',
   './js/vendor/qrcode.min.js',
   './js/vendor/jspdf.umd.min.js',
   './img/logo.svg',
   './img/card-food.jpg',
-  './js/history.js',
-  './js/receive.js'
+  './js/history.js?v=14r7',
+  './js/receive.js?v=14r7'
 ];
 
 // 1. መጫን እና ፋይሎችን መሸጎጥ (Install Event)
@@ -96,7 +100,9 @@ self.addEventListener('fetch', (event) => {
       }
       return networkResponse;
     }).catch(() => {
-      return caches.match(event.request).then((cachedResponse) => {
+      // ignoreSearch: a cached './js/app.js' (older SW) still answers a
+      // './js/app.js?v=14r7' request if the versioned entry is missing.
+      return caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
         if (cachedResponse) return cachedResponse;
         if (event.request.mode === 'navigate') {
           return caches.match('./index.html');

@@ -121,9 +121,8 @@ try {
         // የተመዘገበ ግብይትም ወደ ተዘጋ ቀን መግባት የለበትም። ግብይቱ በሰርቨር
         // አይቀመጥም፤ በመሳሪያው ወረፋ ውስጥ ይቀራል፤ ሂሳቡ ዳግም ከተከፈተ በኋላ
         // በሚቀጥለው sync ይገባል። ፍተሻው ከ PIN ማረጋገጫ በፊት ነው (የተከለከለ
-        // ሽያጭ የ PIN ሙከራ ቆጠራን አይጨምርም)። supplier_payment ኦንላይንም
-        // (contacts.php make_payment) ገና አልተከለከለም፤ ስለዚህ እዚህም
-        // አልተከለከለም (ሁለቱም በአንድ ጊዜ መከለከል አለባቸው)።
+        // ሽያጭ የ PIN ሙከራ ቆጠራን አይጨምርም)። supplier_paymentም ኦንላይን
+        // (contacts.php) እና እዚህ sync ላይ ተከልክሏል (ሁለቱም በአንድ ጊዜ)።
         $syncDayFields = [
             'sale'             => 'sale_date',
             'purchase'         => 'purchase_date',
@@ -249,11 +248,19 @@ try {
                         );
                     }
 
-                    // ሬሲፒዎችን መመርመር
+                    // ሬሲፒዎችን + የክምችት/ወጪ ካርታዎችን መመርመር — ከመስመር ውጭ ሽያጭም
+                    // እንደ ኦንላይን ሽያጭ የራሱ ክምችት በመጀመሪያ፣ ቀሪው በግብዓቶች፣
+                    // ግብዓቱ ካልበቃ ወደ ንዑስ-ሬሲፒ ይወርዳል (እንጀራ 0 -> ጤፍ)
                     $stmtAllRecipes = $pdo->query("SELECT * FROM recipes");
                     $recipesByParent = [];
                     foreach ($stmtAllRecipes->fetchAll() as $rc) {
                         $recipesByParent[$rc['parent_product_id']][] = $rc;
+                    }
+                    $stockAvail = load_stock_availability_map($pdo);
+                    $costMap = [];
+                    $stmtCost = $pdo->query("SELECT id, purchase_cost FROM products");
+                    foreach ($stmtCost->fetchAll() as $cp) {
+                        $costMap[(int)$cp['id']] = (float)$cp['purchase_cost'];
                     }
 
                     foreach ($payload['items'] as $it) {
@@ -275,33 +282,20 @@ try {
                             ':u_cost'  => $it['unit_cost'] ?? 0.0
                         ]);
 
-                        if (isset($recipesByParent[$pid])) {
-                            foreach ($recipesByParent[$pid] as $ingredient) {
-                                $ing_qty = round((float)$ingredient['quantity_needed'] * $qty, 3);
-                                record_stock_movement(
-                                    $pdo,
-                                    (int)$ingredient['ingredient_product_id'],
-                                    'sale',
-                                    $ing_qty,
-                                    $company_loc_id,
-                                    null,
-                                    0.00,
-                                    $tx_uuid,
-                                    'የተመሳሰለ ሽያጭ ግብዓት ቅነሳ #' . $receipt_num,
-                                    $user['id']
-                                );
-                            }
-                        } else {
+                        $resolved = resolve_stock_deduction($recipesByParent, $costMap, $stockAvail, $pid, $qty);
+                        foreach ($resolved['plan'] as $dp) {
                             record_stock_movement(
                                 $pdo,
-                                $pid,
+                                (int)$dp['product_id'],
                                 'sale',
-                                $qty,
+                                (float)$dp['qty'],
                                 $company_loc_id,
                                 null,
-                                (float)($it['unit_cost'] ?? 0.0),
+                                (float)$dp['unit_cost'],
                                 $tx_uuid,
-                                'የተመሳሰለ ቀጥታ ሽያጭ #' . $receipt_num,
+                                ((int)$dp['product_id'] === $pid
+                                    ? 'የተመሳሰለ ቀጥታ ሽያጭ #'
+                                    : 'የተመሳሰለ ሽያጭ ግብዓት ቅነሳ #') . $receipt_num,
                                 $user['id']
                             );
                         }

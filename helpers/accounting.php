@@ -369,6 +369,119 @@ function deduct_stock_across_locations(
 }
 
 /**
+ * የሁሉም ምርቶች አጠቃላይ ክምችት ካርታ (product_id => quantity) በአንድ query።
+ */
+function load_stock_availability_map(PDO $pdo): array {
+    $map = [];
+    $stmt = $pdo->query("SELECT product_id, COALESCE(SUM(quantity), 0) AS total FROM stock_levels GROUP BY product_id");
+    foreach ($stmt->fetchAll() as $row) {
+        $map[(int)$row['product_id']] = (float)$row['total'];
+    }
+    return $map;
+}
+
+/**
+ * የምርት ክፍል ወጪ (unit cost): purchase_cost ካለ እሱ፣ ካልሆነ ከሬሲፒ ግብዓቶች ድምር።
+ */
+function product_unit_cost(array $recipesByParent, array $costMap, int $pid): float {
+    $cost = (float)($costMap[$pid] ?? 0.0);
+    if ($cost > 0) {
+        return $cost;
+    }
+    if (isset($recipesByParent[$pid])) {
+        $sum = 0.0;
+        foreach ($recipesByParent[$pid] as $rc) {
+            $sum += round((float)$rc['quantity_needed'] * (float)($costMap[(int)$rc['ingredient_product_id']] ?? 0.0), 2);
+        }
+        return $sum;
+    }
+    return 0.0;
+}
+
+/**
+ * የክምችት ቅነሳ እቅድ (deduction plan) መፍጠር — የራሱ ክምችት በመጀመሪያ፣
+ * ቀሪው በሬሲፒ ግብዓቶች፣ ግብዓቱም ክምችት ካልበቃው ወደ ንዑስ-ሬሲፒው ይወርዳል።
+ *
+ * ለምሳሌ: qiqil 1 ይሸጣል፤ እንጀራ ክምችት 1 አለ፣ 2 ያስፈልጋል፤
+ * እቅዱ = እንጀራ 1 + ጤፍ (1 × 0.167) ይሆናል።
+ *
+ * $stockAvail በ reference ይሻሻላል (እቅዱ ሲዘጋጅ የሚቀረው ክምችት ይቀንሳል) ስለዚህ
+ * በአንድ ሽያጭ ውስጥ ብዙ እቃዎች አንድ ግብዓት ቢጠይቁ ድምሩ በትክክል ይሰላል።
+ * የሬሲፒ ዑደት (A->B->A) በ $visited ይቋረጣል።
+ *
+ * @return array{plan: array<int, array{product_id:int, qty:float, unit_cost:float}>,
+ *               cost: float,
+ *               shortages: array<int, array{required:float, available:float}>}
+ */
+function resolve_stock_deduction(array $recipesByParent, array $costMap, array &$stockAvail, int $pid, float $qty, array $visited = []): array {
+    $plan = [];
+    $cost = 0.0;
+    $shortages = [];
+    if ($qty <= 0) {
+        return ['plan' => $plan, 'cost' => $cost, 'shortages' => $shortages];
+    }
+
+    $hasRecipe = isset($recipesByParent[$pid]) && !in_array($pid, $visited, true);
+    $avail = (float)($stockAvail[$pid] ?? 0.0);
+
+    if ($hasRecipe) {
+        // 1. የራሱ ክምችት በመጀመሪያ (የተጋገረ/የተገዛ እንጀራ ካለ ከራሱ ይቀንሳል)
+        $ownTake = round(min(max($avail, 0.0), $qty), 3);
+        if ($ownTake > 0) {
+            $unitCost = product_unit_cost($recipesByParent, $costMap, $pid);
+            $plan[] = ['product_id' => $pid, 'qty' => $ownTake, 'unit_cost' => $unitCost];
+            $cost += round($ownTake * $unitCost, 2);
+            $stockAvail[$pid] = $avail - $ownTake;
+        }
+        // 2. ቀሪው በግብዓቶች (ግብዓቱ ራሱ ሬሲፒ ካለው ወደ ንዑስ-ሬሲፒ ይወርዳል)
+        $remainder = round($qty - $ownTake, 3);
+        if ($remainder > 0) {
+            foreach ($recipesByParent[$pid] as $rc) {
+                $ingId = (int)$rc['ingredient_product_id'];
+                $need = round((float)$rc['quantity_needed'] * $remainder, 3);
+                if ($need <= 0) {
+                    continue;
+                }
+                $sub = resolve_stock_deduction($recipesByParent, $costMap, $stockAvail, $ingId, $need, array_merge($visited, [$pid]));
+                $cost += $sub['cost'];
+                foreach ($sub['plan'] as $sp) {
+                    $plan[] = $sp;
+                }
+                foreach ($sub['shortages'] as $sPid => $sInfo) {
+                    if (!isset($shortages[$sPid])) {
+                        $shortages[$sPid] = $sInfo;
+                    } else {
+                        $shortages[$sPid]['required'] = round($shortages[$sPid]['required'] + $sInfo['required'], 3);
+                    }
+                }
+            }
+        }
+    } else {
+        // ቀጥታ ምርት (ወይም የሬሲፒ ዑደት ተቋርጧል) — ሙሉ መጠኑ ከራሱ ክምችት
+        $unitCost = product_unit_cost($recipesByParent, $costMap, $pid);
+        $plan[] = ['product_id' => $pid, 'qty' => round($qty, 3), 'unit_cost' => $unitCost];
+        $cost += round($qty * $unitCost, 2);
+        if ($avail + 0.0001 < $qty) {
+            $shortages[$pid] = ['required' => round($qty, 3), 'available' => round(max($avail, 0.0), 3)];
+        }
+        $stockAvail[$pid] = $avail - $qty;
+    }
+
+    // ተመሳሳይ ምርት በብዙ መስመሮች ከተከፈለ ወደ አንድ መስመር ማዋሃድ
+    $merged = [];
+    foreach ($plan as $p) {
+        $key = $p['product_id'];
+        if (!isset($merged[$key])) {
+            $merged[$key] = $p;
+        } else {
+            $merged[$key]['qty'] = round($merged[$key]['qty'] + $p['qty'], 3);
+        }
+    }
+
+    return ['plan' => array_values($merged), 'cost' => round($cost, 2), 'shortages' => $shortages];
+}
+
+/**
  * ለአቅራቢ የተከፈለ ዕዳን በFIFO ቅደም ተከተል በርክክቦች (purchases) ላይ መቀነስ።
  */
 function apply_supplier_payment_to_purchases(PDO $pdo, int $supplier_id, float $amount): void {

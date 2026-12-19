@@ -176,9 +176,9 @@ function check_permission(array $user, string $permission_name): bool {
 
     $rolePermissions = [
         // ሪፖርቶች (P&L) — admin + worker (worker የዕለት ሥራውን ሁሉ ያደርጋል)
-        'can_view_pl'       => ['admin'],
+        'can_view_pl'       => ['admin', 'worker'],
         // ዕለታዊ ሂሳብ መዝጊያ — admin + worker
-        'daily_closing'     => ['admin'],
+        'daily_closing'     => ['admin', 'worker'],
         // የተጠቃሚዎች አስተዳደር — admin ብቻ (ተጨማሪ የዒላማ ሚና ገደብ በ can_manage_user ይፈተናል)
         'user_manage'       => ['admin'],
         // ምትኬ እና ቅንብሮች — super_admin ብቻ (ከላይ ተመልሷል)
