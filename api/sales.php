@@ -149,6 +149,46 @@ if ($action === 'create') {
         $recipesByParent[$rc['parent_product_id']][] = $rc;
     }
 
+    $resolveRecipe = function (int $targetPid, float $targetQty, array $visited = []) use ($pdo, $recipesByParent, &$aggregatedIngredientDemand, &$resolveRecipe): array {
+        $plan = [];
+        $totalCost = 0.0;
+        foreach ($recipesByParent[$targetPid] ?? [] as $rcIng) {
+            $ing_id = (int)$rcIng['ingredient_product_id'];
+            $neededPerUnit = (float)$rcIng['quantity_needed'];
+            $totalIngNeeded = round($neededPerUnit * $targetQty, 3);
+
+            $stmtIngSt = $pdo->prepare("SELECT COALESCE(SUM(quantity), 0) FROM stock_levels WHERE product_id = :id");
+            $stmtIngSt->execute([':id' => $ing_id]);
+            $ingAvail = (float)$stmtIngSt->fetchColumn();
+
+            if ($ingAvail <= 0.0001 && isset($recipesByParent[$ing_id]) && !in_array($ing_id, $visited, true)) {
+                $sub = $resolveRecipe($ing_id, $totalIngNeeded, array_merge($visited, [$targetPid]));
+                $totalCost += $sub['cost'];
+                foreach ($sub['plan'] as $sp) {
+                    $plan[] = $sp;
+                }
+            } else {
+                $ingUnitCost = (float)$rcIng['purchase_cost'];
+                $totalCost += round($totalIngNeeded * $ingUnitCost, 2);
+                if (!isset($aggregatedIngredientDemand[$ing_id])) {
+                    $aggregatedIngredientDemand[$ing_id] = [
+                        'required' => 0.0,
+                        'name_am'  => $rcIng['ing_name_am'],
+                        'name_en'  => $rcIng['ing_name_en'],
+                        'unit'     => $rcIng['ing_unit'] ?: $rcIng['unit']
+                    ];
+                }
+                $aggregatedIngredientDemand[$ing_id]['required'] += $totalIngNeeded;
+                $plan[] = [
+                    'ingredient_product_id' => $ing_id,
+                    'qty'                   => $totalIngNeeded,
+                    'purchase_cost'         => $ingUnitCost,
+                ];
+            }
+        }
+        return ['plan' => $plan, 'cost' => $totalCost];
+    };
+
     foreach ($items as $it) {
         $pid = (int)$it['product_id'];
         $qty = (float)($it['quantity'] ?? 0);
@@ -168,25 +208,11 @@ if ($action === 'create') {
         $ownStock = (float)$stmtOwn->fetchColumn();
         $useOwnStock = !isset($recipesByParent[$pid]) || ($ownStock > 0.0001);
 
+        $deductionPlan = [];
         if (!$useOwnStock) {
-            $recipeCost = 0.0;
-            foreach ($recipesByParent[$pid] as $rcIng) {
-                $ing_id = (int)$rcIng['ingredient_product_id'];
-                $neededPerUnit = (float)$rcIng['quantity_needed'];
-                $totalIngNeeded = round($neededPerUnit * $qty, 3);
-                $recipeCost += round($neededPerUnit * (float)$rcIng['purchase_cost'], 2);
-
-                if (!isset($aggregatedIngredientDemand[$ing_id])) {
-                    $aggregatedIngredientDemand[$ing_id] = [
-                        'required' => 0.0,
-                        'name_am'  => $rcIng['ing_name_am'],
-                        'name_en'  => $rcIng['ing_name_en'],
-                        'unit'     => $rcIng['ing_unit'] ?: $rcIng['unit']
-                    ];
-                }
-                $aggregatedIngredientDemand[$ing_id]['required'] += $totalIngNeeded;
-            }
-            $calculatedCost = $recipeCost;
+            $resolved = $resolveRecipe($pid, $qty, [$pid]);
+            $deductionPlan = $resolved['plan'];
+            $calculatedCost = $qty > 0 ? round($resolved['cost'] / $qty, 2) : 0.0;
         } else {
             // ቀጥታ ምርት (ወይም በቅድሚያ የተጋገረ/የተገዛ ሬሲፒ ያለው ምርት)
             $calculatedCost = (float)$prodInfo['purchase_cost'];
@@ -207,12 +233,13 @@ if ($action === 'create') {
         }
 
         $prepared_items[] = [
-            'product_id'    => $pid,
-            'quantity'      => $qty,
-            'unit_price'    => $u_price,
-            'total_price'   => $item_total,
-            'unit_cost'     => $calculatedCost,
-            'use_own_stock' => $useOwnStock
+            'product_id'     => $pid,
+            'quantity'       => $qty,
+            'unit_price'     => $u_price,
+            'total_price'    => $item_total,
+            'unit_cost'      => $calculatedCost,
+            'use_own_stock'  => $useOwnStock,
+            'deduction_plan' => $deductionPlan
         ];
     }
 
@@ -376,16 +403,15 @@ if ($action === 'create') {
             ]);
 
             // ምግብ ከሆነ (Recipe ያለው እና የራሱ ክምችት ካልነበረው) -> ግብዓቶችን ከክምችት መቀነስ
-            if (empty($pItem['use_own_stock']) && isset($recipesByParent[$pItem['product_id']])) {
-                foreach ($recipesByParent[$pItem['product_id']] as $ingredient) {
-                    $ing_qty = round((float)$ingredient['quantity_needed'] * $pItem['quantity'], 3);
+            if (empty($pItem['use_own_stock']) && !empty($pItem['deduction_plan'])) {
+                foreach ($pItem['deduction_plan'] as $dp) {
                     deduct_stock_across_locations(
                         $pdo,
-                        (int)$ingredient['ingredient_product_id'],
+                        (int)$dp['ingredient_product_id'],
                         'sale',
-                        $ing_qty,
+                        (float)$dp['qty'],
                         $company_loc_id,
-                        (float)$ingredient['purchase_cost'],
+                        (float)$dp['purchase_cost'],
                         $uuid,
                         'የምግብ ዝግጅት ግብዓት ቅነሳ ለሽያጭ #' . $receipt_number,
                         $user['id']
