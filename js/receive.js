@@ -155,8 +155,8 @@ function rcvOnProduct() {
   const rcp = rcvFindRecipe(p);
   const prodBox = document.getElementById('rcv-produce-box');
   const chk = document.getElementById('rcv-use-recipe');
-  // መጋገር ለግብዓት ምርቶች ብቻ — የሚሸጥ ምግብ (ፍርፍር) በሽያጭ ጊዜ ይቀንሳል
-  const canProduce = !!(rcp && p && rcvProductKind(p) === 'ingredient');
+  // ሬሲፒ ያለው ምርት (ለምሳሌ እንጀራ ← ጤፍ) ሲሆን መጋገር ይችላል
+  const canProduce = !!(rcp && p);
   if (prodBox) prodBox.style.display = canProduce ? 'block' : 'none';
   if (chk && !canProduce) chk.checked = false;
   rcvToggleUseRecipe();
@@ -324,7 +324,7 @@ async function handleQuickReceive(e) {
   btn.disabled = true;
   try {
     let p = rcvFindProduct();
-    const useRecipe = document.getElementById('rcv-use-recipe')?.checked && rcvFindRecipe(p) && p && rcvProductKind(p) === 'ingredient';
+    const useRecipe = document.getElementById('rcv-use-recipe')?.checked && rcvFindRecipe(p) && p;
     if (useRecipe && p) {
       const prodRes = await API.request('recipes.php?action=produce', {
         method: 'POST',

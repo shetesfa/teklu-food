@@ -328,9 +328,6 @@ if ($action === 'produce') {
     if (!$prod) {
         send_error('ምርቱ አልተገኘም', 404);
     }
-    if (($prod['product_kind'] ?? 'ingredient') !== 'ingredient') {
-        send_error('ይህ የሚሸጥ ምግብ ነው፤ ወደ ክምችት አይዘጋጅም — በሽያጭ ጊዜ ግብዓቱ በራስ-ሰር ይቀንሳል');
-    }
 
     $stmtRec = $pdo->prepare("
         SELECT r.ingredient_product_id, r.quantity_needed,
@@ -415,6 +412,10 @@ if ($action === 'produce') {
             $prodReason,
             (int)$user['id']
         );
+
+        if ($unitProducedCost > 0) {
+            update_weighted_average_cost($pdo, $product_id, $qty_produced, $unitProducedCost);
+        }
 
         log_audit(
             (int)$user['id'],

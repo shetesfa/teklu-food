@@ -161,8 +161,14 @@ if ($action === 'create') {
         $item_total = round($qty * $u_price, 2);
         $subtotal += $item_total;
 
-        // የሬሲፒ ግብዓቶች ካሉት የወጪ ስሌት
-        if (isset($recipesByParent[$pid])) {
+        // የምርቱ ራሱ ክምችት ካለው (ለምሳሌ የተጋገረ ወይም ከውጭ የተገዛ እንጀራ) ከራሱ ክምችት ይቀንሳል፤
+        // ክምችቱ 0 ከሆነ እና ሬሲፒ ካለው (ለምሳሌ ፍርፍር) ግብዓቶቹን ይቀንሳል።
+        $stmtOwn = $pdo->prepare("SELECT COALESCE(SUM(quantity), 0) FROM stock_levels WHERE product_id = :id");
+        $stmtOwn->execute([':id' => $pid]);
+        $ownStock = (float)$stmtOwn->fetchColumn();
+        $useOwnStock = !isset($recipesByParent[$pid]) || ($ownStock > 0.0001);
+
+        if (!$useOwnStock) {
             $recipeCost = 0.0;
             foreach ($recipesByParent[$pid] as $rcIng) {
                 $ing_id = (int)$rcIng['ingredient_product_id'];
@@ -182,8 +188,13 @@ if ($action === 'create') {
             }
             $calculatedCost = $recipeCost;
         } else {
-            // ቀጥታ ምርት
+            // ቀጥታ ምርት (ወይም በቅድሚያ የተጋገረ/የተገዛ ሬሲፒ ያለው ምርት)
             $calculatedCost = (float)$prodInfo['purchase_cost'];
+            if ($calculatedCost <= 0 && isset($recipesByParent[$pid])) {
+                foreach ($recipesByParent[$pid] as $rcIng) {
+                    $calculatedCost += round((float)$rcIng['quantity_needed'] * (float)$rcIng['purchase_cost'], 2);
+                }
+            }
             if (!isset($directProductDemand[$pid])) {
                 $directProductDemand[$pid] = [
                     'required' => 0.0,
@@ -196,11 +207,12 @@ if ($action === 'create') {
         }
 
         $prepared_items[] = [
-            'product_id' => $pid,
-            'quantity'   => $qty,
-            'unit_price' => $u_price,
-            'total_price'=> $item_total,
-            'unit_cost'  => $calculatedCost
+            'product_id'    => $pid,
+            'quantity'      => $qty,
+            'unit_price'    => $u_price,
+            'total_price'   => $item_total,
+            'unit_cost'     => $calculatedCost,
+            'use_own_stock' => $useOwnStock
         ];
     }
 
@@ -363,8 +375,8 @@ if ($action === 'create') {
                 ':u_cost'  => $pItem['unit_cost']
             ]);
 
-            // ምግብ ከሆነ (Recipe ያለው) -> ግብዓቶችን ከክምችት መቀነስ
-            if (isset($recipesByParent[$pItem['product_id']])) {
+            // ምግብ ከሆነ (Recipe ያለው እና የራሱ ክምችት ካልነበረው) -> ግብዓቶችን ከክምችት መቀነስ
+            if (empty($pItem['use_own_stock']) && isset($recipesByParent[$pItem['product_id']])) {
                 foreach ($recipesByParent[$pItem['product_id']] as $ingredient) {
                     $ing_qty = round((float)$ingredient['quantity_needed'] * $pItem['quantity'], 3);
                     deduct_stock_across_locations(

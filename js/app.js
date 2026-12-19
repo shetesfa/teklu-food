@@ -601,7 +601,7 @@ function renderPosProducts() {
   let html = '';
   filtered.forEach((p) => {
     const isOutOfStock = !isRecipeDish(p) && p.total_stock <= 0;
-    const stockText = isRecipeDish(p) ? 'በሬሲፒ የሚዘጋጅ' : `ክምችት: ${p.total_stock} ${p.unit}`;
+    const stockText = (isRecipeDish(p) && p.total_stock <= 0) ? 'በሬሲፒ የሚዘጋጅ' : `ክምችት: ${p.total_stock} ${p.unit}`;
 
     html += `
       <div class="pos-prod-card ${isOutOfStock ? 'out-of-stock' : ''}" onclick="addToCart(${p.id})">
@@ -4302,12 +4302,11 @@ function openProduceModal() {
   const prevEl = document.getElementById('prod-batch-preview');
   if (!sel) return;
 
-  // መጋገር የሚቻለው ግብዓት ለሆኑ ምርቶች ብቻ ነው (እንጀራ ← ጤፍ)።
-  // የሚሸጡ ምግቦች (ፍርፍር) በሽያጭ ጊዜ ግብዓታቸው በራስ-ሰር ይቀንሳል — እዚህ አይታዩም።
+  // ሬሲፒ ያለው ማንኛውም ምርት (ለምሳሌ እንጀራ ← ጤፍ) መጋገር/መዘጋጀት ይችላል
   const foodsWithRecipes = (globalFoodRecipes || []).filter((f) =>
-    productKindOf(f) === 'ingredient' && Array.isArray(f.ingredients) && f.ingredients.length > 0);
+    Array.isArray(f.ingredients) && f.ingredients.length > 0);
   if (foodsWithRecipes.length === 0) {
-    alert('መጀመሪያ በማገናኛ ገጽ የግብዓት ምርት ያገናኙ (ለምሳሌ እንጀራ ← ጤፍ)። የሚሸጡ ምግቦች (ለምሳሌ ፍርፍር) በሽያጭ ጊዜ ግብዓታቸው በራስ-ሰር ስለሚቀንስ መጋገር አያስፈልጋቸውም።');
+    alert('መጀመሪያ በማገናኛ ገጽ ምርት ከግብዓት ጋር ያገናኙ (ለምሳሌ እንጀራ ← ጤፍ)።');
     return;
   }
 
