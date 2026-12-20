@@ -334,12 +334,8 @@ async function submitPrepaidCardPinAndSale(e) {
 // 3. የአስተዳዳሪ የቅድመ-ክፍያ ካርዶች ገጽ (Admin Management)
 // =========================================================================
 async function loadPrepaidCardsPage() {
-  const role = typeof currentRole === 'function' ? currentRole() : '';
-  if (role !== 'admin' && role !== 'super_admin') {
-    alert('ይህ ገጽ ለአስተዳዳሪ (Admin / Super Admin) ብቻ የተፈቀደ ነው');
-    return;
-  }
-
+  // Worker ዎችም ካርድ ማየት እና መመዝገብ ይችላሉ (Tesfa ውሳኔ Dec 20, 2026) —
+  // block/unlock/replace እና alerts ለአስተዳዳሪ ብቻ ሆነው ይቆያሉ።
   const isAdminCardMgr = typeof currentRole === 'function' && ['super_admin', 'admin'].includes(currentRole());
   const [cardsRes, alertsRes, txRes] = await Promise.all([
     API.request('cards.php?action=list'),
@@ -347,10 +343,21 @@ async function loadPrepaidCardsPage() {
     API.request('cards.php?action=transactions')
   ]);
 
+  if (cardsRes && cardsRes._status === 403) {
+    // ፍቃድ ከሌለ 403 አሳይቶ ወደ POS መመለስ — ባዶ ገጽ አይቀርም
+    showToast('403 — ለዚህ ገጽ ፍቃድ የለዎትም', true);
+    switchPage('page-pos');
+    return;
+  }
+
   if (cardsRes && cardsRes.success) {
     window.globalPrepaidCards = cardsRes.data.cards || [];
     renderPrepaidCardsSummary();
     renderPrepaidCardsList();
+  } else {
+    showToast((cardsRes && cardsRes.error) || 'ካርዶቹን መጫን አልተቻለም', true);
+    const container = document.getElementById('prepaid-cards-list');
+    if (container) container.innerHTML = '<p style="text-align:center; color:var(--danger); padding:16px;">ካርዶቹን መጫን አልተቻለም፤ እባክዎ እንደገና ይሞክሩ</p>';
   }
 
   if (alertsRes && alertsRes.success) {

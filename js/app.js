@@ -353,7 +353,7 @@ function switchPage(pageId, btnEl) {
   // የአስተዳዳሪ (Admin + Super Admin) ገጾች ቁጥጥር — ካልተፈቀደ ወደ role default
   // ገጽ ይሄዳል (ባዶ ገጽ እንዳይቀር)
   if (!isPageAllowedForRole(pageId)) {
-    showToast('ይህ ገጽ ለአስተዳዳሪ (Admin) እና ለዋና አስተዳዳሪ ብቻ የተፈቀደ ነው', true);
+    showToast('403 — ይህ ገጽ ለአስተዳዳሪ (Admin) እና ለዋና አስተዳዳሪ ብቻ የተፈቀደ ነው', true);
     pageId = ['super_admin', 'admin'].includes(currentRole()) ? 'page-dashboard' : 'page-pos';
     btnEl = null;
   }
