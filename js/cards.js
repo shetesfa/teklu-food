@@ -1008,6 +1008,7 @@ let xferState = { from: null, to: null, uuid: '' };
 function openCardTransfer() {
   if (!API.isOnline) { showToast('ማስተላለፍ ኢንተርኔት ሲኖር ብቻ ይሰራል', true); return; }
   xferState = { from: null, to: null, uuid: 'xfer-' + bin2hex(8) };
+  xferAllCards = null; // ሁልጊዜ አዲስ ዝርዝር ከዳታቤዝ
   renderCardTransfer();
   openModal('modal-card-transfer');
 }
@@ -1029,17 +1030,51 @@ function xferScan(which) {
   openPosQrScanner();
 }
 
+let xferAllCards = null;
+
+async function xferLoadCards() {
+  if (xferAllCards) return xferAllCards;
+  const res = await API.request('cards.php?action=list');
+  xferAllCards = (res && res.success && res.data && res.data.cards) ? res.data.cards : [];
+  return xferAllCards;
+}
+
+// በስም / ስልክ / የካርድ ቁጥር መፈለግ (ስካን ሳያስፈልግ ከዳታቤዝ መምረጥ)
+async function xferSearch(which, term) {
+  const box = document.getElementById('xfer-results-' + which);
+  if (!box) return;
+  const t = String(term || '').trim().toLowerCase();
+  if (t.length < 1) { box.innerHTML = ''; return; }
+  const cards = await xferLoadCards();
+  const other = which === 'from' ? xferState.to : xferState.from;
+  const hits = cards.filter((c) => c.status === 'active' && (!other || Number(other.id) !== Number(c.id)) &&
+    ((c.customer_name || '').toLowerCase().includes(t) || (c.customer_phone || '').includes(t) || (c.card_number || '').toLowerCase().includes(t))).slice(0, 6);
+  box.innerHTML = hits.length === 0
+    ? '<div style="font-size:0.8rem; color:var(--text-muted); padding:4px;">ምንም አልተገኘም</div>'
+    : hits.map((c) => `<button type="button" class="btn btn-secondary btn-sm" style="width:100%; text-align:left; margin-top:4px;" onclick="xferPick('${which}', ${c.id})">${escapeHtml(c.customer_name || '')} · ${escapeHtml(c.card_number || '')}${c.customer_phone ? ' · ' + escapeHtml(c.customer_phone) : ''}</button>`).join('');
+}
+
+async function xferPick(which, cardId) {
+  const cards = await xferLoadCards();
+  const card = cards.find((c) => Number(c.id) === Number(cardId));
+  if (!card || card.status !== 'active') { showToast('ይህ ካርድ ታግዷል ወይም አይሰራም', true); return; }
+  xferState[which] = card;
+  renderCardTransfer();
+}
+
 function _xferCardBox(card, label, which) {
   if (!card) {
     return `<div style="border:1px dashed var(--border-color); border-radius:10px; padding:10px; margin-bottom:8px;">
       <div style="font-weight:700; font-size:0.85rem; margin-bottom:6px;">${label}</div>
-      <button type="button" class="btn btn-primary btn-sm" onclick="xferScan('${which}')">ካርድ ስካን</button></div>`;
+      <input type="text" class="form-control" placeholder="በስም፣ ስልክ ወይም የካርድ ቁጥር ፈልግ..." oninput="xferSearch('${which}', this.value)" autocomplete="off">
+      <div id="xfer-results-${which}"></div>
+      <div style="margin-top:6px;"><button type="button" class="btn btn-primary btn-sm" onclick="xferScan('${which}')">ወይም ካርድ ስካን</button></div></div>`;
   }
   return `<div style="border:1px solid #a7f3d0; background:#ecfdf5; border-radius:10px; padding:10px; margin-bottom:8px; font-size:0.85rem;">
     <div style="font-weight:700;">${label}</div>
     <strong>${escapeHtml(card.customer_name || '')}</strong> · ${escapeHtml(card.card_number || '')}
     ${which === 'from' ? `<br>ቀሪ ሂሳብ: ${Number(card.wallet_balance || 0).toFixed(2)} ETB` : ''}
-    <div><button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="xferScan('${which}')">ቀይር</button></div></div>`;
+    <div><button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="xferState.${which}=null; renderCardTransfer();">ቀይር</button></div></div>`;
 }
 
 function renderCardTransfer() {
