@@ -1044,11 +1044,10 @@ async function xferSearch(which, term) {
   const box = document.getElementById('xfer-results-' + which);
   if (!box) return;
   const t = String(term || '').trim().toLowerCase();
-  if (t.length < 1) { box.innerHTML = ''; return; }
   const cards = await xferLoadCards();
   const other = which === 'from' ? xferState.to : xferState.from;
   const hits = cards.filter((c) => c.status === 'active' && (!other || Number(other.id) !== Number(c.id)) &&
-    ((c.customer_name || '').toLowerCase().includes(t) || (c.customer_phone || '').includes(t) || (c.card_number || '').toLowerCase().includes(t))).slice(0, 6);
+    (t === '' || (c.customer_name || '').toLowerCase().includes(t) || (c.customer_phone || '').includes(t) || (c.card_number || '').toLowerCase().includes(t))).slice(0, 6);
   box.innerHTML = hits.length === 0
     ? '<div style="font-size:0.8rem; color:var(--text-muted); padding:4px;">ምንም አልተገኘም</div>'
     : hits.map((c) => `<button type="button" class="btn btn-secondary btn-sm" style="width:100%; text-align:left; margin-top:4px;" onclick="xferPick('${which}', ${c.id})">${escapeHtml(c.customer_name || '')} · ${escapeHtml(c.card_number || '')}${c.customer_phone ? ' · ' + escapeHtml(c.customer_phone) : ''}</button>`).join('');
@@ -1064,11 +1063,17 @@ async function xferPick(which, cardId) {
 
 function _xferCardBox(card, label, which) {
   if (!card) {
+    if (which === 'from') {
+      // ላኪ: የራሱን ካርድ ይቃኛል (ካርዱ በእጁ መኖር አለበት + PIN)
+      return `<div style="border:1px dashed var(--border-color); border-radius:10px; padding:10px; margin-bottom:8px;">
+        <div style="font-weight:700; font-size:0.85rem; margin-bottom:6px;">${label}</div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="xferScan('from')">የላኪውን ካርድ ስካን</button></div>`;
+    }
+    // ተቀባይ: ከዝርዝር በስም / ስልክ / ካርድ ቁጥር ይመረጣል (ስካን አያስፈልግም)
     return `<div style="border:1px dashed var(--border-color); border-radius:10px; padding:10px; margin-bottom:8px;">
       <div style="font-weight:700; font-size:0.85rem; margin-bottom:6px;">${label}</div>
-      <input type="text" class="form-control" placeholder="በስም፣ ስልክ ወይም የካርድ ቁጥር ፈልግ..." oninput="xferSearch('${which}', this.value)" autocomplete="off">
-      <div id="xfer-results-${which}"></div>
-      <div style="margin-top:6px;"><button type="button" class="btn btn-primary btn-sm" onclick="xferScan('${which}')">ወይም ካርድ ስካን</button></div></div>`;
+      <input type="text" class="form-control" placeholder="ተቀባዩን በስም፣ ስልክ ወይም የካርድ ቁጥር ይፈልጉ..." oninput="xferSearch('to', this.value)" onfocus="xferSearch('to', ' ')" autocomplete="off">
+      <div id="xfer-results-to"></div></div>`;
   }
   return `<div style="border:1px solid #a7f3d0; background:#ecfdf5; border-radius:10px; padding:10px; margin-bottom:8px; font-size:0.85rem;">
     <div style="font-weight:700;">${label}</div>
@@ -1081,8 +1086,8 @@ function renderCardTransfer() {
   const body = document.getElementById('card-transfer-body');
   if (!body) return;
   body.innerHTML = `
-    ${_xferCardBox(xferState.from, '1. ላኪ (የሚከፍለው ሰው ካርድ)', 'from')}
-    ${_xferCardBox(xferState.to, '2. ተቀባይ (የሚቀበለው ሰው ካርድ)', 'to')}
+    ${_xferCardBox(xferState.from, '1. ላኪ (የሚከፍለው ሰው ካርዱን ይቃኛል)', 'from')}
+    ${_xferCardBox(xferState.to, '2. ተቀባይ (ከዝርዝር ይምረጡ)', 'to')}
     <div class="form-group"><label class="form-label">መጠን (ETB)</label>
       <input type="number" id="xfer-amount" class="form-control" step="0.01" min="0.01" placeholder="0.00"></div>
     <div class="form-group"><label class="form-label">የላኪው PIN</label>
