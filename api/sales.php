@@ -222,10 +222,42 @@ if ($action === 'create') {
         }
     }
 
-    if ($payment_method !== 'prepaid_card' && $total_paid > $grand_total + 0.005) {
+    // ክፍያ መከፋፈል: በብዙ ካርድ (ወይም ካርድ + ጥሬ/ባንክ) — card_payments: [{card_id, card_pin, amount}]
+    $cardParts = [];
+    $rawParts = $data['card_payments'] ?? [];
+    if (is_array($rawParts) && count($rawParts) > 0) {
+        $seenCards = [];
+        $cardSum = 0.0;
+        foreach ($rawParts as $part) {
+            $pcId = (int)($part['card_id'] ?? 0);
+            $pcPin = trim((string)($part['card_pin'] ?? ''));
+            $pcAmt = round((float)($part['amount'] ?? 0), 2);
+            if ($pcId <= 0 || $pcPin === '' || $pcAmt <= 0) {
+                send_error('እያንዳንዱ ካርድ፣ PIN እና መጠን ያስፈልገዋል');
+            }
+            if (isset($seenCards[$pcId])) {
+                send_error('አንድ ካርድ በአንድ ሽያጭ ከአንድ ጊዜ በላይ መመረጥ የለበትም');
+            }
+            $seenCards[$pcId] = true;
+            $cardSum += $pcAmt;
+            $cardParts[] = ['card_id' => $pcId, 'pin' => $pcPin, 'amount' => $pcAmt];
+        }
+        if (abs(($cardSum + $total_paid) - $grand_total) > 0.005) {
+            send_error('የካርድ እና የጥሬ/ባንክ ክፍያዎች ድምር ከጠቅላላ ድምር ጋር እኩል መሆን አለበት');
+        }
+        // አንድ ካርድ ብቻ ሙሉውን ከከፈለ ነባሩ prepaid_card ፍሰት፤ ካልሆነ 'split'
+        $payment_method = (count($cardParts) === 1 && $total_paid <= 0.005) ? 'prepaid_card' : 'split';
+        if ($payment_method === 'prepaid_card') {
+            $data['card_id'] = $cardParts[0]['card_id'];
+            $data['card_pin'] = $cardParts[0]['pin'];
+            $cardParts = [];
+        }
+    }
+
+    if ($payment_method !== 'prepaid_card' && empty($cardParts) && $total_paid > $grand_total + 0.005) {
         send_error('የተከፈለው ገንዘብ ከጠቅላላ ድምር መብለጥ የለበትም');
     }
-    if ($payment_method !== 'prepaid_card' && $total_paid < $grand_total - 0.005) {
+    if ($payment_method !== 'prepaid_card' && empty($cardParts) && $total_paid < $grand_total - 0.005) {
         send_error('ሙሉ ክፍያ ያስፈልጋል ወይም የቅድመ-ክፍያ ካርድ ይጠቀሙ');
     }
     $payment_status = 'paid';
@@ -256,6 +288,27 @@ if ($action === 'create') {
         $unpaid_balance = 0.0;
         $total_paid = $grand_total;
         $payments = []; // ገንዘቡ አስቀድሞ በTop-up ጊዜ ወደ ፋይናንስ አካውንት ገብቷል
+    }
+
+    // የተከፋፈለ ክፍያ: ሁሉንም ካርዶች እና PIN አስቀድሞ ማረጋገጥ (አንዱ ከተሳሳተ ምንም አይቀነስም)
+    $splitCards = [];
+    if (!empty($cardParts)) {
+        foreach ($cardParts as $part) {
+            $stmtC = $pdo->prepare("SELECT * FROM customer_cards WHERE id = :id LIMIT 1");
+            $stmtC->execute([':id' => $part['card_id']]);
+            $cRow = $stmtC->fetch();
+            if (!$cRow) {
+                send_error('የደንበኛ ካርድ አልተገኘም', 404);
+            }
+            $chk = verify_card_pin_and_track($pdo, $cRow, $part['pin'], $user['id']);
+            if (!$chk['ok']) {
+                send_error('ካርድ ' . $cRow['card_number'] . ': ' . $chk['error'], $chk['blocked'] ? 403 : 422);
+            }
+            $splitCards[] = ['card' => $cRow, 'amount' => $part['amount']];
+        }
+        // ድንገተኛ መቆለፊያ (deadlock) ለመከላከል ሁልጊዜ በካርድ መታወቂያ ቅደም ተከተል
+        usort($splitCards, fn($a, $b) => (int)$a['card']['id'] <=> (int)$b['card']['id']);
+        $customer_id = (int)$splitCards[0]['card']['customer_id'];
     }
 
     // አይደምፖተንሲ ምርመራ
@@ -311,6 +364,26 @@ if ($action === 'create') {
                 $receipt_number,
                 $sale_date
             );
+        }
+
+        // 1.2 የተከፋፈለ ክፍያ: እያንዳንዱ ካርድ በየድርሻው (ሁሉም ወይም ምንም — አንድ transaction)
+        $splitInfo = [];
+        foreach ($splitCards as $sc) {
+            $info = process_prepaid_card_payment(
+                $pdo,
+                (int)$sc['card']['id'],
+                (float)$sc['amount'],
+                $sale_id,
+                $user['id'],
+                'ctx-' . $uuid . '-' . (int)$sc['card']['id'],
+                $receipt_number,
+                $sale_date
+            );
+            $splitInfo[] = [
+                'card_number'   => $sc['card']['card_number'],
+                'amount'        => (float)$sc['amount'],
+                'balance_after' => $info['balance_after'] ?? null,
+            ];
         }
 
         // 2. የተሸጡ እቃዎች እና የክምችት ቅነሳ
@@ -382,6 +455,9 @@ if ($action === 'create') {
             'payment_status' => $payment_status,
             'payment_method' => $payment_method
         ];
+        if (!empty($splitInfo)) {
+            $respData['card_payments'] = $splitInfo;
+        }
         if ($cardPaymentInfo !== null) {
             $respData['card_number'] = $cardPaymentInfo['card_number'] ?? '';
             $respData['card_balance_before'] = $cardPaymentInfo['balance_before'];
@@ -469,9 +545,15 @@ if ($action === 'cancel') {
             }
         } else {
             // የድሮ ሽያጭ (እንቅስቃሴ መዝገብ የሌለው) — በሬሲፒ ቀመር መመለስ
+            // ክምችት የማይከታተል ምርት (track_stock = 0) ምንም ስላልተቀነሰ ምንም አይመለስም
+            load_stock_availability_map($pdo);
+            $untrackedSet = untracked_products_set();
             foreach ($items as $item) {
                 $pid = (int)$item['product_id'];
                 $qty = (float)$item['quantity'];
+                if (isset($untrackedSet[$pid])) {
+                    continue;
+                }
 
                 if (isset($recipesByParent[$pid])) {
                     foreach ($recipesByParent[$pid] as $ing) {
@@ -540,10 +622,11 @@ if ($action === 'cancel') {
             }
         }
 
-        // በቅድመ-ክፍያ ካርድ የተከፈለ ከሆነ ወደ ደንበኛው ዋሌት መመለስ
-        $stmtCardTx = $pdo->prepare("SELECT * FROM card_transactions WHERE sale_id = :sid AND tx_type = 'purchase' LIMIT 1");
+        // በቅድመ-ክፍያ ካርድ(ዎች) የተከፈለ ከሆነ ሁሉንም ወደ የየደንበኛው ዋሌት መመለስ (የተከፋፈለ ክፍያም)
+        $stmtCardTx = $pdo->prepare("SELECT * FROM card_transactions WHERE sale_id = :sid AND tx_type = 'purchase' ORDER BY id ASC");
         $stmtCardTx->execute([':sid' => $sale_id]);
-        if ($cTx = $stmtCardTx->fetch()) {
+        $cardTxs = $stmtCardTx->fetchAll();
+        foreach ($cardTxs as $idx => $cTx) {
             $refundAmt = (float)$cTx['amount'];
             $stmtWal = $pdo->prepare("SELECT wallet_balance FROM contacts WHERE id = :cid FOR UPDATE");
             $stmtWal->execute([':cid' => $cTx['customer_id']]);
@@ -562,7 +645,7 @@ if ($action === 'cancel') {
                     :sale_id, NULL, :cashier_id, :notes, NOW(), NOW()
                 )
             ")->execute([
-                ':uuid'       => 'ctx-rev-' . $sale['uuid'],
+                ':uuid'       => 'ctx-rev-' . $sale['uuid'] . ($idx > 0 ? '-' . $cTx['id'] : ''),
                 ':cid'        => $cTx['customer_id'],
                 ':card_id'    => $cTx['card_id'],
                 ':amt'        => $refundAmt,

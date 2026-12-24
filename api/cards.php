@@ -234,6 +234,129 @@ if ($action === 'upload_photo') {
     ]);
 }
 
+// 7.5 ካርድ ወደ ካርድ ማስተላለፍ (Wallet → Wallet) — ያለ ትዕዛዝ ለሌላ ሰው መክፈል
+if ($action === 'transfer') {
+    require_daily_worker($user);
+    $data = get_request_data();
+    $fromId = (int)($data['from_card_id'] ?? 0);
+    $toId = (int)($data['to_card_id'] ?? 0);
+    $pin = trim((string)($data['pin'] ?? ''));
+    $amount = round((float)($data['amount'] ?? 0), 2);
+    $xferUuid = trim((string)($data['uuid'] ?? ''));
+    if ($xferUuid === '') {
+        $xferUuid = 'xfer-' . bin2hex(random_bytes(10));
+    }
+    $xferUuid = substr($xferUuid, 0, 40);
+
+    if ($fromId <= 0 || $toId <= 0 || $pin === '' || $amount <= 0) {
+        send_error('የላኪ ካርድ፣ PIN፣ የተቀባይ ካርድ እና መጠን በትክክል ያስገቡ');
+    }
+    if ($fromId === $toId) {
+        send_error('ወደ ራስዎ ካርድ ማስተላለፍ አይቻልም');
+    }
+
+    // ድርብ ማስተላለፍ መከላከያ (Idempotency)
+    $stmtIdem = $pdo->prepare("SELECT balance_after FROM card_transactions WHERE uuid = :u");
+    $stmtIdem->execute([':u' => $xferUuid . '-out']);
+    if ($ex = $stmtIdem->fetch()) {
+        send_success('ማስተላለፉ ቀድሞ ተፈጽሟል (Idempotent)', ['sender_balance_after' => (float)$ex['balance_after']]);
+    }
+
+    $stmtF = $pdo->prepare("SELECT * FROM customer_cards WHERE id = :id LIMIT 1");
+    $stmtF->execute([':id' => $fromId]);
+    $fromCardRow = $stmtF->fetch();
+    if (!$fromCardRow) {
+        send_error('የላኪ ካርድ አልተገኘም', 404);
+    }
+    // PIN ማረጋገጥ (ስህተት ከተደጋገመ ካርዱ ይታገዳል)
+    $chk = verify_card_pin_and_track($pdo, $fromCardRow, $pin, $user['id']);
+    if (!$chk['ok']) {
+        send_error($chk['error'], $chk['blocked'] ? 403 : 422);
+    }
+
+    $pdo->beginTransaction();
+    try {
+        // ሁልጊዜ በካርድ መታወቂያ ቅደም ተከተል መቆለፍ (deadlock መከላከያ)
+        $ids = [$fromId, $toId];
+        sort($ids);
+        $locked = [];
+        foreach ($ids as $cid) {
+            $st = $pdo->prepare("
+                SELECT c.*, ct.wallet_balance, ct.name AS customer_name
+                FROM customer_cards c JOIN contacts ct ON c.customer_id = ct.id
+                WHERE c.id = :id FOR UPDATE
+            ");
+            $st->execute([':id' => $cid]);
+            $row = $st->fetch();
+            if (!$row) {
+                throw new Exception('ካርድ አልተገኘም');
+            }
+            $locked[$cid] = $row;
+        }
+        $from = $locked[$fromId];
+        $to = $locked[$toId];
+        if ($from['status'] !== 'active') {
+            throw new Exception('የላኪ ካርድ ታግዷል ወይም አይሰራም');
+        }
+        if ($to['status'] !== 'active') {
+            throw new Exception('የተቀባይ ካርድ ታግዷል ወይም አይሰራም');
+        }
+        if ((int)$from['customer_id'] === (int)$to['customer_id']) {
+            throw new Exception('ሁለቱም ካርዶች የአንድ ደንበኛ ናቸው');
+        }
+        $fromBefore = (float)$from['wallet_balance'];
+        if ($fromBefore + 0.0001 < $amount) {
+            throw new Exception(sprintf('በቂ ቀሪ ሂሳብ የለም! ያለው: %.2f ETB፣ የሚተላለፈው: %.2f ETB', $fromBefore, $amount));
+        }
+        $toBefore = (float)$to['wallet_balance'];
+        $fromAfter = round($fromBefore - $amount, 2);
+        $toAfter = round($toBefore + $amount, 2);
+
+        $pdo->prepare("UPDATE contacts SET wallet_balance = :b, updated_at = NOW() WHERE id = :cid")
+            ->execute([':b' => $fromAfter, ':cid' => $from['customer_id']]);
+        $pdo->prepare("UPDATE contacts SET wallet_balance = :b, updated_at = NOW() WHERE id = :cid")
+            ->execute([':b' => $toAfter, ':cid' => $to['customer_id']]);
+
+        $ins = $pdo->prepare("
+            INSERT INTO card_transactions (
+                uuid, customer_id, card_id, tx_type, amount, balance_before, balance_after,
+                sale_id, account_id, cashier_id, notes, tx_date, created_at
+            ) VALUES (
+                :uuid, :cid, :card_id, :type, :amt, :bb, :ba,
+                NULL, NULL, :cashier_id, :notes, NOW(), NOW()
+            )
+        ");
+        $ins->execute([
+            ':uuid' => $xferUuid . '-out', ':cid' => $from['customer_id'], ':card_id' => $fromId,
+            ':type' => 'transfer_out', ':amt' => $amount, ':bb' => $fromBefore, ':ba' => $fromAfter,
+            ':cashier_id' => $user['id'], ':notes' => 'ወደ ' . $to['card_number'] . ' ተላከ'
+        ]);
+        $ins->execute([
+            ':uuid' => $xferUuid . '-in', ':cid' => $to['customer_id'], ':card_id' => $toId,
+            ':type' => 'transfer_in', ':amt' => $amount, ':bb' => $toBefore, ':ba' => $toAfter,
+            ':cashier_id' => $user['id'], ':notes' => 'ከ ' . $from['card_number'] . ' ተቀበለ'
+        ]);
+
+        $pdo->commit();
+        log_audit($user['id'], 'CARD_TRANSFER', 'customer_cards', (string)$fromId, null, [
+            'from_card' => $from['card_number'], 'to_card' => $to['card_number'], 'amount' => $amount
+        ]);
+        send_success('ገንዘቡ በተሳካ ሁኔታ ተላልፏል', [
+            'amount'              => $amount,
+            'sender_name'         => $from['customer_name'],
+            'sender_balance_after' => $fromAfter,
+            'receiver_name'       => $to['customer_name'],
+            'receiver_card'       => $to['card_number'],
+            'receiver_balance_after' => $toAfter,
+        ]);
+    } catch (Exception $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        send_error($e->getMessage(), 422);
+    }
+}
+
 // 8. አዲስ የደንበኛ ካርድ መፍጠር (Create Card + Optional New Customer + Optional Initial Top-up)
 if ($action === 'create_card') {
     require_daily_worker($user);

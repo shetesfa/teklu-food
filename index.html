@@ -82,14 +82,8 @@
       <button class="sidebar-link" id="nav-pos" onclick="switchPage('page-pos', this)">
         <span data-i18n="navSales">ሽያጭ (POS)</span>
       </button>
-      <button class="sidebar-link" onclick="switchPage('page-receiving', this)">
-        <span data-i18n="navReceiving">እቃ መረከቢያ</span>
-      </button>
       <button class="sidebar-link" onclick="switchPage('page-stock', this)">
-        <span data-i18n="navStock">የመጋዘን ዝርዝር እና ዋጋ</span>
-      </button>
-      <button class="sidebar-link" onclick="switchPage('page-recipes', this)">
-        <span data-i18n="navFoodRecipe">የምግብ ማገናኛ</span>
+        <span data-i18n="navStock">ምርቶች እና ዋጋ</span>
       </button>
       <button class="sidebar-link" id="nav-reports-shortcut" onclick="switchPage('page-more', this); showSubModule('sub-reports')">
         <span>ሪፖርቶች (የኢትዮጵያ ቀን)</span>
@@ -359,6 +353,7 @@
             <select id="pos-payment-method" class="form-control" onchange="togglePosPaymentDetails()">
               <option value="cash">ጥሬ ገንዘብ (Cash)</option>
               <option value="prepaid_card">የቅድመ-ክፍያ ካርድ (Prepaid Card)</option>
+              <option value="split">ክፍያ ከፋፍል (ብዙ ካርድ / ካርድ + ጥሬ)</option>
               <option value="telebirr">ቴሌብር (Telebirr)</option>
               <option value="cbe">የኢትዮጵያ ንግድ ባንክ (CBE)</option>
               <option value="mixed">ድብልቅ ክፍያ (Mixed)</option>
@@ -726,9 +721,8 @@
          ገጽ 6: ክምችት እና ምርቶች (Stock & Inventory Page)
          ----------------------------------------------------------------------- -->
     <section id="page-stock" class="page">
-      <div class="seg" id="stock-kind-tabs" style="margin-bottom:10px; grid-template-columns:repeat(2,1fr);">
-        <button class="btn btn-secondary btn-sm active" id="stock-tab-sale" onclick="setStockKindTab('sale', this)"><span data-i18n="stockSaleTab">🛒 የሽያጭ ምርቶች</span> <span id="stock-tab-sale-count" class="badge-tag neutral">0</span></button>
-        <button class="btn btn-secondary btn-sm" id="stock-tab-ingredient" onclick="setStockKindTab('ingredient', this)"><span data-i18n="stockIngredientTab">🧅 የግብዓት ጥሬ እቃዎች</span> <span id="stock-tab-ingredient-count" class="badge-tag neutral">0</span></button>
+      <div class="seg" id="stock-kind-tabs" style="margin-bottom:10px; grid-template-columns:1fr;">
+        <button class="btn btn-secondary btn-sm active" id="stock-tab-sale" onclick="setStockKindTab('sale', this)"><span data-i18n="stockSaleTab">🛒 ምርቶች (ምግብ እና መጠጥ)</span> <span id="stock-tab-sale-count" class="badge-tag neutral">0</span></button>
       </div>
 
       <div style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
@@ -1004,6 +998,7 @@
         <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-main);">የቅድመ-ክፍያ የደንበኛ ካርዶች (Prepaid Cards)</h3>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button class="btn btn-primary btn-sm" onclick="openCreateCardModal()">+ አዲስ ካርድ ፍጠር</button>
+          <button class="btn btn-secondary btn-sm" onclick="openCardTransfer()">↔ ካርድ ወደ ካርድ ማስተላለፍ</button>
           <button class="btn btn-secondary btn-sm" onclick="loadPrepaidCardsPage()">አድስ</button>
         </div>
       </div>
@@ -1063,14 +1058,8 @@
     <button class="nav-item" id="nav-pos-mobile" onclick="switchPage('page-pos', this)">
       <span data-i18n="navSales">ሽያጭ</span>
     </button>
-    <button class="nav-item" onclick="switchPage('page-receiving', this)">
-      <span data-i18n="navReceiving">ርክክብ</span>
-    </button>
-    <button class="nav-item" onclick="switchPage('page-recipes', this)">
-      <span data-i18n="navFoodRecipeShort">ማገናኛ</span>
-    </button>
     <button class="nav-item" onclick="switchPage('page-stock', this)">
-      <span>መጋዘን/ዋጋ</span>
+      <span>ምርቶች</span>
     </button>
     <button class="nav-item" id="bottom-nav-prepaid" onclick="switchPage('page-prepaid-cards', this)">
       <span>ቅድመ-ክፍያ</span>
@@ -1313,7 +1302,7 @@
           <label class="form-label" data-i18n="productNameAm">የምርት / የጥሬ ዕቃ ስም</label>
           <input type="text" id="np-name-am" class="form-control" placeholder="ምሳሌ፡ ሽንኩርት፣ ጤፍ፣ ብስኩት፣ ውሃ" required>
         </div>
-        <div class="form-group">
+        <div class="form-group" style="display:none;">
           <label class="form-label" data-i18n="productKind">የምርት ዓይነት</label>
           <select id="np-kind" class="form-control" onchange="onProductKindChange()">
             <option value="sale">🛒 ይሸጣል (የሽያጭ ምርት — ብስኩት፣ ውሃ...)</option>
@@ -1325,7 +1314,7 @@
             <label class="form-label" data-i18n="category">ምድብ</label>
             <select id="np-category" class="form-control" required></select>
           </div>
-          <div class="form-group">
+          <div class="form-group" style="display:none;">
             <label class="form-label" data-i18n="unit">መለኪያ (Unit)</label>
             <select id="np-unit" class="form-control">
               <option value="kg">ኪሎግራም (Kg)</option>
@@ -1346,8 +1335,11 @@
           <input type="number" id="np-selling-price" class="form-control" step="0.01" value="0" placeholder="0.00">
         </div>
         <details style="margin-bottom:12px; background:var(--bg-subtle); padding:8px 10px; border-radius:var(--radius-sm);">
-          <summary style="cursor:pointer; font-size:0.82rem; font-weight:700; color:var(--text-secondary);">ተጨማሪ አማራጮች (የግዢ ዋጋ / መክፈቻ ክምችት) ▾</summary>
+          <summary style="cursor:pointer; font-size:0.82rem; font-weight:700; color:var(--text-secondary);">ተጨማሪ አማራጮች (ክምችት መከታተል) ▾</summary>
           <div style="margin-top:8px;">
+            <label style="display:flex; gap:8px; align-items:center; font-size:0.85rem; margin-bottom:10px;">
+              <input type="checkbox" id="np-track-stock"> ክምችት ተከታተል (ለምሳሌ መጠጥ በቁጥር)
+            </label>
             <div class="form-group">
               <label class="form-label" data-i18n="purchaseCost">የአንዱ ግዢ ዋጋ (ETB)</label>
               <input type="number" id="np-purchase-cost" class="form-control" step="0.01" value="0" placeholder="0.00">
@@ -1613,6 +1605,28 @@
        ========================================================================= -->
 
   <!-- 1. POS የQR ካሜራ ስካነር ሞዳል -->
+  <!-- ካርድ ወደ ካርድ ማስተላለፍ ሞዳል (ከ QR ስካነር በፊት ተቀምጧል) -->
+  <div id="modal-card-transfer" class="modal-overlay">
+    <div class="modal-sheet" style="max-width:440px;">
+      <div class="modal-header">
+        <div class="modal-title">ካርድ ወደ ካርድ ማስተላለፍ</div>
+        <button class="modal-close" onclick="closeCardTransfer()">&times;</button>
+      </div>
+      <div class="modal-body" id="card-transfer-body"></div>
+    </div>
+  </div>
+
+  <!-- የተከፋፈለ ክፍያ ሞዳል (ብዙ ካርድ + ጥሬ ገንዘብ) — ከ QR ስካነር ሞዳል በፊት ተቀምጧል ስካነሩ ከላይ እንዲታይ -->
+  <div id="modal-split-pay" class="modal-overlay">
+    <div class="modal-sheet" style="max-width:480px;">
+      <div class="modal-header">
+        <div class="modal-title">ክፍያ ከፋፍል</div>
+        <button class="modal-close" onclick="closeSplitPay()">&times;</button>
+      </div>
+      <div class="modal-body" id="split-pay-body"></div>
+    </div>
+  </div>
+
   <div id="modal-qr-scanner" class="modal-overlay">
     <div class="modal-sheet" style="max-width:440px;">
       <div class="modal-header">
@@ -1807,13 +1821,13 @@
   <script src="./js/vendor/html5-qrcode.min.js"></script>
   <script src="./js/vendor/qrcode.min.js"></script>
   <script src="./js/vendor/jspdf.umd.min.js"></script>
-  <script src="./js/i18n.js?v=14r8"></script>
-  <script src="./js/db.js?v=14r8"></script>
-  <script src="./js/api.js?v=14r8"></script>
-  <script src="./js/cards.js?v=14r8"></script>
-  <script src="./js/history.js?v=14r8"></script>
-  <script src="./js/receive.js?v=14r8"></script>
-  <script src="./js/app.js?v=14r8"></script>
+  <script src="./js/i18n.js?v=15s"></script>
+  <script src="./js/db.js?v=15s"></script>
+  <script src="./js/api.js?v=15s"></script>
+  <script src="./js/cards.js?v=15s"></script>
+  <script src="./js/history.js?v=15s"></script>
+  <script src="./js/receive.js?v=15s"></script>
+  <script src="./js/app.js?v=15s"></script>
 
   <!-- ሞዳል: ምርት ማስተካከያ (Edit Product Modal) -->
   <div id="modal-edit-product" class="modal-overlay">
@@ -1854,6 +1868,11 @@
             <label class="form-label">የመሸጫ ዋጋ (ETB)</label>
             <input type="number" step="0.01" min="0" id="edit-prod-price" class="form-control">
           </div>
+        </div>
+        <div class="form-group">
+          <label style="display:flex; gap:8px; align-items:center; font-size:0.85rem;">
+            <input type="checkbox" id="edit-prod-track"> ክምችት ተከታተል (ሲጠፋ ሽያጭ ክምችት አይቀንስም)
+          </label>
         </div>
         <div class="form-group">
           <label class="form-label">ዝቅተኛ የክምችት ማስጠንቀቂያ ገደብ</label>

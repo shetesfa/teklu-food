@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS products (
     production_cost DECIMAL(12,2) DEFAULT 0.00,
     selling_price DECIMAL(12,2) NOT NULL DEFAULT 0.00,
     product_kind VARCHAR(20) NOT NULL DEFAULT 'ingredient', -- 'sale' የሽያጭ ምርት / 'ingredient' የግብዓት ጥሬ እቃ
+    track_stock TINYINT(1) NOT NULL DEFAULT 0, -- 1 = ክምችት ይከታተላል / 0 = ቀላል አሰራር (ክምችት አይቀንስም)
     min_stock_level DECIMAL(10,2) DEFAULT 0.00,
     source VARCHAR(50) NOT NULL DEFAULT 'company',
     has_expiry TINYINT(1) DEFAULT 0,
@@ -334,7 +335,7 @@ CREATE TABLE IF NOT EXISTS card_transactions (
     uuid VARCHAR(64) UNIQUE NOT NULL,
     customer_id INT NOT NULL,
     card_id INT NOT NULL,
-    tx_type ENUM('topup', 'purchase', 'refund', 'adjustment') NOT NULL,
+    tx_type ENUM('topup', 'purchase', 'refund', 'adjustment', 'transfer_out', 'transfer_in') NOT NULL,
     amount DECIMAL(14,2) NOT NULL,
     balance_before DECIMAL(14,2) NOT NULL,
     balance_after DECIMAL(14,2) NOT NULL,

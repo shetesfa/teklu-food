@@ -371,7 +371,25 @@ function deduct_stock_across_locations(
 /**
  * የሁሉም ምርቶች አጠቃላይ ክምችት ካርታ (product_id => quantity) በአንድ query።
  */
+/**
+ * ክምችት የማይከታተሉ ምርቶች (track_stock = 0) — ቀላል አሰራር።
+ * load_stock_availability_map() በተጠራ ቁጥር ያድሰዋል፤ resolve_stock_deduction() ይጠቀምበታል።
+ */
+function untracked_products_set(?array $set = null): array {
+    static $cache = [];
+    if ($set !== null) {
+        $cache = $set;
+    }
+    return $cache;
+}
+
 function load_stock_availability_map(PDO $pdo): array {
+    $untracked = [];
+    foreach ($pdo->query("SELECT id FROM products WHERE track_stock = 0")->fetchAll() as $row) {
+        $untracked[(int)$row['id']] = true;
+    }
+    untracked_products_set($untracked);
+
     $map = [];
     $stmt = $pdo->query("SELECT product_id, COALESCE(SUM(quantity), 0) AS total FROM stock_levels GROUP BY product_id");
     foreach ($stmt->fetchAll() as $row) {
@@ -419,6 +437,11 @@ function resolve_stock_deduction(array $recipesByParent, array $costMap, array &
     $shortages = [];
     if ($qty <= 0) {
         return ['plan' => $plan, 'cost' => $cost, 'shortages' => $shortages];
+    }
+
+    // ቀላል አሰራር: ክምችት የማይከታተል ምርት ሽያጩ አይከለከልም፣ ምንም አይቀነስም፣ ወጪውም 0 ነው
+    if (isset(untracked_products_set()[$pid])) {
+        return ['plan' => $plan, 'cost' => 0.0, 'shortages' => $shortages];
     }
 
     $hasRecipe = isset($recipesByParent[$pid]) && !in_array($pid, $visited, true);

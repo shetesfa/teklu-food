@@ -221,7 +221,7 @@ if ($type === 'cards') {
     if ($from) { $w[] = 'DATE(t.tx_date) >= :f'; $p[':f'] = $from; }
     if ($to)   { $w[] = 'DATE(t.tx_date) <= :t'; $p[':t'] = $to; }
     if ($userId) { $w[] = 't.cashier_id = :u'; $p[':u'] = $userId; }
-    if (in_array($tt, ['topup', 'purchase', 'refund', 'adjustment'], true)) { $w[] = 't.tx_type = :tt'; $p[':tt'] = $tt; }
+    if (in_array($tt, ['topup', 'purchase', 'refund', 'adjustment', 'transfer_out', 'transfer_in'], true)) { $w[] = 't.tx_type = :tt'; $p[':tt'] = $tt; }
     if ($q !== '') { $w[] = '(ct.name LIKE :q OR ct.phone LIKE :q OR c.card_number LIKE :q OR t.notes LIKE :q)'; $p[':q'] = $like; }
     $where = implode(' AND ', $w);
     $base = "FROM card_transactions t JOIN customer_cards c ON c.id = t.card_id JOIN contacts ct ON ct.id = t.customer_id JOIN users u ON u.id = t.cashier_id WHERE $where";

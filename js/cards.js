@@ -161,6 +161,8 @@ async function lookupPosCardByQr(qrToken) {
     showPosStatus('ይህ ካርድ በሲስተሙ ውስጥ አልተገኘም', true);
     return;
   }
+  if (typeof window.posScanCallback === 'function') { const cb = window.posScanCallback; cb(card); return; }
+  if (window.splitPayActive && typeof splitAddCard === 'function') { splitAddCard(card); return; }
   setActivePosCard(card);
 }
 
@@ -187,6 +189,8 @@ async function lookupPosCardByNumber(e) {
     return;
   }
   await closePosQrScanner();
+  if (typeof window.posScanCallback === 'function') { const cb = window.posScanCallback; cb(card); return; }
+  if (window.splitPayActive && typeof splitAddCard === 'function') { splitAddCard(card); return; }
   setActivePosCard(card);
 }
 
@@ -468,8 +472,8 @@ function renderPrepaidCardTransactions(txs) {
     return;
   }
   container.innerHTML = txs.map((t) => {
-    const isCredit = t.tx_type === 'topup' || t.tx_type === 'refund';
-    const label = t.tx_type === 'topup' ? 'ገንዘብ መሙላት' : (t.tx_type === 'refund' ? 'ተመላሽ' : 'የምግብ ግዢ');
+    const isCredit = t.tx_type === 'topup' || t.tx_type === 'refund' || t.tx_type === 'transfer_in';
+    const label = t.tx_type === 'topup' ? 'ገንዘብ መሙላት' : (t.tx_type === 'refund' ? 'ተመላሽ' : (t.tx_type === 'transfer_in' ? 'ከሌላ ካርድ ተቀበለ' : (t.tx_type === 'transfer_out' ? 'ወደ ሌላ ካርድ ላከ' : 'የምግብ ግዢ')));
     return `
       <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--border-color); font-size:0.82rem;">
         <div>
@@ -992,4 +996,98 @@ async function downloadPvcCardPdf() {
   const back = await renderCardFace(card, 'back', false);
   doc.addImage(back.toDataURL('image/png'), 'PNG', 0, 0, 85.6, 53.98);
   doc.save(`Teklu-Card-${card.card_number}.pdf`);
+}
+
+
+// =========================================================================
+// ካርድ ወደ ካርድ ማስተላለፍ (ያለ ትዕዛዝ ለሌላ ሰው መክፈል) — ኢንተርኔት ሲኖር ብቻ
+// ላኪ: ካርድ ስካን + PIN / ተቀባይ: ካርድ ስካን ብቻ
+// =========================================================================
+let xferState = { from: null, to: null, uuid: '' };
+
+function openCardTransfer() {
+  if (!API.isOnline) { showToast('ማስተላለፍ ኢንተርኔት ሲኖር ብቻ ይሰራል', true); return; }
+  xferState = { from: null, to: null, uuid: 'xfer-' + bin2hex(8) };
+  renderCardTransfer();
+  openModal('modal-card-transfer');
+}
+
+function closeCardTransfer() {
+  window.posScanCallback = null;
+  closeModal('modal-card-transfer');
+}
+
+function xferScan(which) {
+  window.posScanCallback = (card) => {
+    window.posScanCallback = null;
+    if (!card || card.status !== 'active') { showToast('ይህ ካርድ ታግዷል ወይም አይሰራም', true); return; }
+    const other = which === 'from' ? xferState.to : xferState.from;
+    if (other && Number(other.id) === Number(card.id)) { showToast('ላኪ እና ተቀባይ ተመሳሳይ ካርድ መሆን አይችሉም', true); return; }
+    xferState[which] = card;
+    renderCardTransfer();
+  };
+  openPosQrScanner();
+}
+
+function _xferCardBox(card, label, which) {
+  if (!card) {
+    return `<div style="border:1px dashed var(--border-color); border-radius:10px; padding:10px; margin-bottom:8px;">
+      <div style="font-weight:700; font-size:0.85rem; margin-bottom:6px;">${label}</div>
+      <button type="button" class="btn btn-primary btn-sm" onclick="xferScan('${which}')">ካርድ ስካን</button></div>`;
+  }
+  return `<div style="border:1px solid #a7f3d0; background:#ecfdf5; border-radius:10px; padding:10px; margin-bottom:8px; font-size:0.85rem;">
+    <div style="font-weight:700;">${label}</div>
+    <strong>${escapeHtml(card.customer_name || '')}</strong> · ${escapeHtml(card.card_number || '')}
+    ${which === 'from' ? `<br>ቀሪ ሂሳብ: ${Number(card.wallet_balance || 0).toFixed(2)} ETB` : ''}
+    <div><button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="xferScan('${which}')">ቀይር</button></div></div>`;
+}
+
+function renderCardTransfer() {
+  const body = document.getElementById('card-transfer-body');
+  if (!body) return;
+  body.innerHTML = `
+    ${_xferCardBox(xferState.from, '1. ላኪ (የሚከፍለው ሰው ካርድ)', 'from')}
+    ${_xferCardBox(xferState.to, '2. ተቀባይ (የሚቀበለው ሰው ካርድ)', 'to')}
+    <div class="form-group"><label class="form-label">መጠን (ETB)</label>
+      <input type="number" id="xfer-amount" class="form-control" step="0.01" min="0.01" placeholder="0.00"></div>
+    <div class="form-group"><label class="form-label">የላኪው PIN</label>
+      <input type="password" id="xfer-pin" class="form-control" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••" style="text-align:center; letter-spacing:0.4em;"></div>
+    <div id="xfer-error" style="display:none; background:#fef2f2; color:#991b1b; border:1px solid #fecaca; padding:8px 10px; border-radius:8px; font-size:0.82rem; font-weight:700; margin-bottom:10px;"></div>
+    <button type="button" id="btn-xfer-confirm" class="btn btn-primary" style="width:100%;" onclick="confirmCardTransfer()">አስተላልፍ</button>`;
+}
+
+async function confirmCardTransfer() {
+  if (window._xferInFlight) return;
+  const errBox = document.getElementById('xfer-error');
+  const showErr = (m) => { if (errBox) { errBox.textContent = m; errBox.style.display = 'block'; } };
+  if (errBox) errBox.style.display = 'none';
+  const amount = parseFloat(document.getElementById('xfer-amount').value);
+  const pin = document.getElementById('xfer-pin').value.trim();
+  if (!xferState.from || !xferState.to) { showErr('ሁለቱንም ካርዶች ይቃኙ'); return; }
+  if (!(amount > 0)) { showErr('መጠን ያስገቡ'); return; }
+  if (!pin) { showErr('የላኪውን PIN ያስገቡ'); return; }
+  if (amount > Number(xferState.from.wallet_balance || 0) + 0.0001) { showErr('በላኪው ካርድ በቂ ቀሪ ሂሳብ የለም'); return; }
+  window._xferInFlight = true;
+  const btn = document.getElementById('btn-xfer-confirm');
+  if (btn) { btn.disabled = true; btn.textContent = 'በማስተላለፍ ላይ...'; }
+  try {
+    const res = await API.request('cards.php?action=transfer', {
+      method: 'POST',
+      body: JSON.stringify({ from_card_id: xferState.from.id, to_card_id: xferState.to.id, amount, pin, uuid: xferState.uuid })
+    });
+    if (res && res.success) {
+      closeCardTransfer();
+      showToast(`${amount.toFixed(2)} ETB ወደ ${res.data.receiver_name} ተላልፏል`);
+      if (typeof loadPrepaidCardsPage === 'function') loadPrepaidCardsPage();
+    } else {
+      showErr((res && res.error) || 'ማስተላለፉ አልተሳካም');
+      const p = document.getElementById('xfer-pin'); if (p) p.value = '';
+    }
+  } catch (err) {
+    showErr('ስህተት: ' + err.message);
+  } finally {
+    window._xferInFlight = false;
+    const b2 = document.getElementById('btn-xfer-confirm');
+    if (b2) { b2.disabled = false; b2.textContent = 'አስተላልፍ'; }
+  }
 }

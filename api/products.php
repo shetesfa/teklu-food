@@ -102,6 +102,7 @@ if ($action === 'create') {
     $min_stock_level = (float)($data['min_stock_level'] ?? 0.0);
     $opening_stock = (float)($data['opening_stock'] ?? 0.0);
     $has_expiry = !empty($data['has_expiry']) ? 1 : 0;
+    $track_stock = !empty($data['track_stock']) ? 1 : 0;
 
     if (empty($name_am) || $category_id <= 0) {
         send_error('እባክዎ የምርት ስም እና ምድብ በትክክል ያስገቡ');
@@ -115,10 +116,10 @@ if ($action === 'create') {
         $stmt = $pdo->prepare("
             INSERT INTO products (
                 uuid, name_en, name_am, category_id, unit, purchase_cost, production_cost,
-                selling_price, product_kind, min_stock_level, source, has_expiry, is_active, created_at
+                selling_price, product_kind, track_stock, min_stock_level, source, has_expiry, is_active, created_at
             ) VALUES (
                 :uuid, :name_en, :name_am, :cat_id, :unit, :pcost, 0.00,
-                :sprice, :kind, :min_stock, 'company', :has_exp, 1, NOW()
+                :sprice, :kind, :track, :min_stock, 'company', :has_exp, 1, NOW()
             )
         ");
         $stmt->execute([
@@ -130,6 +131,7 @@ if ($action === 'create') {
             ':pcost'     => $purchase_cost,
             ':sprice'    => $selling_price,
             ':kind'      => $product_kind,
+            ':track'     => $track_stock,
             ':min_stock' => $min_stock_level,
             ':has_exp'   => $has_expiry
         ]);
@@ -186,6 +188,10 @@ if ($action === 'update') {
         $selling_price = 0.0;
     }
     $min_stock_level = (float)($data['min_stock_level'] ?? 0.0);
+    // track_stock ካልተላከ ነባሩን ዋጋ አቆይ (ድሮ ደንበኛ ሳይልከው እንዳይጠፋ)
+    $track_stock = array_key_exists('track_stock', $data)
+        ? (!empty($data['track_stock']) ? 1 : 0)
+        : (int)($pdo->query("SELECT track_stock FROM products WHERE id = " . (int)$id)->fetchColumn() ?: 0);
 
     if ($id <= 0 || empty($name_am) || $category_id <= 0) {
         send_error('ትክክለኛ የምርት መረጃ ያስገቡ');
@@ -199,7 +205,7 @@ if ($action === 'update') {
         UPDATE products
         SET name_am = :name_am, name_en = :name_en, category_id = :cat_id,
             unit = :unit, purchase_cost = :pcost, selling_price = :sprice,
-            product_kind = :kind,
+            product_kind = :kind, track_stock = :track,
             min_stock_level = :min_stock, updated_at = NOW()
         WHERE id = :id
     ");
@@ -211,6 +217,7 @@ if ($action === 'update') {
         ':pcost'     => $purchase_cost,
         ':sprice'    => $selling_price,
         ':kind'      => $product_kind,
+        ':track'     => $track_stock,
         ':min_stock' => $min_stock_level,
         ':id'        => $id
     ]);

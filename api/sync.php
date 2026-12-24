@@ -199,6 +199,10 @@ try {
         try {
             // 1. ሽያጭ (Sale Sync)
             if ($tx_type === 'sale') {
+                // የተከፋፈለ የካርድ ክፍያ ከመስመር ውጭ አይፈቀድም (ድርብ ወጪ ስለሚያስከትል)፤ ሽያጩ አይጠፋም — ስህተት ሆኖ ይታያል
+                if (!empty($payload['card_payments'])) {
+                    throw new Exception('የተከፋፈለ የካርድ ክፍያ ከመስመር ውጭ አይፈቀድም');
+                }
                 $stmtCheck = $pdo->prepare("SELECT id FROM sales WHERE uuid = :uuid");
                 $stmtCheck->execute([':uuid' => $tx_uuid]);
                 if (!$stmtCheck->fetch()) {

@@ -21,6 +21,11 @@ function productKindOf(p) {
 
 // prod-v14: ሬሲፒ ያለው ምግብ ምድቡ ምንም ይሁን በሽያጭ ጊዜ ይዘጋጃል — ክምችት 0
 // ስለሆነ POS መከልከል የለበትም (ፍርፍር በምድብ 2 ተመዝግቦ POS ላይ ተከልክሎ ነበር)
+// ክምችት የሚከታተል ምርት ነው? (ቀላል አሰራር: ነባሪ አይከታተልም)
+function isStockTracked(p) {
+  return !!p && parseInt(p.track_stock, 10) === 1;
+}
+
 function isRecipeDish(p) {
   if (!p) return false;
   if (parseInt(p.category_id, 10) === 4) return true;
@@ -349,7 +354,14 @@ function isPageAllowedForRole(pageId) {
   return role === 'super_admin' || role === 'admin';
 }
 
+// ቀላል አሰራር: ከምናሌ የተወገዱ ገጾች (ዳታቸው በዳታቤዝ ይቆያል)
+const REMOVED_PAGES = ['page-receiving', 'page-recipes'];
+
 function switchPage(pageId, btnEl) {
+  if (REMOVED_PAGES.includes(pageId)) {
+    pageId = ['super_admin', 'admin'].includes(currentRole()) ? 'page-dashboard' : 'page-pos';
+    btnEl = null;
+  }
   // የአስተዳዳሪ (Admin + Super Admin) ገጾች ቁጥጥር — ካልተፈቀደ ወደ role default
   // ገጽ ይሄዳል (ባዶ ገጽ እንዳይቀር)
   if (!isPageAllowedForRole(pageId)) {
@@ -625,8 +637,9 @@ function renderPosProducts() {
 
   let html = '';
   filtered.forEach((p) => {
-    const isOutOfStock = !isRecipeDish(p) && p.total_stock <= 0;
-    const stockText = (isRecipeDish(p) && p.total_stock <= 0) ? 'በሬሲፒ የሚዘጋጅ' : `ክምችት: ${p.total_stock} ${p.unit}`;
+    const tracked = isStockTracked(p);
+    const isOutOfStock = tracked && !isRecipeDish(p) && p.total_stock <= 0;
+    const stockText = !tracked ? '' : ((isRecipeDish(p) && p.total_stock <= 0) ? 'በሬሲፒ የሚዘጋጅ' : `ክምችት: ${p.total_stock} ${p.unit}`);
 
     html += `
       <div class="pos-prod-card ${isOutOfStock ? 'out-of-stock' : ''}" onclick="addToCart(${p.id})">
@@ -668,7 +681,7 @@ async function refreshPosProducts() {
 function addToCart(productId) {
   const prod = globalProducts.find((p) => p.id === productId);
   if (!prod) return;
-  if (!isRecipeDish(prod) && parseFloat(prod.total_stock || 0) <= 0) {
+  if (isStockTracked(prod) && !isRecipeDish(prod) && parseFloat(prod.total_stock || 0) <= 0) {
     return;
   }
 
@@ -820,6 +833,12 @@ async function submitSale() {
   const grandTotal = Math.max(0, subtotal - discount);
 
   const method = document.getElementById('pos-payment-method').value;
+
+  if (method === 'split') {
+    _activeSubmitLocks.delete('sale');
+    openSplitPay(grandTotal);
+    return;
+  }
 
   if (method === 'prepaid_card') {
     _activeSubmitLocks.delete('sale');
@@ -2278,11 +2297,16 @@ function setStockKindTab(kind, btn) {
 
 function openNewProductModal() {
   const kindSel = document.getElementById('np-kind');
-  if (kindSel) kindSel.value = stockKindTab;
+  if (kindSel) kindSel.value = 'sale'; // ቀላል አሰራር: ሁሉም አዲስ ምርት የሚሸጥ ነው
+  const unitSel = document.getElementById('np-unit');
+  if (unitSel) unitSel.value = 'piece';
+  const trackEl = document.getElementById('np-track-stock');
+  if (trackEl) trackEl.checked = false;
   const catSel = document.getElementById('np-category');
   if (catSel) {
-    const preset = stockKindTab === 'sale' ? '2' : '1';
-    if ([...catSel.options].some((o) => o.value === preset)) catSel.value = preset;
+    // ምግብ ወይም መጠጥ ብቻ
+    catSel.innerHTML = '<option value="4">🍽 ምግብ</option><option value="3">🥤 መጠጥ</option>';
+    catSel.value = '4';
   }
   ['np-name-am', 'np-name-en'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
   ['np-purchase-cost', 'np-selling-price', 'np-opening-stock', 'np-min-stock'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = '0'; });
@@ -2384,7 +2408,7 @@ function renderStockTable() {
         <div class="trx-row">
           <span style="font-size:0.8rem; color:var(--text-secondary);">${productKindOf(p) === 'sale' ? `ግዢ፡ ${formatMoney(p.purchase_cost)} | መሸጫ፡ ${formatMoney(p.selling_price)}` : `ግዢ፡ ${formatMoney(p.purchase_cost)}`}</span>
           <span style="font-weight:800; font-size:0.95rem; color:${isLow ? 'var(--danger)' : 'var(--text-main)'};">
-            ${p.total_stock} ${p.unit}
+            ${isStockTracked(p) ? `${p.total_stock} ${p.unit}` : ''}
           </span>
         </div>
         ${isLow ? `
@@ -2432,7 +2456,8 @@ async function handleCreateProduct(e) {
     selling_price: kind === 'sale' ? sPrice : 0,
     product_kind: kind,
     opening_stock: opStock,
-    min_stock_level: minStock
+    min_stock_level: minStock,
+    track_stock: document.getElementById('np-track-stock')?.checked ? 1 : 0
   };
 
   try {
@@ -3426,6 +3451,11 @@ async function loadReport(reportType, btnEl = null) {
             </div>
           </div>
 
+          <div style="background:#fffbeb; border:1px solid #fde68a; padding:10px 12px; border-radius:12px; margin-bottom:12px; font-size:0.85rem; display:flex; justify-content:space-between;">
+            <span>ወጪ ÷ ሽያጭ (ድንገት ከፍ ካለ ይመርምሩ)</span>
+            <strong>${rev > 0 ? (((cogs + exp) / rev) * 100).toFixed(1) : '0.0'}%</strong>
+          </div>
+
           <div style="background:#f8fafc; border:1px solid #e2e8f0; padding:12px; border-radius:14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
               <span style="font-size:0.84rem; font-weight:800; color:#0f172a;">የገቢና የወጪ ንጽጽር</span>
@@ -4064,6 +4094,8 @@ function openEditProductModal(productId) {
   if (kindSel) kindSel.value = productKindOf(p);
   onEditProductKindChange();
   document.getElementById('edit-prod-min-stock').value = p.min_stock_level ?? 0;
+  const trackEdit = document.getElementById('edit-prod-track');
+  if (trackEdit) trackEdit.checked = isStockTracked(p);
   openModal('modal-edit-product');
 }
 
@@ -4087,7 +4119,8 @@ async function handleUpdateProduct(e) {
     purchase_cost: parseFloat(document.getElementById('edit-prod-cost').value) || 0,
     selling_price: sellingPrice,
     product_kind: kind,
-    min_stock_level: parseFloat(document.getElementById('edit-prod-min-stock').value) || 0
+    min_stock_level: parseFloat(document.getElementById('edit-prod-min-stock').value) || 0,
+    track_stock: document.getElementById('edit-prod-track')?.checked ? 1 : 0
   };
   try {
     const res = await API.request('products.php?action=update', { method: 'POST', body: JSON.stringify(payload) });
@@ -4438,5 +4471,217 @@ async function handleProduceBatch(e) {
     alert('ስህተት ተፈጥሯል፤ እንደገና ይሞክሩ');
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = '✓ አዘጋጅ እና ጥሬ እቃውን ቀንስ'; }
+  }
+}
+
+
+// =========================================================================
+// የተከፋፈለ ክፍያ (Split Payment): ብዙ ካርድ + (አማራጭ) ጥሬ ገንዘብ — ኢንተርኔት ሲኖር ብቻ
+// =========================================================================
+let splitState = { total: 0, parts: [], cash: 0 };
+window.splitPayActive = false;
+
+function openSplitPay(grandTotal) {
+  if (!API.isOnline) {
+    showPosStatus('የተከፋፈለ ክፍያ ኢንተርኔት ሲኖር ብቻ ይሰራል', true);
+    return;
+  }
+  if (!(grandTotal > 0)) {
+    showPosStatus('የሚከፈል መጠን የለም', true);
+    return;
+  }
+  splitState = { total: Math.round(grandTotal * 100) / 100, parts: [], cash: 0, uuid: 'sal-' + bin2hex(8) };
+  window.splitPayActive = true;
+  renderSplitPay();
+  openModal('modal-split-pay');
+}
+
+function closeSplitPay() {
+  window.splitPayActive = false;
+  splitState.parts.forEach((p) => { p.pin = ''; });
+  closeModal('modal-split-pay');
+}
+
+function splitAddCard(card) {
+  if (!card) return;
+  if (card.status !== 'active') {
+    showToast('ይህ ካርድ ታግዷል ወይም አይሰራም', true);
+    return;
+  }
+  if (splitState.parts.some((p) => Number(p.card.id) === Number(card.id))) {
+    showToast('ይህ ካርድ አስቀድሞ ተመርጧል', true);
+    return;
+  }
+  splitState.parts.push({ card, pin: '', amount: 0 });
+  splitEqual(); // አዲስ ካርድ ሲጨመር እኩል ያከፋፍላል (መጠኑን በኋላ ማስተካከል ይቻላል)
+}
+
+function splitRemaining() {
+  const cardSum = splitState.parts.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  return Math.round((splitState.total - cardSum - (Number(splitState.cash) || 0)) * 100) / 100;
+}
+
+// ከጥሬ ገንዘቡ የቀረውን ለካርዶች እኩል ማከፋፈል (የመጨረሻው ሳንቲም ለመጀመሪያው ካርድ)
+function splitEqual() {
+  const n = splitState.parts.length;
+  if (n === 0) { renderSplitPay(); return; }
+  const base = Math.max(0, splitState.total - (Number(splitState.cash) || 0));
+  const each = Math.floor((base / n) * 100) / 100;
+  splitState.parts.forEach((p) => { p.amount = each; });
+  const diff = Math.round((base - each * n) * 100) / 100;
+  splitState.parts[0].amount = Math.round((each + diff) * 100) / 100;
+  renderSplitPay();
+}
+
+function splitSetPercent(i, pct) {
+  const v = Math.max(0, Math.min(100, parseFloat(pct) || 0));
+  splitState.parts[i].amount = Math.round(splitState.total * v) / 100;
+  renderSplitPay();
+}
+
+function splitSetAmount(i, val) {
+  splitState.parts[i].amount = Math.max(0, Math.round((parseFloat(val) || 0) * 100) / 100);
+  renderSplitPay();
+}
+
+function splitSetCash(val) {
+  splitState.cash = Math.max(0, Math.round((parseFloat(val) || 0) * 100) / 100);
+  renderSplitPay();
+}
+
+function splitSetPin(i, val) {
+  splitState.parts[i].pin = val;
+  updateSplitConfirmState();
+}
+
+function splitRemoveCard(i) {
+  splitState.parts.splice(i, 1);
+  renderSplitPay();
+}
+
+function splitValidation() {
+  const rem = splitRemaining();
+  if (splitState.parts.length === 0 && !(splitState.cash > 0)) return 'ካርድ ወይም ጥሬ ገንዘብ ይጨምሩ';
+  if (Math.abs(rem) > 0.005) return rem > 0 ? `ገና ${rem.toFixed(2)} ETB አልተከፈለም` : `${(-rem).toFixed(2)} ETB ከመጠን በላይ ነው`;
+  for (const p of splitState.parts) {
+    if (!(p.amount > 0)) return 'የእያንዳንዱ ካርድ መጠን ከ0 በላይ መሆን አለበት';
+    if (p.amount > Number(p.card.wallet_balance || 0) + 0.0001) return `ካርድ ${p.card.card_number}: በቂ ቀሪ ሂሳብ የለም (ያለው ${Number(p.card.wallet_balance || 0).toFixed(2)})`;
+    if (!String(p.pin || '').trim()) return `ካርድ ${p.card.card_number}: PIN ያስገቡ`;
+  }
+  return '';
+}
+
+function updateSplitConfirmState() {
+  const msg = splitValidation();
+  const btn = document.getElementById('btn-split-confirm');
+  const note = document.getElementById('split-pay-note');
+  if (btn) btn.disabled = !!msg;
+  if (note) note.textContent = msg;
+}
+
+function renderSplitPay() {
+  const body = document.getElementById('split-pay-body');
+  if (!body) return;
+  const rows = splitState.parts.map((p, i) => `
+    <div style="border:1px solid var(--border-color); border-radius:10px; padding:8px; margin-bottom:8px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.85rem;">
+        <div><strong>${escapeHtml(p.card.customer_name || '')}</strong> · ${escapeHtml(p.card.card_number || '')}<br>
+          <span style="color:var(--text-muted);">ቀሪ ሂሳብ: ${Number(p.card.wallet_balance || 0).toFixed(2)} ETB</span></div>
+        <button type="button" class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="splitRemoveCard(${i})">አስወግድ</button>
+      </div>
+      <div style="display:grid; grid-template-columns:1.2fr 0.8fr 1fr; gap:6px; margin-top:6px;">
+        <div><label class="form-label" style="font-size:0.7rem;">መጠን (ETB)</label>
+          <input type="number" class="form-control" step="0.01" min="0" value="${p.amount}" onchange="splitSetAmount(${i}, this.value)"></div>
+        <div><label class="form-label" style="font-size:0.7rem;">%</label>
+          <input type="number" class="form-control" step="1" min="0" max="100" value="${splitState.total > 0 ? Math.round((p.amount / splitState.total) * 10000) / 100 : 0}" onchange="splitSetPercent(${i}, this.value)"></div>
+        <div><label class="form-label" style="font-size:0.7rem;">PIN</label>
+          <input type="password" class="form-control" inputmode="numeric" maxlength="8" autocomplete="off" value="${escapeHtml(p.pin || '')}" oninput="splitSetPin(${i}, this.value)"></div>
+      </div>
+    </div>`).join('');
+  const rem = splitRemaining();
+  body.innerHTML = `
+    <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:10px; padding:10px; margin-bottom:10px; display:flex; justify-content:space-between; font-weight:800;">
+      <span>ጠቅላላ የሚከፈል</span><span>${formatMoney(splitState.total)}</span>
+    </div>
+    ${rows || '<p style="color:var(--text-muted); font-size:0.85rem;">ገና ካርድ አልተጨመረም — "ካርድ ጨምር" ይጫኑ</p>'}
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+      <button type="button" class="btn btn-primary btn-sm" onclick="openPosQrScanner()">+ ካርድ ጨምር (ስካን)</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="splitEqual()">እኩል ከፋፍል</button>
+    </div>
+    <div class="form-group">
+      <label class="form-label">በጥሬ ገንዘብ የሚከፈል (አማራጭ)</label>
+      <input type="number" class="form-control" step="0.01" min="0" value="${splitState.cash || 0}" onchange="splitSetCash(this.value)">
+    </div>
+    <div style="display:flex; justify-content:space-between; font-weight:800; margin-bottom:6px; color:${Math.abs(rem) <= 0.005 ? '#059669' : '#b91c1c'};">
+      <span>ቀሪ (ያልተከፈለ)</span><span>${rem.toFixed(2)} ETB</span>
+    </div>
+    <div id="split-pay-note" style="font-size:0.8rem; color:#b91c1c; min-height:18px; margin-bottom:8px;"></div>
+    <div id="split-pay-error" style="display:none; background:#fef2f2; color:#991b1b; border:1px solid #fecaca; padding:8px 10px; border-radius:8px; font-size:0.82rem; font-weight:700; margin-bottom:10px;"></div>
+    <button type="button" id="btn-split-confirm" class="btn btn-primary" style="width:100%;" onclick="confirmSplitPay()">ክፍያውን ፈጽም</button>`;
+  updateSplitConfirmState();
+}
+
+async function confirmSplitPay() {
+  if (_activeSubmitLocks.has('sale')) return;
+  const msg = splitValidation();
+  if (msg) { showToast(msg, true); return; }
+  if (!API.isOnline) { showToast('ኢንተርኔት ያስፈልጋል', true); return; }
+  _activeSubmitLocks.add('sale');
+  const btn = document.getElementById('btn-split-confirm');
+  const errBox = document.getElementById('split-pay-error');
+  if (btn) { btn.disabled = true; btn.textContent = 'በማረጋገጥ ላይ...'; }
+  if (errBox) errBox.style.display = 'none';
+
+  const subtotal = globalCart.reduce((sum, it) => sum + (it.quantity * it.product.selling_price), 0);
+  const discount = Math.max(0, parseFloat(document.getElementById('cart-discount').value) || 0);
+  const grandTotal = Math.max(0, subtotal - discount);
+  const items = globalCart.map((it) => ({
+    product_id: it.product.id,
+    quantity: it.quantity,
+    unit_price: it.product.selling_price,
+    total_price: Math.round(it.quantity * it.product.selling_price * 100) / 100,
+    unit_cost: 0
+  }));
+  const cashAcc = globalAccounts.find((a) => a.code === 'cash') || { id: 1 };
+  const payload = {
+    uuid: splitState.uuid, // በአንድ ክፍያ ክፍለ-ጊዜ አንድ ነው — ኔትወርክ ቢቋረጥና ቢደገም ድርብ አይቀንስም
+    sale_date: localNow(),
+    customer_id: null,
+    items,
+    discount,
+    subtotal,
+    grand_total: grandTotal,
+    payment_status: 'paid',
+    payments: splitState.cash > 0 ? [{ account_id: cashAcc.id, amount: splitState.cash }] : [],
+    card_payments: splitState.parts.map((p) => ({ card_id: p.card.id, card_pin: String(p.pin).trim(), amount: p.amount })),
+    payment_method: 'split'
+  };
+
+  try {
+    const res = await API.request('sales.php?action=create', { method: 'POST', body: JSON.stringify(payload) });
+    if (res && res.success) {
+      closeSplitPay();
+      showReceipt(res.data, globalCart);
+      clearCart();
+      showPosStatus('የተከፋፈለው ክፍያ በተሳካ ሁኔታ ተፈጽሟል!', false);
+      if (typeof syncPrepaidCardsCache === 'function') syncPrepaidCardsCache();
+      loadInitialData();
+      loadDashboard('today');
+    } else {
+      const text = (res && res.error) ? res.error : 'ክፍያው አልተሳካም';
+      if (errBox) { errBox.textContent = text; errBox.style.display = 'block'; }
+      splitState.parts.forEach((p) => { p.pin = ''; });
+      // PIN ባዶ ሆኖ ቅጹ እንደገና ይሳላል (ሌላው ሁሉ ይቆያል)
+      const keep = text;
+      renderSplitPay();
+      const eb = document.getElementById('split-pay-error');
+      if (eb) { eb.textContent = keep; eb.style.display = 'block'; }
+    }
+  } catch (err) {
+    if (errBox) { errBox.textContent = 'ስህተት: ' + err.message; errBox.style.display = 'block'; }
+  } finally {
+    _activeSubmitLocks.delete('sale');
+    const b2 = document.getElementById('btn-split-confirm');
+    if (b2) { b2.textContent = 'ክፍያውን ፈጽም'; updateSplitConfirmState(); }
   }
 }

@@ -100,3 +100,6 @@ VALUES
 (2, 'cnt-sup-02', 'supplier', 'መርካቶ የቅመማ ቅመም ነጋዴዎች', '0922334455', 'መርካቶ', 'የሽንኩርት፣ ቲማቲም እና ቅመማ ቅመም አቅራቢ', 0.00, NOW()),
 (3, 'cnt-cust-01', 'customer', 'አቶ ዳዊት ገብሬ (ተራ ደንበኛ)', '0933445566', 'ፒያሳ', 'መደበኛ ደንበኛ', 0.00, NOW())
 ON DUPLICATE KEY UPDATE name = VALUES(name), phone = VALUES(phone);
+
+-- ማሳያ (demo) ምርቶች ክምችት እንዲከታተሉ (ቀላል አሰራር ነባሪ 0 ነው፤ ይህ ለሙከራ/ማሳያ ዳታ ብቻ)
+UPDATE products SET track_stock = 1;
