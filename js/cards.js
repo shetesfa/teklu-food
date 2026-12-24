@@ -1104,6 +1104,7 @@ async function confirmCardTransfer() {
   const amount = parseFloat(document.getElementById('xfer-amount').value);
   const pin = document.getElementById('xfer-pin').value.trim();
   if (!xferState.from || !xferState.to) { showErr('ሁለቱንም ካርዶች ይቃኙ'); return; }
+  if (!xferState.from.qr_token) { showErr('የላኪውን ካርድ እንደገና ይቃኙ'); return; }
   if (!(amount > 0)) { showErr('መጠን ያስገቡ'); return; }
   if (!pin) { showErr('የላኪውን PIN ያስገቡ'); return; }
   if (amount > Number(xferState.from.wallet_balance || 0) + 0.0001) { showErr('በላኪው ካርድ በቂ ቀሪ ሂሳብ የለም'); return; }
@@ -1113,7 +1114,7 @@ async function confirmCardTransfer() {
   try {
     const res = await API.request('cards.php?action=transfer', {
       method: 'POST',
-      body: JSON.stringify({ from_card_id: xferState.from.id, to_card_id: xferState.to.id, amount, pin, uuid: xferState.uuid })
+      body: JSON.stringify({ from_card_id: xferState.from.id, from_qr_token: xferState.from.qr_token, to_card_id: xferState.to.id, amount, pin, uuid: xferState.uuid })
     });
     if (res && res.success) {
       closeCardTransfer();

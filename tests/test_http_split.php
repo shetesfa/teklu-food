@@ -178,19 +178,21 @@ try {
     $E = make_card($base, $token, $accId, 'Xfer E', '5555', 300);
     $F = make_card($base, $token, $accId, 'Xfer F', '6666', 50);
     $xu = 'xfer-test-' . bin2hex(random_bytes(4));
-    $r = http_req("$base/cards.php?action=transfer", 'POST', ['from_card_id' => $E['id'], 'to_card_id' => $F['id'], 'pin' => '5555', 'amount' => 120, 'uuid' => $xu], $token);
+    // SEC-3: transfer requires sender possession proof (scanned qr_token)
+    $eQr = (string)$pdo->query("SELECT qr_token FROM customer_cards WHERE id = " . (int)$E['id'])->fetchColumn();
+    $r = http_req("$base/cards.php?action=transfer", 'POST', ['from_card_id' => $E['id'], 'from_qr_token' => $eQr, 'to_card_id' => $F['id'], 'pin' => '5555', 'amount' => 120, 'uuid' => $xu], $token);
     ok('transfer ok', !empty($r['success']), json_encode($r));
     ok('sender -120', abs(wallet($pdo, $E['cust']) - 180) < 0.01);
     ok('receiver +120', abs(wallet($pdo, $F['cust']) - 170) < 0.01);
-    $r = http_req("$base/cards.php?action=transfer", 'POST', ['from_card_id' => $E['id'], 'to_card_id' => $F['id'], 'pin' => '5555', 'amount' => 120, 'uuid' => $xu], $token);
+    $r = http_req("$base/cards.php?action=transfer", 'POST', ['from_card_id' => $E['id'], 'from_qr_token' => $eQr, 'to_card_id' => $F['id'], 'pin' => '5555', 'amount' => 120, 'uuid' => $xu], $token);
     ok('transfer replay idempotent', abs(wallet($pdo, $E['cust']) - 180) < 0.01 && abs(wallet($pdo, $F['cust']) - 170) < 0.01, json_encode($r));
-    $r = http_req("$base/cards.php?action=transfer", 'POST', ['from_card_id' => $E['id'], 'to_card_id' => $F['id'], 'pin' => '0000', 'amount' => 10], $token);
+    $r = http_req("$base/cards.php?action=transfer", 'POST', ['from_card_id' => $E['id'], 'from_qr_token' => $eQr, 'to_card_id' => $F['id'], 'pin' => '0000', 'amount' => 10], $token);
     ok('transfer wrong PIN rejected', empty($r['success']));
-    $r = http_req("$base/cards.php?action=transfer", 'POST', ['from_card_id' => $E['id'], 'to_card_id' => $F['id'], 'pin' => '5555', 'amount' => 9999], $token);
+    $r = http_req("$base/cards.php?action=transfer", 'POST', ['from_card_id' => $E['id'], 'from_qr_token' => $eQr, 'to_card_id' => $F['id'], 'pin' => '5555', 'amount' => 9999], $token);
     ok('transfer more than balance rejected', empty($r['success']));
-    $r = http_req("$base/cards.php?action=transfer", 'POST', ['from_card_id' => $E['id'], 'to_card_id' => $E['id'], 'pin' => '5555', 'amount' => 5], $token);
+    $r = http_req("$base/cards.php?action=transfer", 'POST', ['from_card_id' => $E['id'], 'from_qr_token' => $eQr, 'to_card_id' => $E['id'], 'pin' => '5555', 'amount' => 5], $token);
     ok('transfer to self rejected', empty($r['success']));
-    $r = http_req("$base/cards.php?action=transfer", 'POST', ['from_card_id' => $E['id'], 'to_card_id' => $F['id'], 'pin' => '5555', 'amount' => -5], $token);
+    $r = http_req("$base/cards.php?action=transfer", 'POST', ['from_card_id' => $E['id'], 'from_qr_token' => $eQr, 'to_card_id' => $F['id'], 'pin' => '5555', 'amount' => -5], $token);
     ok('negative transfer rejected', empty($r['success']));
     ok('money conserved', abs((wallet($pdo, $E['cust']) + wallet($pdo, $F['cust'])) - 350) < 0.01);
     $nT = (int)$pdo->query("SELECT COUNT(*) FROM card_transactions WHERE uuid LIKE '" . $xu . "-%'")->fetchColumn();

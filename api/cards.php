@@ -111,12 +111,19 @@ if ($action === 'list') {
         ORDER BY c.id DESC
     ");
     $cards = $stmt->fetchAll();
+    // SEC-3: qr_token የካርዱ ሚስጥር ነው — ለአስተዳዳሪ (rank >= 3) ብቻ ይላካል
+    // (የ PVC ካርድ ህትመት ያስፈልገዋል)። ሠራተኛ ስም/ስልክ/ቁጥር/ቀሪ ሂሳብ ብቻ ያያል።
+    $isAdmin = role_rank($user['role'] ?? '') >= 3;
     foreach ($cards as &$c) {
         $c['id'] = (int)$c['id'];
         $c['customer_id'] = (int)$c['customer_id'];
         $c['wallet_balance'] = (float)$c['wallet_balance'];
         $c['failed_pin_attempts'] = (int)$c['failed_pin_attempts'];
+        if (!$isAdmin) {
+            $c['qr_token'] = '';
+        }
     }
+    unset($c);
 
     $unresolvedAlerts = (int)$pdo->query("SELECT COUNT(*) FROM card_security_alerts WHERE is_resolved = 0")->fetchColumn();
 
@@ -241,6 +248,7 @@ if ($action === 'transfer') {
     $fromId = (int)($data['from_card_id'] ?? 0);
     $toId = (int)($data['to_card_id'] ?? 0);
     $pin = trim((string)($data['pin'] ?? ''));
+    $fromQrToken = trim((string)($data['from_qr_token'] ?? ''));
     $amount = round((float)($data['amount'] ?? 0), 2);
     $xferUuid = trim((string)($data['uuid'] ?? ''));
     if ($xferUuid === '') {
@@ -262,11 +270,22 @@ if ($action === 'transfer') {
         send_success('ማስተላለፉ ቀድሞ ተፈጽሟል (Idempotent)', ['sender_balance_after' => (float)$ex['balance_after']]);
     }
 
+    // SEC-4: የተዘጋ ቀን ላይ አዲስ ማስተላለፍ አይፈቀድም (ሽያጭ/topup እንደሚታገዱ)።
+    // Idempotent replay ከዚህ በፊት ስለሚመለስ፣ ቀድሞ የተፈጸመ ማስተላለፍ ድጋሚ
+    // ቢላክ ስህተት አይሰጥም፤ አዲስ ማስተላለፍ ግን በተዘጋ ቀን ይከለከላል።
+    assert_day_not_closed($pdo, date('Y-m-d H:i:s'));
+
     $stmtF = $pdo->prepare("SELECT * FROM customer_cards WHERE id = :id LIMIT 1");
     $stmtF->execute([':id' => $fromId]);
     $fromCardRow = $stmtF->fetch();
     if (!$fromCardRow) {
         send_error('የላኪ ካርድ አልተገኘም', 404);
+    }
+    // SEC-3: ላኪው የራሱን ካርድ በእጁ መያዙን server ላይ ማረጋገጥ — የተቃኘው
+    // qr_token ከካርዱ token ጋር መመሳሰል አለበት። ካልተላከ/ካልተመሳሰለ ገንዘብ
+    // አይንቀሳቀስም፣ እንደ ስህተት PINም አይቆጠርም።
+    if ($fromQrToken === '' || !hash_equals((string)$fromCardRow['qr_token'], $fromQrToken)) {
+        send_error('የላኪውን ካርድ እንደገና ይቃኙ (ካርዱ በእጅዎ መኖር አለበት)', 403);
     }
     // PIN ማረጋገጥ (ስህተት ከተደጋገመ ካርዱ ይታገዳል)
     $chk = verify_card_pin_and_track($pdo, $fromCardRow, $pin, $user['id']);
