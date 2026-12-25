@@ -704,7 +704,8 @@ select.form-control {
   display: flex;
 }
 
-.modal-sheet {
+.modal-sheet,
+.modal-content {
   background: #ffffff;
   width: 100%;
   max-width: 550px;
@@ -938,7 +939,8 @@ select.form-control {
     align-items: center; /* ዴስክቶፕ ላይ ሞዳሉ መሃል ላይ */
   }
 
-  .modal-sheet {
+  .modal-sheet,
+  .modal-content {
     border-radius: var(--radius-lg);
   }
 

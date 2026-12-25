@@ -63,6 +63,13 @@ function ethDateTime(s, withTime = true) {
   return out;
 }
 
+// ተመሳሳይ ስም ያላቸው ምርቶች (ለምሳሌ ሁለት «ቡና») በማጣሪያ ዝርዝር ውስጥ እንዲለዩ
+// ስማቸው ድርብ ከሆነ መለኪያ + መታወቂያ ይጨመርላቸዋል።
+function histProdOptions(list) {
+  const cnt = {};
+  (list || []).forEach((p) => { cnt[p.name_am] = (cnt[p.name_am] || 0) + 1; });
+  return (list || []).map((p) => [p.id, cnt[p.name_am] > 1 ? `${p.name_am} (${p.unit || ''} #${p.id})` : p.name_am]);
+}
 function histEsc(v) { return typeof escapeHtml === 'function' ? escapeHtml(String(v ?? '')) : String(v ?? ''); }
 function histDay(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function histToday() {
@@ -139,7 +146,7 @@ function histSelect(id, label, opts) {
 function renderHistoryFilters() {
   const o = HIST.options || { users: [], products: [], suppliers: [] };
   const users = histSelect('user_id', 'ሁሉም ሠራተኞች', o.users.map((u) => [u.id, u.full_name]));
-  const prods = histSelect('product_id', 'ሁሉም ምርቶች', o.products.map((p) => [p.id, p.name_am]));
+  const prods = histSelect('product_id', 'ሁሉም ምርቶች', histProdOptions(o.products));
   let h = '';
   if (HIST.tab === 'sales') {
     h = histSelect('method', 'ሁሉም የክፍያ ዓይነት', Object.entries(HIST_METHOD).filter(([k]) => k !== 'split')) +
@@ -411,7 +418,7 @@ async function loadEditsPage() {
   const o = HIST.options || { users: [], products: [] };
   document.getElementById('eh-filters').innerHTML =
     histSelectK('act', 'ሁሉም ዓይነት', Object.entries(EH_ACT), 'EH') +
-    histSelectK('product_id', 'ሁሉም ምርቶች', o.products.map((p) => [p.id, p.name_am]), 'EH') +
+    histSelectK('product_id', 'ሁሉም ምርቶች', histProdOptions(o.products), 'EH') +
     histSelectK('user_id', 'ሁሉም ሠራተኞች', o.users.map((u) => [u.id, u.full_name]), 'EH');
   setEditsPreset(EH.preset, null, true);
   fetchEdits(true);
