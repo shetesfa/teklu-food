@@ -86,36 +86,39 @@
         <span data-i18n="navStock">ምርቶች እና ዋጋ</span>
       </button>
       <button class="sidebar-link" id="nav-reports-shortcut" onclick="showSubModule('sub-reports')">
-        <span>ሪፖርቶች (የኢትዮጵያ ቀን)</span>
+        <span>📊 ሪፖርቶች (የኢትዮጵያ ቀን)</span>
+      </button>
+      <button class="sidebar-link" id="nav-closing-shortcut" onclick="showSubModule('sub-closing')">
+        <span>🔒 ዕለታዊ ሂሳብ መዝጊያ</span>
+      </button>
+      <button class="sidebar-link" onclick="switchPage('page-expenses', this)">
+        <span data-i18n="navExpenses">ወጪዎች</span>
+      </button>
+      <button class="sidebar-link" onclick="switchPage('page-withdrawals', this)">
+        <span data-i18n="navWithdrawals">ገንዘብ መውጣት</span>
+      </button>
+      <button class="sidebar-link" onclick="switchPage('page-history', this)">
+        <span>ታሪክ (ሽያጭ/ግዢ/ክምችት)</span>
+      </button>
+      <button class="sidebar-link" onclick="switchPage('page-suppliers', this)">
+        <span data-i18n="navSuppliers">አቅራቢዎች</span>
+      </button>
+      <button class="sidebar-link" id="nav-prepaid-cards" onclick="switchPage('page-prepaid-cards', this)">
+        <span>የቅድመ-ክፍያ ካርዶች</span>
+        <span id="nav-cards-alert-badge" class="badge-count" style="display:none; background:#dc2626; color:#fff; margin-left:4px;">0</span>
+      </button>
+      <button class="sidebar-link" onclick="switchPage('page-edit-history', this)">
+        <span>የምርት/ዋጋ ለውጥ ታሪክ</span>
+      </button>
+      <button class="sidebar-link" onclick="switchPage('page-audit-log', this)">
+        <span>🕵️ ኦዲት ሎግ</span>
+      </button>
+      <button class="sidebar-link" id="sidebar-users" onclick="switchPage('page-users', this)">
+        <span>ተጠቃሚዎች (ቁጥጥር)</span>
       </button>
       <button class="sidebar-link" onclick="switchPage('page-more', this)">
         <span data-i18n="navMore">ተጨማሪ</span>
       </button>
-      <details style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border-color);">
-        <summary style="cursor:pointer; font-size:0.78rem; color:var(--text-muted); padding:6px 10px; font-weight:700;">ሌሎች ሞጁሎች ▾</summary>
-        <button class="sidebar-link" id="nav-prepaid-cards" onclick="switchPage('page-prepaid-cards', this)">
-          <span>የቅድመ-ክፍያ ካርዶች</span>
-          <span id="nav-cards-alert-badge" class="badge-count" style="display:none; background:#dc2626; color:#fff; margin-left:4px;">0</span>
-        </button>
-        <button class="sidebar-link" onclick="switchPage('page-withdrawals', this)">
-          <span data-i18n="navWithdrawals">ገንዘብ መውጣት</span>
-        </button>
-        <button class="sidebar-link" onclick="switchPage('page-expenses', this)">
-          <span data-i18n="navExpenses">ወጪዎች</span>
-        </button>
-        <button class="sidebar-link" onclick="switchPage('page-suppliers', this)">
-          <span data-i18n="navSuppliers">አቅራቢዎች</span>
-        </button>
-        <button class="sidebar-link" onclick="switchPage('page-history', this)">
-          <span>ታሪክ (ሽያጭ/ግዢ/ክምችት)</span>
-        </button>
-        <button class="sidebar-link" id="sidebar-users" onclick="switchPage('page-users', this)">
-          <span>ተጠቃሚዎች (ቁጥጥር)</span>
-        </button>
-        <button class="sidebar-link" onclick="switchPage('page-edit-history', this)">
-          <span>የምርት ለውጥ ታሪክ</span>
-        </button>
-      </details>
     </nav>
   </aside>
 
@@ -674,7 +677,7 @@
     </section>
 
     <section id="page-more" class="page">
-      <div class="card">
+      <div id="more-modules-card" class="card">
         <div class="card-title" style="margin-bottom:12px;"><span>ተጨማሪ የድርጅቱ ሞጁሎች</span></div>
         <div style="display:flex; flex-direction:column; gap:8px;">
           <button class="btn btn-secondary" id="btn-history-menu" onclick="switchPage('page-history')">ታሪክ — የተሸጠ / የተገዛ / የገባ / የወጣ</button>
@@ -696,28 +699,24 @@
       <!-- ንዑስ ሞጁል 1: ፕሪሚየም ዘመናዊ ሪፖርቶች (World-Class Mobile Executive Reports) -->
       <div id="sub-reports" class="sub-module" style="display:none;">
         <div class="card" style="padding:14px; border-radius:18px; box-shadow:0 8px 24px rgba(15,23,42,0.06);">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
             <div>
-              <div style="font-size:1.1rem; font-weight:800; color:#0f172a; letter-spacing:-0.02em;">የፋይናንስና የትርፍ ሪፖርት</div>
-              <div style="font-size:0.75rem; color:#64748b;">የንግድዎ አጠቃላይ የገቢና የትርፍ መቆጣጠሪያ</div>
+              <div style="font-size:1.05rem; font-weight:800; color:#0f172a; letter-spacing:-0.02em;">የፋይናንስና የትርፍ ሪፖርት</div>
+              <div style="font-size:0.74rem; color:#64748b;">የንግድዎ አጠቃላይ የገቢና የትርፍ መቆጣጠሪያ</div>
             </div>
-            <div style="display:flex; gap:6px;">
-              <button class="btn btn-outline-primary btn-sm" onclick="window.print()" style="border-radius:10px; padding:6px 12px; font-weight:700;">አትም</button>
-              <button class="btn btn-secondary btn-sm" onclick="hideSubModules()" style="border-radius:10px; padding:6px 12px;">ዝጋ</button>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-primary btn-sm" onclick="exportReportXlsx()" style="border-radius:10px; padding:7px 12px; font-weight:700;">Excel (.xlsx)</button>
+              <button class="btn btn-outline-primary btn-sm" onclick="window.print()" style="border-radius:10px; padding:7px 10px; font-weight:700;">አትም</button>
+              <button class="btn btn-secondary btn-sm" onclick="hideSubModules()" style="border-radius:10px; padding:7px 10px;">ዝጋ</button>
             </div>
           </div>
-          <div id="reports-tab-group" style="display:grid; grid-template-columns:1fr 1fr; gap:6px; background:#f1f5f9; padding:5px; border-radius:14px; margin-bottom:10px;">
-            <button class="btn btn-secondary btn-sm active" onclick="loadReport('overview', this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">ማጠቃለያ</button>
-            <button class="btn btn-secondary btn-sm" onclick="loadReport('pl', this)" style="border-radius:10px; border:none; font-weight:700; padding:8px 6px;">የትርፍና ኪሳራ</button>
+          <div id="reports-tab-group" style="display:flex; flex-wrap:wrap; gap:6px; background:#f1f5f9; padding:5px; border-radius:14px; margin-bottom:12px;">
+            <button class="btn btn-secondary btn-sm active" onclick="loadReport('overview', this)" style="flex:1 1 30%; min-height:38px; border-radius:10px; border:none; font-weight:700; padding:7px 6px; font-size:0.78rem;">ማጠቃለያ</button>
+            <button class="btn btn-secondary btn-sm" onclick="loadReport('pl', this)" style="flex:1 1 30%; min-height:38px; border-radius:10px; border:none; font-weight:700; padding:7px 6px; font-size:0.78rem;">የትርፍና ኪሳራ</button>
+            <button class="btn btn-secondary btn-sm" onclick="loadReport('product_profitability', this)" style="flex:1 1 30%; min-height:38px; border-radius:10px; border:none; font-weight:700; padding:7px 6px; font-size:0.78rem;">የምርቶች አትራፊነት</button>
+            <button class="btn btn-secondary btn-sm" onclick="loadReport('cashflow', this)" style="flex:1 1 45%; min-height:38px; border-radius:10px; border:none; font-weight:700; padding:7px 6px; font-size:0.78rem;">የገንዘብ ፍሰት</button>
+            <button class="btn btn-secondary btn-sm" onclick="loadModernReport(this)" style="flex:1 1 45%; min-height:38px; border-radius:10px; border:none; font-weight:700; padding:7px 6px; font-size:0.78rem;">ዝርዝር ማጣሪያ</button>
           </div>
-          <details style="margin-bottom:12px;">
-            <summary style="cursor:pointer; font-size:0.8rem; font-weight:700; color:var(--primary); padding:4px 2px;">📊 ዝርዝር ሪፖርቶች (የምርት አትራፊነት / የገንዘብ ፍሰት) ▾</summary>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; background:#f1f5f9; padding:5px; border-radius:12px; margin-top:6px;">
-              <button class="btn btn-secondary btn-sm" onclick="loadReport('product_profitability', this)" style="border-radius:10px; border:none; font-weight:700; padding:7px 6px;">የምርቶች አትራፊነት</button>
-              <button class="btn btn-secondary btn-sm" onclick="loadReport('cashflow', this)" style="border-radius:10px; border:none; font-weight:700; padding:7px 6px;">የገንዘብ ፍሰት</button>
-              <button class="btn btn-secondary btn-sm" onclick="loadModernReport(this)" style="border-radius:10px; border:none; font-weight:700; padding:7px 6px;">ዝርዝር ማጣሪያ</button>
-            </div>
-          </details>
           <div id="reports-content-container">
             <!-- በ JS ይሞላል -->
           </div>
@@ -732,7 +731,7 @@
             <button class="btn btn-secondary btn-sm" onclick="hideSubModules()">ዝጋ</button>
           </div>
           <div class="form-group">
-            <label class="form-label">የመዝጊያ ቀን (Date)</label>
+            <label class="form-label">የመዝጊያ ቀን (Date) <span id="closing-eth-date-label" style="font-weight:700; color:var(--primary-dark); font-size:0.82rem; margin-left:6px;"></span></label>
             <input type="date" id="closing-date" class="form-control" onchange="loadDailyClosingStatus()">
           </div>
           <div class="form-group">
@@ -1485,13 +1484,13 @@
   <script src="./js/vendor/html5-qrcode.min.js"></script>
   <script src="./js/vendor/qrcode.min.js"></script>
   <script src="./js/vendor/jspdf.umd.min.js"></script>
-  <script src="./js/i18n.js?v=16"></script>
-  <script src="./js/db.js?v=16"></script>
-  <script src="./js/api.js?v=16"></script>
-  <script src="./js/cards.js?v=16"></script>
-  <script src="./js/history.js?v=16"></script>
-  <script src="./js/audit.js?v=16"></script>
-  <script src="./js/app.js?v=16"></script>
+  <script src="./js/i18n.js?v=18"></script>
+  <script src="./js/db.js?v=18"></script>
+  <script src="./js/api.js?v=18"></script>
+  <script src="./js/cards.js?v=18"></script>
+  <script src="./js/history.js?v=18"></script>
+  <script src="./js/audit.js?v=18"></script>
+  <script src="./js/app.js?v=18"></script>
 
   <!-- ሞዳል: ምርት ማስተካከያ (Edit Product Modal) -->
   <div id="modal-edit-product" class="modal-overlay">

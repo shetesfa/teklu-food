@@ -2245,12 +2245,17 @@ function showSubModule(subId, opts) {
     return;
   }
   document.querySelectorAll('.sub-module').forEach((sm) => sm.style.display = 'none');
+  const moreCard = document.getElementById('more-modules-card');
   const target = document.getElementById(subId);
   if (target) {
+    if (moreCard) moreCard.style.display = 'none';
     target.style.display = 'block';
+    document.querySelectorAll('.sidebar-link').forEach((b) => b.classList.remove('active'));
+    if (subId === 'sub-reports') document.getElementById('nav-reports-shortcut')?.classList.add('active');
+    if (subId === 'sub-closing') document.getElementById('nav-closing-shortcut')?.classList.add('active');
     navSetHash(subId, !!(opts && opts.replace));
     try { sessionStorage.setItem('teklu_active_page', subId); } catch (e) {}
-    target.scrollIntoView({ behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
     if (subId === 'sub-closing') {
       const cashAcc = (globalAccounts || []).find((a) => a.name_en === 'Cash' || (a.name_am || '').includes('ገንዘብ'));
       const sysCashEl = document.getElementById('closing-system-cash');
@@ -2267,6 +2272,8 @@ function showSubModule(subId, opts) {
 
 function hideSubModules(silent) {
   document.querySelectorAll('.sub-module').forEach((sm) => sm.style.display = 'none');
+  const moreCard = document.getElementById('more-modules-card');
+  if (moreCard) moreCard.style.display = '';
   if (!silent && SUB_MODULES.includes((window.location.hash || '').replace(/^#/, ''))) {
     navSetHash('page-more', false);
   }
@@ -2451,6 +2458,10 @@ async function loadDailyClosingStatus() {
     const dateEl = document.getElementById('closing-date');
     if (dateEl && !dateEl.value) dateEl.value = localNow().slice(0, 10);
     const chosenDate = (dateEl && dateEl.value) ? dateEl.value : localNow().slice(0, 10);
+    const ethLblEl = document.getElementById('closing-eth-date-label');
+    if (ethLblEl && typeof ethDateTime === 'function') {
+      ethLblEl.textContent = '📅 ' + ethDateTime(chosenDate, false);
+    }
     const res = await API.request('daily_closing.php?action=status&date=' + encodeURIComponent(chosenDate));
     if (res.success) {
       const d = res.data;
@@ -2592,6 +2603,25 @@ function setReportPreset(preset) {
       reportRange.start = modernDateStr(new Date(now.getFullYear(), now.getMonth(), 1));
     }
     reportRange.end = today;
+  } else if (preset === 'last_month') {
+    if (typeof gregToEth === 'function' && typeof ethToGreg === 'function') {
+      const e = gregToEth(now.getFullYear(), now.getMonth() + 1, now.getDate());
+      let ly = e.year, lm = e.month - 1;
+      if (lm < 1) { lm = 13; ly--; }
+      reportRange.start = ethToGreg(ly, lm, 1);
+      reportRange.end = ethToGreg(ly, lm, ethMaxDay(ly, lm));
+    } else {
+      reportRange.start = modernDateStr(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+      reportRange.end = modernDateStr(new Date(now.getFullYear(), now.getMonth(), 0));
+    }
+  } else if (preset === 'year') {
+    if (typeof gregToEth === 'function' && typeof ethToGreg === 'function') {
+      const e = gregToEth(now.getFullYear(), now.getMonth() + 1, now.getDate());
+      reportRange.start = ethToGreg(e.year, 1, 1);
+    } else {
+      reportRange.start = modernDateStr(new Date(now.getFullYear(), 0, 1));
+    }
+    reportRange.end = today;
   }
   loadReport(currentReportType);
 }
@@ -2677,7 +2707,7 @@ async function loadReport(reportType, btnEl = null) {
   root.innerHTML = `
     <div style="background:var(--bg-subtle); padding:10px; border-radius:var(--radius-sm); margin-bottom:12px;">
       <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-        ${pb('today', 'ዛሬ')}${pb('week', 'ይህ ሳምንት')}${pb('month', 'ይህ ወር (ኢትዮጵያ)')}${pb('custom', 'ብጁ ቀን')}
+        ${pb('today', 'ዛሬ')}${pb('week', 'ይህ ሳምንት')}${pb('month', 'ይህ ወር')}${pb('last_month', 'ያለፈው ወር')}${pb('year', 'ይህ ዓመት')}${pb('custom', 'ብጁ ቀን')}
       </div>
       <div style="display:grid; grid-template-columns:1fr; gap:6px;">
         <div class="form-group" style="margin:0;"><label class="form-label" style="font-size:0.75rem;">ከ (የኢትዮጵያ ቀን)</label>${renderEthDatePickerHtml('rp-eth-from', reportRange.start)}</div>
@@ -2933,11 +2963,46 @@ function renderOverviewReport(container, d) {
           <div style="background:#e2e8f0; border-radius:999px; height:7px; margin-top:3px; overflow:hidden;"><div style="width:${Math.round((+x.total_amount / ecMax) * 100)}%; height:100%; background:linear-gradient(90deg,#fbbf24,#f59e0b);"></div></div>
         </div>`).join('')}</div>`;
 
-  const actions = `<div style="display:flex; gap:8px; margin-bottom:6px;">
-      <button class="btn btn-primary btn-sm" style="flex:1;" onclick="exportOverviewCsv()">Excel (CSV) አውርድ</button>
+  const actions = `<div style="display:flex; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+      <button class="btn btn-primary btn-sm" style="flex:1;" onclick="exportReportXlsx()">Excel (.xlsx) አውርድ</button>
+      <button class="btn btn-outline-primary btn-sm" style="flex:1;" onclick="exportOverviewCsv()">CSV አውርድ</button>
       <button class="btn btn-secondary btn-sm" style="flex:1;" onclick="window.print()">አትም</button></div>`;
 
   container.innerHTML = hero + kpis + chartCard + topCard + expCard + actions;
+}
+
+async function exportReportXlsx() {
+  if (!reportRange || !reportRange.start || !reportRange.end) {
+    const n = new Date();
+    reportRange = { preset: 'month', start: modernDateStr(new Date(n.getFullYear(), n.getMonth(), 1)), end: modernDateStr(n) };
+  }
+  const url = `${API.baseUrl}/export_excel.php?start_date=${encodeURIComponent(reportRange.start)}&end_date=${encodeURIComponent(reportRange.end)}`;
+  try {
+    const headers = {};
+    if (API.token) {
+      headers['Authorization'] = 'Bearer ' + API.token;
+      headers['X-Auth-Token'] = API.token;
+    }
+    const res = await fetch(url, { headers });
+    if (!res.ok) {
+      let msg = 'የ Excel ማውረድ አልተሳካም';
+      try { const j = await res.json(); if (j && j.message) msg = j.message; } catch (_) {}
+      alert(msg);
+      return;
+    }
+    const blob = await res.blob();
+    const ct = res.headers.get('Content-Type') || '';
+    const ext = ct.includes('spreadsheetml') ? 'xlsx' : 'csv';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `teklu_report_${reportRange.start}_${reportRange.end}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (err) {
+    alert('የኔትወርክ ስህተት: ' + err.message);
+  }
 }
 
 function exportOverviewCsv() {
