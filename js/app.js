@@ -1604,16 +1604,21 @@ function setStockKindTab(kind, btn) {
 
 function openNewProductModal() {
   const kindSel = document.getElementById('np-kind');
-  if (kindSel) kindSel.value = 'sale'; // ቀላል አሰራር: ሁሉም አዲስ ምርት የሚሸጥ ነው
+  if (kindSel) kindSel.value = stockKindTab; // መጋዘን tab = ingredient, ሽያጭ tab = sale
   const unitSel = document.getElementById('np-unit');
-  if (unitSel) unitSel.value = 'piece';
+  if (unitSel) unitSel.value = stockKindTab === 'ingredient' ? 'kg' : 'piece';
   const trackEl = document.getElementById('np-track-stock');
-  if (trackEl) trackEl.checked = false;
+  if (trackEl) trackEl.checked = stockKindTab === 'ingredient';
   const catSel = document.getElementById('np-category');
   if (catSel) {
-    // ምግብ ወይም መጠጥ ብቻ
-    catSel.innerHTML = '<option value="4">🍽 ምግብ</option><option value="3">🥤 መጠጥ</option>';
-    catSel.value = '4';
+    if (stockKindTab === 'ingredient') {
+      catSel.innerHTML = '<option value="1">🧅 ጥሬ እቃዎች እና ግብዓቶች</option>';
+      catSel.value = '1';
+    } else {
+      // ምግብ ወይም መጠጥ ብቻ
+      catSel.innerHTML = '<option value="4">🍽 ምግብ</option><option value="3">🥤 መጠጥ</option>';
+      catSel.value = '4';
+    }
   }
   ['np-name-am', 'np-name-en'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
   ['np-purchase-cost', 'np-selling-price', 'np-opening-stock', 'np-min-stock'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = '0'; });
@@ -1632,6 +1637,10 @@ function onProductKindChange() {
     priceEl.required = kind === 'sale';
     if (kind !== 'sale') priceEl.value = '0';
   }
+  const unitGrp = document.getElementById('np-unit-group');
+  if (unitGrp) unitGrp.style.display = kind === 'ingredient' ? '' : 'none';
+  const extra = document.getElementById('np-extra-details');
+  if (extra) extra.open = kind === 'ingredient';
   const titleEl = document.getElementById('np-modal-title');
   if (titleEl) titleEl.textContent = kind === 'sale' ? 'የሽያጭ ምርት መመዝገብ' : 'የግብዓት ጥሬ እቃ መመዝገብ';
 }
@@ -1702,7 +1711,7 @@ function renderStockTable() {
           <span class="badge-tag neutral">${catLabel}</span>
         </div>
         <div class="trx-row">
-          <span style="font-size:0.8rem; color:var(--text-secondary);">${productKindOf(p) === 'sale' ? `ግዢ፡ ${formatMoney(p.purchase_cost)} | መሸጫ፡ ${formatMoney(p.selling_price)}` : `ግዢ፡ ${formatMoney(p.purchase_cost)}`}</span>
+          <span style="font-size:0.8rem; color:var(--text-secondary);">${productKindOf(p) === 'sale' ? `መሸጫ፡ ${formatMoney(p.selling_price)}` : `ግዢ፡ ${formatMoney(p.purchase_cost)}`}</span>
           <span style="font-weight:800; font-size:0.95rem; color:${isLow ? 'var(--danger)' : 'var(--text-main)'};">
             ${isStockTracked(p) ? `${p.total_stock} ${p.unit}` : ''}
           </span>

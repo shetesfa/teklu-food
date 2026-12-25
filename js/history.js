@@ -464,7 +464,7 @@ function ehChanges(r) {
     });
     return out.join('') || '<div class="eh-chg" style="color:var(--text-muted)">ምንም ለውጥ አልነበረም</div>';
   }
-  if (r.action === 'PRODUCT_CREATE') return `<div class="eh-chg">መሸጫ ዋጋ <span class="eh-new">${formatMoney(n.selling_price || 0)}</span> · ግዢ ዋጋ ${formatMoney(n.purchase_cost || 0)}</div>`;
+  if (r.action === 'PRODUCT_CREATE') return `<div class="eh-chg">መሸጫ ዋጋ <span class="eh-new">${formatMoney(n.selling_price || 0)}</span>${(n.purchase_cost || 0) > 0 ? ` · ግዢ ዋጋ ${formatMoney(n.purchase_cost)}` : ''}</div>`;
   if (r.action === 'STOCK_RECEIVE') return `<div class="eh-chg"><span class="eh-new">+${histEsc(n.quantity)}</span> · ምንጭ: ${histEsc(n.source || '')}${n.notes ? ' · ' + histEsc(n.notes) : ''}</div>`;
   if (r.action === 'STOCK_ADJUSTMENT') { const t = { increase: '+', decrease: '−', wastage: '− ብክነት' }[n.adjustment_type] || ''; return `<div class="eh-chg"><span class="${t === '+' ? 'eh-new' : 'eh-old'}">${t}${histEsc(n.quantity)}</span> · ${histEsc(n.reason || '')}</div>`; }
   if (r.action === 'PRODUCT_DELETE') return '<div class="eh-chg"><span class="eh-old">ምርቱ ከዝርዝር ተወግዷል</span></div>';

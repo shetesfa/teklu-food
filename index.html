@@ -977,7 +977,7 @@
             <label class="form-label" data-i18n="category">ምድብ</label>
             <select id="np-category" class="form-control" required></select>
           </div>
-          <div class="form-group" style="display:none;">
+          <div class="form-group" id="np-unit-group" style="display:none;">
             <label class="form-label" data-i18n="unit">መለኪያ (Unit)</label>
             <select id="np-unit" class="form-control">
               <option value="kg">ኪሎግራም (Kg)</option>
@@ -997,7 +997,7 @@
           <label class="form-label" data-i18n="sellingPrice">የመሸጫ ዋጋ (ETB)</label>
           <input type="number" id="np-selling-price" class="form-control" step="0.01" value="0" placeholder="0.00">
         </div>
-        <details style="margin-bottom:12px; background:var(--bg-subtle); padding:8px 10px; border-radius:var(--radius-sm);">
+        <details id="np-extra-details" style="margin-bottom:12px; background:var(--bg-subtle); padding:8px 10px; border-radius:var(--radius-sm);">
           <summary style="cursor:pointer; font-size:0.82rem; font-weight:700; color:var(--text-secondary);">ተጨማሪ አማራጮች (ክምችት መከታተል) ▾</summary>
           <div style="margin-top:8px;">
             <label style="display:flex; gap:8px; align-items:center; font-size:0.85rem; margin-bottom:10px;">
@@ -1484,13 +1484,13 @@
   <script src="./js/vendor/html5-qrcode.min.js"></script>
   <script src="./js/vendor/qrcode.min.js"></script>
   <script src="./js/vendor/jspdf.umd.min.js"></script>
-  <script src="./js/i18n.js?v=18"></script>
-  <script src="./js/db.js?v=18"></script>
-  <script src="./js/api.js?v=18"></script>
-  <script src="./js/cards.js?v=18"></script>
-  <script src="./js/history.js?v=18"></script>
-  <script src="./js/audit.js?v=18"></script>
-  <script src="./js/app.js?v=18"></script>
+  <script src="./js/i18n.js?v=19"></script>
+  <script src="./js/db.js?v=19"></script>
+  <script src="./js/api.js?v=19"></script>
+  <script src="./js/cards.js?v=19"></script>
+  <script src="./js/history.js?v=19"></script>
+  <script src="./js/audit.js?v=19"></script>
+  <script src="./js/app.js?v=19"></script>
 
   <!-- ሞዳል: ምርት ማስተካከያ (Edit Product Modal) -->
   <div id="modal-edit-product" class="modal-overlay">

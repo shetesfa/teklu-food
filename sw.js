@@ -3,7 +3,7 @@
  * Service Worker - በስልክና በኮምፒውተር ከመስመር ውጭ እንዲሰራ (Offline-First Cache)
  */
 
-const CACHE_NAME = 'teklu-food-v2026-12-prod-v18';
+const CACHE_NAME = 'teklu-food-v2026-12-prod-v19';
 // NOTE: do NOT precache anything under ./icons/ — those URLs 404 live
 // (Debian Apache's /icons/ Alias shadows the app's own icons dir), and
 // cache.addAll() is atomic: one 404 failed the whole install, so the
@@ -19,18 +19,18 @@ const ASSETS_TO_CACHE = [
   './card.html',
   './manifest.json',
   './css/app.css',
-  './js/i18n.js?v=18',
-  './js/db.js?v=18',
-  './js/api.js?v=18',
-  './js/cards.js?v=18',
-  './js/app.js?v=18',
+  './js/i18n.js?v=19',
+  './js/db.js?v=19',
+  './js/api.js?v=19',
+  './js/cards.js?v=19',
+  './js/app.js?v=19',
   './js/vendor/html5-qrcode.min.js',
   './js/vendor/qrcode.min.js',
   './js/vendor/jspdf.umd.min.js',
   './img/logo.svg',
   './img/card-food.jpg',
-  './js/history.js?v=18',
-  './js/audit.js?v=18'
+  './js/history.js?v=19',
+  './js/audit.js?v=19'
 ];
 
 // 1. መጫን እና ፋይሎችን መሸጎጥ (Install Event)
