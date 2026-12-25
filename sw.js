@@ -3,7 +3,7 @@
  * Service Worker - በስልክና በኮምፒውተር ከመስመር ውጭ እንዲሰራ (Offline-First Cache)
  */
 
-const CACHE_NAME = 'teklu-food-v2026-12-prod-v17';
+const CACHE_NAME = 'teklu-food-v2026-12-prod-v18';
 // NOTE: do NOT precache anything under ./icons/ — those URLs 404 live
 // (Debian Apache's /icons/ Alias shadows the app's own icons dir), and
 // cache.addAll() is atomic: one 404 failed the whole install, so the
@@ -11,7 +11,7 @@ const CACHE_NAME = 'teklu-food-v2026-12-prod-v17';
 // "no internet" page. Only assets verified to return 200 live are listed.
 // JS entries carry the same ?v= as index.html — cache keys are
 // query-sensitive, so precaching './js/app.js' would NOT match the
-// page's './js/app.js?v=17' request offline. Bump ?v= and CACHE_NAME
+// page's './js/app.js?v=18' request offline. Bump ?v= and CACHE_NAME
 // together in the same commit whenever assets change.
 const ASSETS_TO_CACHE = [
   './',
@@ -19,18 +19,18 @@ const ASSETS_TO_CACHE = [
   './card.html',
   './manifest.json',
   './css/app.css',
-  './js/i18n.js?v=17',
-  './js/db.js?v=17',
-  './js/api.js?v=17',
-  './js/cards.js?v=17',
-  './js/app.js?v=17',
+  './js/i18n.js?v=18',
+  './js/db.js?v=18',
+  './js/api.js?v=18',
+  './js/cards.js?v=18',
+  './js/app.js?v=18',
   './js/vendor/html5-qrcode.min.js',
   './js/vendor/qrcode.min.js',
   './js/vendor/jspdf.umd.min.js',
   './img/logo.svg',
   './img/card-food.jpg',
-  './js/history.js?v=17',
-  './js/audit.js?v=17'
+  './js/history.js?v=18',
+  './js/audit.js?v=18'
 ];
 
 // 1. መጫን እና ፋይሎችን መሸጎጥ (Install Event)
@@ -101,7 +101,7 @@ self.addEventListener('fetch', (event) => {
       return networkResponse;
     }).catch(() => {
       // ignoreSearch: a cached './js/app.js' (older SW) still answers a
-      // './js/app.js?v=17' request if the versioned entry is missing.
+      // './js/app.js?v=18' request if the versioned entry is missing.
       return caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
         if (cachedResponse) return cachedResponse;
         if (event.request.mode === 'navigate') {

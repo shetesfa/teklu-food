@@ -894,9 +894,9 @@ const DB = {
     return cards.find((c) => c.qr_token_hash && c.qr_token_hash === h) || null;
   },
 
-  // መሸጎጫው ከ72 ሰዓት በላይ ከቆየ offline አጠቃቀም ይቆማል (online sync ያድሰዋል)
+  // መሸጎጫው ከ21 ቀን በላይ ከቆየ offline አጠቃቀም ይቆማል (online sync ያድሰዋል)
   _prepaidCacheExpired(card) {
-    return !card || !card.cached_at || (Date.now() - card.cached_at) > 72 * 3600 * 1000;
+    return !card || !card.cached_at || (Date.now() - card.cached_at) > 21 * 24 * 3600 * 1000;
   },
 
   async clearPrepaidCardsCache() {
@@ -946,7 +946,7 @@ const DB = {
       return { ok: false, blocked: true, error: 'ይህ ካርድ አገልግሎት ላይ አይደለም።' };
     }
     if (this._prepaidCacheExpired(card)) {
-      return { ok: false, blocked: false, error: 'የካርድ መሸጎጫው ጊዜው አልቋል (72 ሰዓት)፤ አንድ ጊዜ ኢንተርኔት ሲኖር ይግቡ' };
+      return { ok: false, blocked: false, error: 'የካርድ መሸጎጫው ጊዜው አልቋል (21 ቀን)፤ አንድ ጊዜ ኢንተርኔት ሲኖር ይግቡ' };
     }
     if (card.needs_online_activation || !card.pin_offline_hash) {
       return {

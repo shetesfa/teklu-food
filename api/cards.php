@@ -103,7 +103,7 @@ if ($action === 'offline_cache') {
     send_success('የካርድ መሸጎጫ', [
         'cards' => $cards,
         'server_time' => date('Y-m-d H:i:s'),
-        'cache_ttl_hours' => 72,
+        'cache_ttl_hours' => 504,
     ]);
 }
 
