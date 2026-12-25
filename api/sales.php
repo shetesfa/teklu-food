@@ -17,94 +17,15 @@ $user = get_authenticated_user();
 $pdo = get_db_connection();
 $action = $_GET['action'] ?? 'list';
 
-// 1. የሽያጮች ዝርዝር
-if ($action === 'list') {
-    $date = $_GET['date'] ?? null;
-    $start_date = $_GET['start_date'] ?? null;
-    $end_date = $_GET['end_date'] ?? null;
-
-    $sql = "
-        SELECT 
-            s.*,
-            c.name as customer_name,
-            u.full_name as seller_name
-        FROM sales s
-        LEFT JOIN contacts c ON s.customer_id = c.id
-        JOIN users u ON s.created_by = u.id
-        WHERE 1=1
-    ";
-    $params = [];
-
-    if ($date) {
-        $sql .= " AND DATE(s.sale_date) = :d";
-        $params[':d'] = $date;
-    } elseif ($start_date && $end_date) {
-        $sql .= " AND DATE(s.sale_date) BETWEEN :sd AND :ed";
-        $params[':sd'] = $start_date;
-        $params[':ed'] = $end_date;
-    }
-
-    $sql .= " ORDER BY s.sale_date DESC, s.id DESC LIMIT 100";
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute($params);
-    $sales = $stmt->fetchAll();
-
-    // እቃዎች
-    $saleIds = array_column($sales, 'id');
-    $itemsBySale = [];
-    $paysByRef = [];
-
-    if (!empty($saleIds)) {
-        $placeholders = implode(',', array_fill(0, count($saleIds), '?'));
-        $stmtItems = $pdo->prepare("
-            SELECT si.*, pr.name_am as product_name_am, pr.name_en as product_name_en, pr.unit
-            FROM sale_items si
-            JOIN products pr ON si.product_id = pr.id
-            WHERE si.sale_id IN ($placeholders)
-        ");
-        $stmtItems->execute($saleIds);
-        foreach ($stmtItems->fetchAll() as $it) {
-            $it['quantity'] = (float)$it['quantity'];
-            $it['unit_price'] = (float)$it['unit_price'];
-            $it['total_price'] = (float)$it['total_price'];
-            $it['unit_cost'] = (float)$it['unit_cost'];
-            $itemsBySale[$it['sale_id']][] = $it;
-        }
-
-        // ክፍያዎች
-        $uuids = array_column($sales, 'uuid');
-        $uuidPlaceholders = implode(',', array_fill(0, count($uuids), '?'));
-        $stmtPay = $pdo->prepare("
-            SELECT p.*, fa.code as account_code, fa.name_am as account_name_am
-            FROM payments p
-            JOIN financial_accounts fa ON p.account_id = fa.id
-            WHERE p.reference_id IN ($uuidPlaceholders)
-        ");
-        $stmtPay->execute($uuids);
-        foreach ($stmtPay->fetchAll() as $py) {
-            $py['amount'] = (float)$py['amount'];
-            $paysByRef[$py['reference_id']][] = $py;
-        }
-    }
-
-    foreach ($sales as &$s) {
-        $s['subtotal'] = (float)$s['subtotal'];
-        $s['discount'] = (float)$s['discount'];
-        $s['grand_total'] = (float)$s['grand_total'];
-        $s['items'] = $itemsBySale[$s['id']] ?? [];
-        $s['payments'] = $paysByRef[$s['uuid']] ?? [];
-    }
-
-    send_success('የሽያጮች ዝርዝር', ['sales' => $sales]);
-}
 
 // 2. አዲስ ሽያጭ መመዝገብ (Process POS Sale)
 if ($action === 'create') {
     $data = get_request_data();
     $uuid = $data['uuid'] ?? ('sal-' . bin2hex(random_bytes(8)));
     $customer_id = !empty($data['customer_id']) ? (int)$data['customer_id'] : null;
-    $sale_date = $data['sale_date'] ?? date('Y-m-d H:i:s');
-    assert_day_not_closed($pdo, $sale_date);
+    // የሽያጭ ቀን ሁልጊዜ የሰርቨር ሰዓት ነው — የደንበኛ sale_date ቢታመን የተዘጋ
+    // ቀንን በማለፍ የድሮ ቀን ሂሳብ መቀየር ይቻላል (SEC-5)።
+    $sale_date = date('Y-m-d H:i:s');
     $discount = max(0.0, round((float)($data['discount'] ?? 0.0), 2));
     $items = $data['items'] ?? [];
     $payments = $data['payments'] ?? []; // [{'account_id': 1, 'amount': 250}, ...]
@@ -240,7 +161,7 @@ if ($action === 'create') {
             }
             $seenCards[$pcId] = true;
             $cardSum += $pcAmt;
-            $cardParts[] = ['card_id' => $pcId, 'pin' => $pcPin, 'amount' => $pcAmt];
+            $cardParts[] = ['card_id' => $pcId, 'pin' => $pcPin, 'amount' => $pcAmt, 'qr_token' => trim((string)($part['card_qr_token'] ?? ''))];
         }
         if (abs(($cardSum + $total_paid) - $grand_total) > 0.005) {
             send_error('የካርድ እና የጥሬ/ባንክ ክፍያዎች ድምር ከጠቅላላ ድምር ጋር እኩል መሆን አለበት');
@@ -267,59 +188,116 @@ if ($action === 'create') {
     $cardId = !empty($data['card_id']) ? (int)$data['card_id'] : 0;
     $cardPin = trim((string)($data['card_pin'] ?? ''));
 
+    // የካርድ ክፍያ ዝርዝር አንድ ላይ: አንድ ካርድ (prepaid) ወይም የተከፋፈለ (split)
+    $cardChecks = []; // [{card_id, pin, amount, qr_token}]
     if ($payment_method === 'prepaid_card') {
         if ($cardId <= 0 || $cardPin === '') {
             send_error('በቅድመ-ክፍያ ካርድ ለመክፈል ካርድ እና PIN ያስገቡ');
         }
+        $cardChecks[] = ['card_id' => $cardId, 'pin' => $cardPin, 'amount' => $grand_total, 'qr_token' => trim((string)($data['card_qr_token'] ?? ''))];
+    }
+    foreach ($cardParts as $part) {
+        $cardChecks[] = $part;
+    }
+    foreach ($cardChecks as &$cc) {
         $stmtC = $pdo->prepare("SELECT * FROM customer_cards WHERE id = :id LIMIT 1");
-        $stmtC->execute([':id' => $cardId]);
-        $prepaidCard = $stmtC->fetch();
-        if (!$prepaidCard) {
+        $stmtC->execute([':id' => $cc['card_id']]);
+        $cc['card'] = $stmtC->fetch();
+        if (!$cc['card']) {
             send_error('የደንበኛ ካርድ አልተገኘም', 404);
         }
-        // PIN ማረጋገጥ (10 ጊዜ ከተሳሳተ ካርዱ ከዚህ Transaction ውጭ በራስ-ሰር ይታገዳል)
-        $pinCheck = verify_card_pin_and_track($pdo, $prepaidCard, $cardPin, $user['id']);
-        if (!$pinCheck['ok']) {
-            send_error($pinCheck['error'], $pinCheck['blocked'] ? 403 : 422);
-        }
-
-        $customer_id = (int)$prepaidCard['customer_id'];
-        $payment_status = 'paid';
-        $unpaid_balance = 0.0;
-        $total_paid = $grand_total;
-        $payments = []; // ገንዘቡ አስቀድሞ በTop-up ጊዜ ወደ ፋይናንስ አካውንት ገብቷል
     }
+    unset($cc);
 
-    // የተከፋፈለ ክፍያ: ሁሉንም ካርዶች እና PIN አስቀድሞ ማረጋገጥ (አንዱ ከተሳሳተ ምንም አይቀነስም)
-    $splitCards = [];
-    if (!empty($cardParts)) {
-        foreach ($cardParts as $part) {
-            $stmtC = $pdo->prepare("SELECT * FROM customer_cards WHERE id = :id LIMIT 1");
-            $stmtC->execute([':id' => $part['card_id']]);
-            $cRow = $stmtC->fetch();
-            if (!$cRow) {
-                send_error('የደንበኛ ካርድ አልተገኘም', 404);
-            }
-            $chk = verify_card_pin_and_track($pdo, $cRow, $part['pin'], $user['id']);
-            if (!$chk['ok']) {
-                send_error('ካርድ ' . $cRow['card_number'] . ': ' . $chk['error'], $chk['blocked'] ? 403 : 422);
-            }
-            $splitCards[] = ['card' => $cRow, 'amount' => $part['amount']];
-        }
-        // ድንገተኛ መቆለፊያ (deadlock) ለመከላከል ሁልጊዜ በካርድ መታወቂያ ቅደም ተከተል
-        usort($splitCards, fn($a, $b) => (int)$a['card']['id'] <=> (int)$b['card']['id']);
-        $customer_id = (int)$splitCards[0]['card']['customer_id'];
-    }
-
-    // አይደምፖተንሲ ምርመራ
-    $stmtCheck = $pdo->prepare("SELECT id, receipt_number FROM sales WHERE uuid = :uuid");
+    // አይደምፖተንሲ መጀመሪያ: ቀድሞ የተመዘገበ ሽያጭ ድግግሞሽ (retry) የተዘጋ ቀን
+    // ቢሆንም መልሱን ያገኛል፤ ግን PIN (እና split ከሆነ QR token) መረጋገጥ አለበት —
+    // የተሳሳተ PIN እንደ አዲስ ሙከራ ይቆጠራል (PIN oracle እንዳይሆን, SEC-6/7)።
+    // ትክክለኛ retry ተመሳሳይ PIN ስለሚልክ ምንም አይቆጠርበትም።
+    $stmtCheck = $pdo->prepare("SELECT id, receipt_number, grand_total FROM sales WHERE uuid = :uuid");
     $stmtCheck->execute([':uuid' => $uuid]);
     if ($existing = $stmtCheck->fetch()) {
+        $fpOk = abs((float)$existing['grand_total'] - $grand_total) <= 0.005;
+        if ($fpOk && !empty($cardChecks)) {
+            $stmtTx = $pdo->prepare("SELECT card_id, amount FROM card_transactions WHERE sale_id = :sid AND tx_type = 'purchase'");
+            $stmtTx->execute([':sid' => $existing['id']]);
+            $stored = [];
+            foreach ($stmtTx->fetchAll() as $tx) $stored[(int)$tx['card_id']] = (float)$tx['amount'];
+            if (count($stored) !== count($cardChecks)) $fpOk = false;
+            foreach ($cardChecks as $cc) {
+                if (!isset($stored[$cc['card_id']]) || abs($stored[$cc['card_id']] - $cc['amount']) > 0.005) $fpOk = false;
+            }
+        }
+        if (!$fpOk) {
+            send_error('ይህ የሽያጭ መለያ (uuid) ለሌላ ሽያጭ ተጠቅሟል', 409);
+        }
+        $wrong = [];
+        foreach ($cardChecks as $cc) {
+            if (!empty($cardParts) && !hash_equals((string)$cc['card']['qr_token'], (string)$cc['qr_token'])) {
+                send_error('ካርዱን እንደገና ይቃኙ (QR token አልተረጋገጠም)', 403);
+            }
+            if (!verify_card_pin_only($cc['card'], $cc['pin'])) $wrong[] = $cc;
+        }
+        foreach ($wrong as $cc) {
+            record_failed_pin_attempt($pdo, $cc['card'], $user['id']);
+        }
+        if (!empty($wrong)) {
+            send_error('የተሳሳተ PIN', 422);
+        }
         send_success('ይህ ሽያጭ ቀድሞ ተመዝግቧል (Idempotent)', [
             'sale_id'        => $existing['id'],
             'receipt_number' => $existing['receipt_number'],
             'uuid'           => $uuid
         ]);
+    }
+
+    // አዲስ ሽያጭ: የተዘጋ ቀን ፍተሻ (የሰርቨር ቀን) ከPIN መቁጠር በፊት
+    assert_day_not_closed($pdo, $sale_date);
+
+    if (!empty($cardChecks)) {
+        // split: እያንዳንዱ ካርድ በQR መቃኘት አለበት (token ማረጋገጫ)
+        if (!empty($cardParts)) {
+            foreach ($cardChecks as $cc) {
+                if (!hash_equals((string)$cc['card']['qr_token'], (string)$cc['qr_token'])) {
+                    send_error('ካርድ ' . $cc['card']['card_number'] . ': እባክዎ ካርዱን ይቃኙ (QR token አልተረጋገጠም)', 403);
+                }
+            }
+        }
+        // ሁሉንም PIN መጀመሪያ verify-only፤ አንዱ ከተሳሳተ የተሳሳተው ብቻ ይቆጠራል፣
+        // ትክክለኞቹ counter አይነካም፣ ምንም ገንዘብ አይቀነስም።
+        $wrong = [];
+        foreach ($cardChecks as $cc) {
+            if ($cc['card']['status'] !== 'active') {
+                send_error('ካርድ ' . $cc['card']['card_number'] . ' ታግዷል ወይም አይሰራም', 403);
+            }
+            if (!verify_card_pin_only($cc['card'], $cc['pin'])) $wrong[] = $cc;
+        }
+        if (!empty($wrong)) {
+            $last = null;
+            foreach ($wrong as $cc) {
+                $last = record_failed_pin_attempt($pdo, $cc['card'], $user['id']);
+            }
+            send_error('ካርድ ' . $wrong[0]['card']['card_number'] . ': ' . ($last['error'] ?? 'የተሳሳተ PIN'), !empty($last['blocked']) ? 403 : 422);
+        }
+        // ሁሉም ትክክል: counter reset + offline hash upgrade
+        foreach ($cardChecks as $cc) {
+            verify_card_pin_and_track($pdo, $cc['card'], $cc['pin'], $user['id']);
+        }
+    }
+
+    $splitCards = [];
+    if ($payment_method === 'prepaid_card') {
+        $prepaidCard = $cardChecks[0]['card'];
+        $customer_id = (int)$prepaidCard['customer_id'];
+        $payment_status = 'paid';
+        $unpaid_balance = 0.0;
+        $total_paid = $grand_total;
+        $payments = []; // ገንዘቡ አስቀድሞ በTop-up ጊዜ ወደ ፋይናንስ አካውንት ገብቷል
+    } elseif (!empty($cardParts)) {
+        foreach ($cardChecks as $cc) {
+            $splitCards[] = ['card' => $cc['card'], 'amount' => $cc['amount']];
+        }
+        usort($splitCards, fn($a, $b) => (int)$a['card']['id'] <=> (int)$b['card']['id']);
+        $customer_id = (int)$splitCards[0]['card']['customer_id'];
     }
 
     $receipt_number = 'REC-' . date('Ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));

@@ -22,9 +22,6 @@ const I18N = {
       // ዋና ዳሰሳ (Navigation)
       navDashboard: 'ዳሽቦርድ',
       navSales: 'ሽያጭ (POS)',
-      navReceiving: 'እቃ መረከቢያ',
-      navFoodRecipe: 'የምግብ ማገናኛ',
-      navFoodRecipeShort: 'ማገናኛ',
       navStock: 'የመጋዘን ዝርዝር እና ዋጋ',
       navWithdrawals: 'ገንዘብ መውጣት',
       navExpenses: 'ወጪዎች',
@@ -187,9 +184,6 @@ const I18N = {
       // Navigation
       navDashboard: 'Dashboard',
       navSales: 'Sales (POS)',
-      navReceiving: 'Receiving',
-      navFoodRecipe: 'Food Connector',
-      navFoodRecipeShort: 'Connector',
       navStock: 'Inventory',
       navWithdrawals: 'Withdrawals',
       navExpenses: 'Expenses',

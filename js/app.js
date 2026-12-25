@@ -9,7 +9,6 @@ let globalCategories = [];
 let globalAccounts = [];
 let globalSuppliers = [];
 let globalCustomers = [];
-let globalFoodRecipes = [];
 
 // prod-v12: የሽያጭ ምርት (sale) እና የግብዓት ጥሬ እቃ (ingredient) መለያየት
 let stockKindTab = 'sale';
@@ -29,11 +28,8 @@ function isStockTracked(p) {
 function isRecipeDish(p) {
   if (!p) return false;
   if (parseInt(p.category_id, 10) === 4) return true;
-  if (parseInt(p.has_recipe, 10) === 1) return true;
-  // offline/cached ረድፎች has_recipe ላይኖራቸው ይችላል — ከሬሲፒ ዝርዝሩ አረጋግጥ
-  return (globalFoodRecipes || []).some((f) => parseInt(f.id, 10) === parseInt(p.id, 10) && (f.ingredients || []).length > 0);
+  return parseInt(p.has_recipe, 10) === 1;
 }
-let globalAvailableIngredients = []; // from recipes.php list (raw materials + current stock)
 let globalExpenseCategories = []; // from expenses.php list (type='expense')
 let productsLoadError = false; // products.php list failed — lists show an error, not a fake "0"
 let initialDataLoading = true; // true until the first loadInitialData() finishes
@@ -146,11 +142,11 @@ function initAppLayout() {
     const isAdmin = isSuperAdmin || role === 'admin';
     const isAdminWorker = isAdmin || role === 'admin_worker';
     const hideEl = (id) => { const el = document.getElementById(id); if (el) el.style.display = 'none'; };
-    // አስተዳዳሪ (Admin + Super Admin) ብቻ የሚያዩአቸው ገጾች እና ቁልፎች (worker: POS + ምግብ መመዝገብ + እቃ መረከቢያ + ክምችት ማየት ብቻ)
+    // አስተዳዳሪ (Admin + Super Admin) ብቻ የሚያዩአቸው ገጾች እና ቁልፎች (worker: POS + ምርት መጨመር + ካርድ + ሪፖርት + መዝጊያ)
     if (!isAdmin) {
       [
         'btn-users-management', 'sidebar-users', 'sidebar-audit-log', 'btn-audit-log-menu',
-        'btn-reports-menu', 'btn-closing-menu', 'btn-history-menu', 'btn-edit-history-menu',
+        'btn-history-menu', 'btn-edit-history-menu',
         'btn-cash-withdrawal-menu', 'btn-expenses-menu', 'btn-suppliers-menu'
       ].forEach(hideEl);
       // ዳሽቦርድ፣ ወጪ፣ ገንዘብ ማውጣት፣ አቅራቢዎች፣ ታሪክ ከsidebar/bottom-nav ለworker መደበቅ
@@ -186,15 +182,21 @@ function initAppLayout() {
   const hashPage = (window.location.hash || '').replace(/^#/, '');
   let savedPage = '';
   try { savedPage = sessionStorage.getItem('teklu_active_page') || ''; } catch (e) {}
+  if (REMOVED_PAGES.includes(hashPage)) {
+    switchPage(hashPage, null, { replace: true }); // ወደ Dashboard/POS ይመለሳል
+  } else if (SUB_MODULES.includes(hashPage)) {
+    showSubModule(hashPage, { replace: true });
+  } else {
   let restorePage = isRestorablePage(hashPage) ? hashPage
     : (isRestorablePage(savedPage) ? savedPage : '');
   if (restorePage === 'page-supplier-details') restorePage = 'page-suppliers';
   if (restorePage && restorePage !== 'page-dashboard') {
-    switchPage(restorePage);
+    switchPage(restorePage, null, { replace: true });
   } else if (roleDefaultPage === 'page-dashboard') {
     loadDashboard('today');
   } else {
-    switchPage('page-pos');
+    switchPage('page-pos', null, { replace: true });
+  }
   }
 }
 
@@ -215,11 +217,10 @@ async function loadInitialData() {
     DB.getLocalContacts('supplier'),
     DB.getLocalContacts('customer'),
     DB.getLocalAccounts(),
-    DB.getLocalRecipes(),
     DB.getLocalExpenseCategories()
   ]);
   const localValue = (i) => (localResults[i] && localResults[i].status === 'fulfilled' ? localResults[i].value : null);
-  const [localProds, localCats, localSups, localCusts, localAccs, localRecs, localExpCats] = [0, 1, 2, 3, 4, 5, 6].map(localValue);
+  const [localProds, localCats, localSups, localCusts, localAccs, localExpCats] = [0, 1, 2, 3, 4, 5].map(localValue);
 
   if (localProds && localProds.length > 0) {
     globalProducts = localProds;
@@ -232,7 +233,6 @@ async function loadInitialData() {
   }
   if (localSups && localSups.length > 0) {
     globalSuppliers = localSups;
-    populateSupplierDropdowns();
   }
   if (localCusts && localCusts.length > 0) {
     globalCustomers = localCusts;
@@ -245,22 +245,17 @@ async function loadInitialData() {
     globalExpenseCategories = localExpCats;
     populateExpenseDropdowns();
   }
-  if (localRecs && localRecs.length > 0) {
-    globalFoodRecipes = localRecs;
-    if (!initialServerSyncPending) renderFoodRecipes(globalFoodRecipes);
-  }
 
   // 2. ኦንላይን ከሆንን ከሰርቨር API አዲሱን ዳታ ማምጣት እና ማደስ
-  // All 6 fetches run IN PARALLEL (they were sequential: ~10s before lists
+  // All 5 fetches run IN PARALLEL (they were sequential: ~10s before lists
   // populated) and each is isolated, so one failing endpoint can no longer
   // stop the others. Cache writes are fire-and-forget, not awaited before rendering.
   if (API.isOnline) {
-    const [prodRes, supRes, custRes, accRes, recRes, expRes] = await Promise.allSettled([
+    const [prodRes, supRes, custRes, accRes, expRes] = await Promise.allSettled([
       API.request('products.php?action=list'),
       API.request('contacts.php?action=list&type=supplier'),
       API.request('contacts.php?action=list&type=customer'),
       API.request('withdrawals.php?action=list'),
-      API.request('recipes.php?action=list'),
       API.request('expenses.php?action=list')
     ]).then((results) => results.map((r) => (r.status === 'fulfilled' ? r.value : null)));
 
@@ -291,8 +286,7 @@ async function loadInitialData() {
     if (ok(supRes)) {
       globalSuppliers = supRes.data.contacts || [];
       DB.cacheContacts(globalSuppliers).catch(() => {});
-      populateSupplierDropdowns();
-    }
+      }
 
     // ደንበኞች
     if (ok(custRes)) {
@@ -305,19 +299,6 @@ async function loadInitialData() {
       globalAccounts = accRes.data.accounts || [];
       DB.cacheAccounts(globalAccounts).catch(() => {});
       populateAccountDropdowns();
-    }
-
-    // ሬሲፒዎች
-    if (ok(recRes)) {
-      globalFoodRecipes = recRes.data.foods || [];
-      globalAvailableIngredients = recRes.data.available_ingredients || [];
-      DB.cacheRecipes(globalFoodRecipes).catch(() => {});
-      // Boot-time fetch is the first post-sync server list: prune any
-      // offline food whose UUID is now on the server (loadFoodRecipes
-      // does the same on page visits — without this the ghost survived
-      // a reload because nothing pruned here).
-      DB.pruneLocalRecipes(globalFoodRecipes).catch(() => {});
-      renderFoodRecipes(globalFoodRecipes);
     }
 
     // የወጪ ምድቦች — በ boot ጊዜ ማሞቅ: ምድቦቹ የሚመጡት ከ
@@ -354,10 +335,37 @@ function isPageAllowedForRole(pageId) {
   return role === 'super_admin' || role === 'admin';
 }
 
-// ቀላል አሰራር: ከምናሌ የተወገዱ ገጾች (ዳታቸው በዳታቤዝ ይቆያል)
-const REMOVED_PAGES = ['page-receiving', 'page-recipes'];
+// ቀላል አሰራር: የተሰረዙ ገጾች (ዳታቸው በዳታቤዝ ይቆያል) — hash ቢጠራ ወደ Dashboard/POS
+const REMOVED_PAGES = ['page-receiving', 'page-recipes', 'page-produce', 'page-ingredients'];
+// በ"ተጨማሪ" ውስጥ ያሉ ንዑስ ሞጁሎች — የራሳቸው hash አላቸው (back button ይሠራል)
+const SUB_MODULES = ['sub-reports', 'sub-closing', 'sub-backup', 'sub-sync-conflicts'];
+let _navFromHash = false;
 
-function switchPage(pageId, btnEl) {
+function navSetHash(id, replace) {
+  if (window.location.hash === '#' + id) return;
+  try {
+    if (replace || _navFromHash) history.replaceState(null, '', '#' + id);
+    else history.pushState(null, '', '#' + id);
+  } catch (e) {}
+}
+
+// የስልክ back/forward button እና በእጅ hash መቀየር ገጹን ይቀይራል
+window.addEventListener('hashchange', () => {
+  const id = (window.location.hash || '').replace(/^#/, '');
+  if (!id) return;
+  _navFromHash = true;
+  try {
+    if (REMOVED_PAGES.includes(id)) switchPage(id);
+    else if (SUB_MODULES.includes(id)) showSubModule(id);
+    else if (document.getElementById(id)?.classList.contains('page')) {
+      hideSubModules(true);
+      switchPage(id);
+    }
+  } finally { _navFromHash = false; }
+});
+
+function switchPage(pageId, btnEl, opts) {
+  const replace = !!(opts && opts.replace);
   if (REMOVED_PAGES.includes(pageId)) {
     pageId = ['super_admin', 'admin'].includes(currentRole()) ? 'page-dashboard' : 'page-pos';
     btnEl = null;
@@ -378,9 +386,7 @@ function switchPage(pageId, btnEl) {
     target.classList.add('active');
     window.scrollTo({ top: 0, behavior: 'smooth' });
     try { sessionStorage.setItem('teklu_active_page', pageId); } catch (e) {}
-    if (window.location.hash !== '#' + pageId) {
-      try { history.replaceState(null, '', '#' + pageId); } catch (e) {}
-    }
+    navSetHash(pageId, replace);
   }
 
   // የታችኛው እና የጎን አሰሳ አዝራሮችን ማመሳሰል
@@ -397,11 +403,9 @@ function switchPage(pageId, btnEl) {
   if (pageId === 'page-dashboard') loadDashboard('today');
   else if (pageId === 'page-pos') refreshPosProducts();
   else if (pageId === 'page-prepaid-cards') { if (typeof loadPrepaidCardsPage === 'function') loadPrepaidCardsPage(); }
-  else if (pageId === 'page-receiving') { loadReceivingData(); if (typeof initQuickReceive === 'function') initQuickReceive(); }
   else if (pageId === 'page-users') loadUsers();
   else if (pageId === 'page-edit-history') { if (typeof loadEditsPage === 'function') loadEditsPage(); }
   else if (pageId === 'page-history') loadHistoryPage();
-  else if (pageId === 'page-recipes') loadFoodRecipes();
   else if (pageId === 'page-stock') renderStockTable();
   else if (pageId === 'page-withdrawals') loadWithdrawals();
   else if (pageId === 'page-expenses') loadExpenses();
@@ -624,7 +628,8 @@ function renderPosProducts() {
     if ((parseFloat(p.selling_price) || 0) <= 0) return false;
 
     if (posCurrentCategory === 'all') return true;
-    if (posCurrentCategory === 'food') return isRecipeDish(p);
+    // ምግቦች = ምድብ 4 ብቻ (ሬሲፒ ያለው መጠጥ ለምሳሌ ቡና ወደ ምግቦች አይገባም)
+    if (posCurrentCategory === 'food') return parseInt(p.category_id, 10) === 4;
     if (posCurrentCategory === 'packaged') return p.category_id === 2;
     if (posCurrentCategory === 'beverage') return p.category_id === 3;
     return true;
@@ -931,7 +936,7 @@ async function submitSale() {
     } else {
       if (res.offline) {
         // ከመስመር ውጭ IndexedDB ውስጥ ክምችት መቀነስ፣ ደረሰኝ ማዘጋጀት እና ወረፋ መያዝ
-        const offlineSale = await DB.applyOfflineSale(payload, globalFoodRecipes);
+        const offlineSale = await DB.applyOfflineSale(payload, []);
         API.updateStatusBadge();
         // No blocking alert(): a stuck alert parks the main thread
         // (and headless/automation flows); show the message in-page.
@@ -1023,7 +1028,7 @@ async function executePrepaidSaleWithPin(pin) {
       return { ok: false, blocked: pinCheck.blocked, error: pinCheck.error };
     }
 
-    const offlineSale = await DB.applyOfflinePrepaidSale(payload, globalFoodRecipes, card.id);
+    const offlineSale = await DB.applyOfflinePrepaidSale(payload, [], card.id);
     API.updateStatusBadge();
     showPosStatus(`ኢንተርኔት የለም፤ በቅድመ-ክፍያ ካርድ ተከፍሏል (ቀሪ: ${offlineSale.card_balance_after.toFixed(2)} ETB)። ኢንተርኔት ሲመጣ ይመሳሰላል።`, false);
     showReceipt(offlineSale, globalCart);
@@ -1101,306 +1106,6 @@ function showReceipt(saleData, cartItems) {
   openModal('modal-receipt');
 }
 
-// =========================================================================
-// 7. እቃ መረከቢያ (Goods Receiving Controller - Offline-First Cache & Sync)
-// =========================================================================
-let _recAll = [];
-let _recPreset = 'all';
-
-async function loadReceivingData() {
-  const localList = await DB.getLocalPurchases();
-  if (localList && localList.length > 0) { _recAll = localList; refreshRecSuppliers(); renderReceivingList(); }
-  else { renderReceivingList(); }
-
-  if (API.isOnline) {
-    try {
-      const res = await API.request('purchases.php?action=list');
-      if (res.success) {
-        _recAll = res.data.purchases || [];
-        await DB.cachePurchases(_recAll);
-        refreshRecSuppliers();
-        renderReceivingList();
-      }
-    } catch (e) {
-      console.error('Receiving list error:', e);
-    }
-  }
-}
-
-function refreshRecSuppliers() {
-  const sel = document.getElementById('rec-filter-supplier');
-  if (!sel) return;
-  const cur = sel.value;
-  const names = [...new Set(_recAll.map((p) => p.supplier_name || 'ተራ አቅራቢ'))].sort();
-  sel.innerHTML = '<option value="">ሁሉም አቅራቢዎች</option>' + names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
-  sel.value = names.includes(cur) ? cur : '';
-}
-
-function setRecPreset(p, btn) {
-  _recPreset = p;
-  document.querySelectorAll('#rec-presets .btn').forEach((b) => b.classList.toggle('active', b.dataset.p === p));
-  renderReceivingList();
-}
-
-function _recInPreset(dateStr) {
-  if (_recPreset === 'all') return true;
-  const today = localNow().slice(0, 10);
-  const d = String(dateStr || '').slice(0, 10);
-  if (_recPreset === 'today') return d === today;
-  const t = new Date(today + 'T00:00:00');
-  if (_recPreset === 'week') { const dow = (t.getDay() + 6) % 7; t.setDate(t.getDate() - dow); return d >= localDayStr(t); }
-  if (_recPreset === 'month') return d >= today.slice(0, 8) + '01';
-  return true;
-}
-function localDayStr(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-
-function renderReceivingList() {
-  const container = document.getElementById('receiving-list-container');
-  const countBadge = document.getElementById('receiving-count-badge');
-  if (!container) return;
-  const q = (document.getElementById('rec-search')?.value || '').trim().toLowerCase();
-  const sup = document.getElementById('rec-filter-supplier')?.value || '';
-  const st = document.getElementById('rec-filter-status')?.value || '';
-
-  const purchases = _recAll.filter((p) => {
-    if (!_recInPreset(p.purchase_date)) return false;
-    if (sup && (p.supplier_name || 'ተራ አቅራቢ') !== sup) return false;
-    if (st && p.payment_status !== st) return false;
-    if (q) {
-      const hay = ((p.supplier_name || '') + ' ' + (p.notes || '') + ' ' + (p.items || []).map((i) => i.product_name_am || '').join(' ')).toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
-
-  // ማጠቃለያ
-  const tot = purchases.reduce((a, p) => ({ g: a.g + (+p.grand_total || 0), paid: a.paid + (+p.paid_amount || 0), un: a.un + (+p.unpaid_balance || 0) }), { g: 0, paid: 0, un: 0 });
-  const sumEl = document.getElementById('rec-summary');
-  if (sumEl) {
-    sumEl.innerHTML = `
-      <div class="stat-box"><div class="stat-label">ርክክቦች</div><div class="stat-value">${purchases.length}</div></div>
-      <div class="stat-box highlight"><div class="stat-label">ጠቅላላ ግዢ</div><div class="stat-value primary">${formatMoney(tot.g)}</div></div>
-      <div class="stat-box"><div class="stat-label">የተከፈለ</div><div class="stat-value">${formatMoney(tot.paid)}</div></div>
-      <div class="stat-box ${tot.un > 0 ? 'danger-highlight' : ''}"><div class="stat-label">ያልተከፈለ ዕዳ</div><div class="stat-value ${tot.un > 0 ? 'danger' : ''}">${formatMoney(tot.un)}</div></div>`;
-  }
-  countBadge.textContent = `${purchases.length} ርክክቦች`;
-
-  if (purchases.length === 0) {
-    container.innerHTML = `<div class="hist-empty">📦<br>ምንም የእቃ ርክክብ አልተገኘም<br><small>ማጣሪያውን ይቀይሩ ወይም "+ አዲስ ርክክብ" ይጫኑ</small></div>`;
-    return;
-  }
-
-  container.innerHTML = purchases.map((p) => {
-    const statusClass = p.payment_status === 'paid' ? 'paid' : (p.payment_status === 'partial' ? 'partial' : 'credit');
-    const statusLabel = p.payment_status === 'paid' ? 'ሙሉ ተከፍሏል' : (p.payment_status === 'partial' ? 'በከፊል' : 'ያልተከፈለ');
-    const total = +p.grand_total || 0;
-    const pct = total > 0 ? Math.min(100, Math.round(((+p.paid_amount || 0) / total) * 100)) : 100;
-    const chips = (p.items || []).map((it) => `<span class="rec-chip">${escapeHtml(it.product_name_am || '')} · ${it.quantity} ${escapeHtml(it.unit || it.product_unit || '')}</span>`).join('');
-    const name = p.supplier_name || 'ተራ አቅራቢ';
-    return `
-      <div class="rec-card">
-        <div class="rec-card-top">
-          <div class="rec-avatar">${escapeHtml(name.trim().charAt(0).toUpperCase())}</div>
-          <div class="rec-card-main">
-            <div class="rec-card-name">${escapeHtml(name)}</div>
-            <div class="rec-card-date">${escapeHtml(String(p.purchase_date || '').slice(0, 16))}${p.receiver_name ? ' · ' + escapeHtml(p.receiver_name) : ''}</div>
-          </div>
-          <div class="rec-card-amt">${formatMoney(total)}<span class="badge-tag ${statusClass}">${statusLabel}</span></div>
-        </div>
-        <div class="rec-chips">${chips || '<span class="rec-chip">እቃዎች</span>'}</div>
-        <div class="rec-bar"><div style="width:${pct}%"></div></div>
-        <div class="rec-card-foot">
-          <span>የተከፈለ <strong>${formatMoney(p.paid_amount)}</strong></span>
-          ${p.unpaid_balance > 0 ? `<span style="color:var(--danger); font-weight:700;">ዕዳ ${formatMoney(p.unpaid_balance)}</span>` : '<span style="color:var(--primary);">✔ ዕዳ የለም</span>'}
-        </div>
-        ${p.notes ? `<div class="rec-note">📝 ${escapeHtml(p.notes)}</div>` : ''}
-      </div>`;
-  }).join('');
-}
-
-function resetReceiveForm() {
-  document.getElementById('rec-items-container').innerHTML = '';
-  ['rec-paid-amount', 'rec-notes', 'rec-new-sup-name', 'rec-new-sup-phone', 'rec-new-sup-address'].forEach((id) => {
-    const el = document.getElementById(id); if (el) el.value = id === 'rec-paid-amount' ? '0' : '';
-  });
-  const sel = document.getElementById('rec-supplier-select'); if (sel) sel.value = '';
-  toggleNewSupplierInputs();
-  calculateReceivingTotals();
-}
-
-function openReceiveModal() {
-  if (!document.querySelector('#rec-items-container > div')) addReceivingItemRow();
-  openModal('modal-receive-goods');
-}
-
-function addReceivingItemRow() {
-  const container = document.getElementById('rec-items-container');
-  const rowId = 'rec-row-' + Date.now();
-
-  let prodOptions = '<option value="">-- ምርት ይምረጡ --</option>';
-  globalProducts.forEach((p) => {
-    prodOptions += `<option value="${p.id}" data-cost="${p.purchase_cost}" data-unit="${p.unit}">${escapeHtml(p.name_am)} (${escapeHtml(p.name_en)})</option>`;
-  });
-
-  const rowHtml = `
-    <div id="${rowId}" class="rec-item">
-      <select class="form-control rec-item-prod" onchange="handleReceivingProductChange(this)" required>
-        ${prodOptions}
-      </select>
-      <div class="rec-item-nums">
-        <label>መጠን<input type="number" class="form-control rec-item-qty" placeholder="0" step="0.01" min="0" inputmode="decimal" oninput="calculateReceivingTotals()" required></label>
-        <label>የአንዱ ዋጋ<input type="number" class="form-control rec-item-cost" placeholder="0.00" step="0.01" min="0" inputmode="decimal" oninput="calculateReceivingTotals()" required></label>
-        <div class="rec-item-line"><span>ድምር</span><strong class="rec-line-total">0.00 ETB</strong></div>
-        <button type="button" class="rec-item-del" title="ሰርዝ" onclick="removeReceivingItemRow('${rowId}')">🗑</button>
-      </div>
-    </div>
-  `;
-  container.insertAdjacentHTML('beforeend', rowHtml);
-}
-
-function removeReceivingItemRow(rowId) {
-  document.getElementById(rowId)?.remove();
-  calculateReceivingTotals();
-}
-
-function handleReceivingProductChange(selectEl) {
-  const selectedOpt = selectEl.options[selectEl.selectedIndex];
-  const cost = selectedOpt.getAttribute('data-cost') || '0';
-  const parent = selectEl.parentElement;
-  const costInput = parent.querySelector('.rec-item-cost');
-  if (costInput && (!costInput.value || parseFloat(costInput.value) === 0)) {
-    costInput.value = cost;
-  }
-  calculateReceivingTotals();
-}
-
-function calculateReceivingTotals() {
-  const rows = document.querySelectorAll('#rec-items-container > div');
-  let grandTotal = 0;
-
-  rows.forEach((row) => {
-    const qty = parseFloat(row.querySelector('.rec-item-qty')?.value) || 0;
-    const cost = parseFloat(row.querySelector('.rec-item-cost')?.value) || 0;
-    grandTotal += (qty * cost);
-    const lt = row.querySelector('.rec-line-total'); if (lt) lt.textContent = formatMoney(qty * cost);
-  });
-
-  document.getElementById('rec-grand-total-display').textContent = formatMoney(grandTotal);
-  calculateReceivingDebt();
-}
-
-function calculateReceivingDebt() {
-  const grandText = document.getElementById('rec-grand-total-display').textContent.replace(/[^\d.]/g, '');
-  const grandTotal = parseFloat(grandText) || 0;
-  const paidInput = document.getElementById('rec-paid-amount');
-  const paid = Math.max(0, parseFloat(paidInput.value) || 0);
-
-  const unpaidDebt = Math.max(0, grandTotal - paid);
-  document.getElementById('rec-unpaid-debt-display').textContent = formatMoney(unpaidDebt);
-}
-
-function toggleNewSupplierInputs() {
-  const val = document.getElementById('rec-supplier-select').value;
-  const box = document.getElementById('new-supplier-box');
-  box.style.display = val === 'NEW' ? 'block' : 'none';
-}
-
-async function handleReceiveGoods(e) {
-  e.preventDefault();
-  const supVal = document.getElementById('rec-supplier-select').value;
-  let supplierId = supVal && supVal !== 'NEW' ? parseInt(supVal) : null;
-  let newSupName = supVal === 'NEW' ? document.getElementById('rec-new-sup-name').value.trim() : null;
-  let newSupPhone = supVal === 'NEW' ? document.getElementById('rec-new-sup-phone').value.trim() : null;
-  let newSupAddress = supVal === 'NEW' ? document.getElementById('rec-new-sup-address').value.trim() : null;
-
-  if (!supplierId && !newSupName) {
-    alert('እባክዎ አቅራቢ ይምረጡ ወይም አዲስ አቅራቢ ስም ያስገቡ');
-    return;
-  }
-
-  const rows = document.querySelectorAll('#rec-items-container > div');
-  if (rows.length === 0) {
-    alert('እባክዎ ቢያንስ አንድ የሚረከቡት ዕቃ ያስገቡ');
-    return;
-  }
-
-  let items = [];
-  rows.forEach((row) => {
-    const prodId = parseInt(row.querySelector('.rec-item-prod')?.value) || 0;
-    const qty = parseFloat(row.querySelector('.rec-item-qty')?.value) || 0;
-    const cost = parseFloat(row.querySelector('.rec-item-cost')?.value) || 0;
-    if (prodId > 0 && qty > 0) {
-      items.push({ product_id: prodId, quantity: qty, unit_price: cost });
-    }
-  });
-
-  if (items.length === 0) {
-    alert('እባክዎ ትክክለኛ እቃዎችንና መጠናቸውን ያስገቡ');
-    return;
-  }
-
-  const recTotal = Math.round(items.reduce((t, i) => t + i.quantity * i.unit_price, 0) * 100) / 100;
-  const paidAmount = parseFloat(document.getElementById('rec-paid-amount').value) || 0;
-  if (paidAmount > recTotal) { alert('የተከፈለው ገንዘብ ከጠቅላላ የግዢ ዋጋ መብለጥ የለበትም'); return; }
-  const paymentAccId = document.getElementById('rec-payment-account').value;
-  const notes = document.getElementById('rec-notes').value.trim();
-
-  if (paidAmount > 0 && !paymentAccId) {
-    alert('የተከፈለ ገንዘብ ካለ የተከፈለበትን አካውንት ይምረጡ');
-    return;
-  }
-
-  const payload = {
-    uuid: 'pur-' + bin2hex(8),
-    supplier_id: supplierId,
-    new_supplier_name: newSupName,
-    new_supplier_phone: newSupPhone,
-    new_supplier_address: newSupAddress,
-    purchase_date: localNow(),
-    paid_amount: paidAmount,
-    payment_account_id: paymentAccId ? parseInt(paymentAccId) : null,
-    account_id: paymentAccId ? parseInt(paymentAccId) : null,
-    supplier_name: supVal === 'NEW' ? newSupName : ((document.getElementById('rec-supplier-select').selectedOptions[0] || {}).text || ''),
-    total_amount: recTotal,
-    grand_total: recTotal,
-    unpaid_balance: Math.max(0, Math.round((recTotal - paidAmount) * 100) / 100),
-    payment_status: paidAmount >= recTotal ? 'paid' : (paidAmount > 0 ? 'partial' : 'credit'),
-    notes,
-    items
-  };
-
-  try {
-    const res = await API.request('purchases.php?action=create', {
-      method: 'POST',
-      body: JSON.stringify(payload)
-    });
-
-    if (res.success) {
-      alert(`እቃው በተሳካ ሁኔታ ተረክቧል! ክምችት ጨምሯል።\nየአቅራቢው አሁን ያለ ጠቅላላ ዕዳ: ${formatMoney(res.data.supplier_total_debt)}`);
-      closeModal('modal-receive-goods');
-      resetReceiveForm();
-      loadReceivingData();
-      loadInitialData(); // ክምችቶችን ማደስ
-      loadDashboard('today');
-    } else {
-      if (res.offline) {
-        // ከመስመር ውጭ እቃዎችን በክምችት መደመር፣ የአቅራቢ ዕዳ ማስላት እና ወረፋ መያዝ
-        const offlineRec = await DB.applyOfflineReceiving(payload);
-        API.updateStatusBadge();
-        alert('ኢንተርኔት የለም፤ እቃ ርክክቡ ከመስመር ውጭ በተሳካ ሁኔታ ተመዝግቧል! ክምችት ጨምሯል፤ የአቅራቢ ዕዳ ታድሷል። ኢንተርኔት ሲመጣ በራስ-ሰር ይመሳሰላል።');
-        closeModal('modal-receive-goods');
-        resetReceiveForm();
-        loadReceivingData(); // በአካባቢው የተመዘገበውን ርክክብ ማሳየት
-        loadInitialData(); // በአካባቢው የጨመረውን ክምችት ማደስ
-        loadDashboard('today'); // ዳሽቦርድ ማደስ
-      } else {
-        alert(res.error || 'እቃውን መረከብ አልተሳካም');
-      }
-    }
-  } catch (err) {
-    alert('የርክክብ ስህተት: ' + err.message);
-  }
-}
 
 // =========================================================================
 // 8. የአቅራቢ ሂሳብ ዝርዝር እና ታሪክ (Supplier Statement & Ledger - Offline-First Cache & Sync)
@@ -1881,404 +1586,6 @@ async function handleSupplierPayment(e) {
   }
 }
 
-// =========================================================================
-// 9. የምግብ ፈጠራ እና ሬሲፒ (Food Creation & Recipes - Offline-First Cache & Sync)
-// =========================================================================
-async function loadFoodRecipes(skipLocal = false) {
-  // 1. መጀመሪያ ከአካባቢው (IndexedDB) በማንበብ ወዲያውኑ UI ማሳየት
-  // skipLocal=true (just after a save): the cached list is stale by
-  // definition, so go straight to the server instead of flashing it.
-  if (!skipLocal) {
-    const localRecs = await DB.getLocalRecipes();
-    if (localRecs && localRecs.length > 0) {
-      globalFoodRecipes = localRecs;
-      renderFoodRecipes(globalFoodRecipes);
-    }
-  }
-
-  // 2. ኦንላይን ከሆንን ከሰርቨር API አዲሱን ዳታ ማምጣት እና ማደስ
-  if (API.isOnline) {
-    try {
-      const res = await API.request('recipes.php?action=list');
-      if (res.success) {
-        globalFoodRecipes = res.data.foods || [];
-        globalAvailableIngredients = res.data.available_ingredients || [];
-        renderFoodRecipes(globalFoodRecipes);
-        DB.cacheRecipes(globalFoodRecipes).catch(() => {});
-        // ከመስመር ውጭ የተፈጠረ ምግብ ከተመሳሰለ በኋላ፣ የአካባቢው
-        // 'local-food-*' ቅጂ ከሰርቨር ዝርዝር ጋር እንዳይደገም አጽዳ።
-        DB.pruneLocalRecipes(globalFoodRecipes).catch(() => {});
-      }
-    } catch (e) {
-      console.error('Recipes load error:', e);
-    }
-  }
-}
-
-function renderFoodRecipes(foods) {
-  const container = document.getElementById('food-recipes-cards-container');
-  const countBadge = document.getElementById('recipes-count-badge');
-  countBadge.textContent = `${foods.length} ምግቦች`;
-
-  if (foods.length === 0) {
-    container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">ምንም የተመዘገበ ምግብ ወይም ሬሲፒ የለም</p>`;
-    return;
-  }
-
-  let html = '';
-  foods.forEach((f) => {
-    let ingBadges = (f.ingredients || []).map((ing) => `
-      <span style="background:var(--bg-subtle); border:1px solid var(--border-color); padding:2px 6px; border-radius:4px; font-size:0.75rem; white-space:nowrap;">
-        ${ing.ingredient_name_am}: <strong>${fmtQty(ing.quantity_needed)} ${ing.unit}</strong>
-      </span>
-    `).join(' ');
-
-    const servingsColor = f.max_servings > 5 ? 'var(--primary)' : (f.max_servings > 0 ? 'var(--warning)' : 'var(--danger)');
-
-    html += `
-      <div class="trx-card" style="margin-bottom:12px; padding:12px;">
-        <div class="trx-row">
-          <div>
-            <div style="font-size:1.05rem; font-weight:800; color:var(--text-main);">${escapeHtml(f.name_am)}</div>
-            <div style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(f.name_en)}</div>
-          </div>
-          <div style="text-align:right;">
-            ${productKindOf(f) === 'sale'
-              ? `<div style="font-size:1.1rem; font-weight:800; color:var(--primary);">${formatMoney(f.selling_price)}</div>
-                 <div style="font-size:0.7rem; color:var(--text-secondary);">የመሸጫ ዋጋ</div>`
-              : `<span class="badge-tag neutral">🧅 ግብዓት ነው</span>`}
-          </div>
-        </div>
-
-        <div style="margin:8px 0; display:flex; flex-wrap:wrap; gap:4px;">
-          ${ingBadges || '<span style="color:var(--text-muted); font-size:0.75rem;">ግብዓቶች አልተያያዙም</span>'}
-        </div>
-
-        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; background:var(--bg-subtle); padding:8px; border-radius:var(--radius-sm); font-size:0.75rem; text-align:center;">
-          <div>
-            <div style="color:var(--text-muted);">የአንድ ሰሃን ማዘጋጃ ወጪ</div>
-            <div style="font-weight:700; color:var(--text-main);">${formatMoney(f.cost_per_serving)}</div>
-          </div>
-          <div>
-            <div style="color:var(--text-muted);">የሚጠበቅ ትርፍ</div>
-            <div style="font-weight:700; color:var(--primary);">${productKindOf(f) === 'sale' ? formatMoney(f.estimated_profit) : '—'}</div>
-          </div>
-          <div>
-            <div style="color:var(--text-muted);">ሊዘጋጅ የሚችል</div>
-            <div style="font-weight:800; color:${servingsColor};">${f.max_servings} ሰርቪንግ</div>
-          </div>
-        </div>
-
-        <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:8px;">
-          <button class="btn btn-secondary btn-sm" onclick="editFoodRecipe(${f.id})">አድስ</button>
-          <button class="btn btn-secondary btn-sm" style="color:var(--danger);" style="display:${['super_admin','admin'].includes(currentRole()) ? 'inline-flex' : 'none'};" onclick="deleteFoodRecipe(${f.id})">ሰርዝ</button>
-        </div>
-      </div>
-    `;
-  });
-  container.innerHTML = html;
-}
-
-// MySQL FLOAT values (e.g. 0.2) come back as 0.20000000298023224 — round
-// quantities to 6 decimals wherever they are shown or put in a form field
-// (0.166667 teff-per-injera must survive an edit round-trip, prod-v14).
-function fmtQty(v) {
-  const n = parseFloat(v);
-  return Number.isFinite(n) ? parseFloat(n.toFixed(6)) : v;
-}
-
-function addRecipeIngredientRow(selectedIngId = '', qty = '') {
-  const container = document.getElementById('recipe-ingredients-container');
-  const rowId = 'rcp-ing-row-' + Date.now() + Math.random().toString(36).substring(2, 5);
-
-  let ingOptions = '<option value="">-- ጥሬ እቃ ይምረጡ --</option>';
-  // Prefer the dedicated ingredient list from recipes.php (it carries
-  // current_stock); fall back to the full product list.
-  const ingSource = (globalAvailableIngredients && globalAvailableIngredients.length > 0) ? globalAvailableIngredients : globalProducts;
-  ingSource.forEach((p) => {
-    const isSel = p.id === parseInt(selectedIngId) ? 'selected' : '';
-    ingOptions += `<option value="${p.id}" data-unit="${p.unit}" data-cost="${p.purchase_cost}" ${isSel}>${escapeHtml(p.name_am)} - ${p.unit}</option>`;
-  });
-
-  const rowHtml = `
-    <div id="${rowId}" style="display:flex; gap:6px; align-items:center; margin-bottom:8px; background:var(--bg-subtle); padding:6px; border-radius:var(--radius-sm);">
-      <select class="form-control rcp-ing-select" style="flex:2;" onchange="calculateRecipeProfit()">
-        ${ingOptions}
-      </select>
-      <input type="number" class="form-control rcp-ing-qty" placeholder="መጠን" step="any" min="0" style="flex:1;" value="${fmtQty(qty)}" oninput="calculateRecipeProfit()">
-      <button type="button" class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="document.getElementById('${rowId}').remove(); calculateRecipeProfit();">ሰርዝ</button>
-    </div>
-  `;
-  container.insertAdjacentHTML('beforeend', rowHtml);
-}
-
-function calculateRecipeProfit() {
-  const rows = document.querySelectorAll('#recipe-ingredients-container > div');
-  let totalCost = 0;
-
-  rows.forEach((row) => {
-    const select = row.querySelector('.rcp-ing-select');
-    const qty = parseFloat(row.querySelector('.rcp-ing-qty')?.value) || 0;
-    if (select && select.selectedIndex > 0) {
-      const opt = select.options[select.selectedIndex];
-      const cost = parseFloat(opt.getAttribute('data-cost')) || 0;
-      totalCost += (qty * cost);
-    }
-  });
-
-  const batchYield = Math.max(0.0001, parseFloat(document.getElementById('rcp-batch-yield')?.value) || 1);
-  const costPerUnit = totalCost / batchYield;
-
-  const sellingPrice = parseFloat(document.getElementById('rcp-selling-price')?.value) || 0;
-  const profit = Math.max(0, sellingPrice - costPerUnit);
-
-  const costEl = document.getElementById('rcp-cost-per-serving');
-  const profitEl = document.getElementById('rcp-estimated-profit');
-  if (costEl) costEl.textContent = formatMoney(costPerUnit);
-  if (profitEl) profitEl.textContent = formatMoney(profit);
-}
-
-async function handleSaveFoodRecipe(e) {
-  e.preventDefault();
-  const foodId = document.getElementById('recipe-food-id').value;
-  const nameAm = document.getElementById('rcp-food-name-am').value.trim();
-  const nameEnInput = document.getElementById('rcp-food-name-en');
-  const nameEn = (nameEnInput && nameEnInput.value.trim()) ? nameEnInput.value.trim() : nameAm;
-  const foodKind = document.getElementById('rcp-product-kind')?.value || 'sale';
-  const sellingPrice = foodKind === 'sale'
-    ? (parseFloat(document.getElementById('rcp-selling-price').value) || 0)
-    : 0;
-  if (foodKind === 'sale' && sellingPrice <= 0) {
-    alert('የሽያጭ ምርት የመሸጫ ዋጋ ማስገባት አለበት');
-    return;
-  }
-
-  const rows = document.querySelectorAll('#recipe-ingredients-container > div');
-  if (rows.length === 0) {
-    alert('እባክዎ ቢያንስ አንድ ጥሬ እቃ ይምረጡ');
-    return;
-  }
-
-  const batchYield = Math.max(0.0001, parseFloat(document.getElementById('rcp-batch-yield')?.value) || 1);
-  let ingredients = [];
-  rows.forEach((row) => {
-    const select = row.querySelector('.rcp-ing-select');
-    const qty = parseFloat(row.querySelector('.rcp-ing-qty')?.value) || 0;
-    if (select && select.selectedIndex > 0 && qty > 0) {
-      const opt = select.options[select.selectedIndex];
-      let perUnit = Number((qty / batchYield).toFixed(6));
-      if (!(perUnit > 0)) perUnit = qty / batchYield; // በጣም ትንሽ መጠን ወደ 0 እንዳይጠጋጋ
-      ingredients.push({
-        ingredient_product_id: parseInt(select.value),
-        quantity_needed: perUnit,
-        unit: opt.getAttribute('data-unit') || 'kg'
-      });
-    }
-  });
-
-  if (ingredients.length === 0) {
-    alert('እባክዎ ትክክለኛ ግብዓቶችንና መጠናቸውን ያስገቡ');
-    return;
-  }
-
-  const existingFood = foodId ? (globalFoodRecipes || []).find((f) => f.id === parseInt(foodId)) : null;
-  // ነባር ምርት ሲገናኝ የራሱን መለኪያና ምድብ አቆይ (ከምርት ዝርዝሩ) — ወደ plate/ምድብ 4 አትቀይር
-  const existingProduct = foodId
-    ? ((globalProducts || []).find((p) => parseInt(p.id, 10) === parseInt(foodId, 10)) || existingFood)
-    : null;
-  const payload = {
-    uuid: 'food-' + bin2hex(8),
-    food_id: foodId ? parseInt(foodId) : null,
-    name_am: nameAm,
-    name_en: nameEn,
-    selling_price: sellingPrice,
-    product_kind: foodKind,
-    unit: existingProduct ? (existingProduct.unit || (foodKind === 'ingredient' ? 'piece' : 'plate')) : (foodKind === 'ingredient' ? 'piece' : 'plate'),
-    category_id: (existingProduct && existingProduct.category_id)
-      ? parseInt(existingProduct.category_id, 10)
-      : (foodKind === 'ingredient' ? 1 : 4), // ግብዓት: ጥሬ እቃዎች / የሚሸጥ: የተዘጋጁ ምግቦች
-    ingredients
-  };
-
-  const submitBtn = e.submitter;
-  if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'በመቀመጥ ላይ...'; }
-  try {
-    const res = await API.request('recipes.php?action=save_recipe', {
-      method: 'POST',
-      body: JSON.stringify(payload)
-    });
-
-    if (res.success) {
-      alert('የምግብ ማገናኛው በተሳካ ሁኔታ ተቀምጧል!');
-      closeModal('modal-create-food-recipe');
-      loadFoodRecipes(true);
-      refreshPosProducts(); // አዲሱ ምግብ በ POS grid ውስጥ ወዲያውኑ ይታይ (reload ሳያስፈልግ)
-    } else if (res.offline) {
-      // ከመስመር ውጭ: ምግቡ በአካባቢው ዝርዝር ውስጥ ወዲያውኑ ይታያል፤
-      // ኢንተርኔት ሲመጣ 'create_recipe' ተብሎ ወደ ሰርቨር ይመሳሰላል።
-      const ingSource = (globalAvailableIngredients && globalAvailableIngredients.length > 0)
-        ? globalAvailableIngredients
-        : globalProducts;
-      await DB.applyOfflineRecipe(payload, ingSource);
-      API.updateStatusBadge();
-      alert('ኢንተርኔት የለም፤ ምግቡ ከመስመር ውጭ በተሳካ ሁኔታ ተመዝግቧል! ኢንተርኔት ሲመጣ በራስ-ሰር ይመሳሰላል።');
-      closeModal('modal-create-food-recipe');
-      loadFoodRecipes(); // በአካባቢው የተመዘገበውን ምግብ ማሳየት
-    } else {
-      alert(res.error || 'ማስቀመጥ አልተሳካም');
-    }
-  } catch (err) {
-    alert('ስህተት: ' + err.message);
-  } finally {
-    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'ምግቡን አገናኝ'; }
-  }
-}
-
-function editFoodRecipe(foodId) {
-  const food = globalFoodRecipes.find((f) => f.id === foodId);
-  if (!food) return;
-
-  // የConnect modal ሁኔታን ሙሉ በሙሉ ዳግም አስጀምር — የድሮ yield/required select
-  // የሬሲፒ መጠኖችን እንዳይበላሽ
-  const exWrap = document.getElementById('rcp-existing-wrap');
-  if (exWrap) exWrap.style.display = 'none';
-  const exSel = document.getElementById('rcp-existing-product');
-  if (exSel) { exSel.required = false; exSel.value = ''; }
-  const newFields = document.getElementById('rcp-new-food-fields');
-  if (newFields) newFields.style.display = 'block';
-  const cpBox = document.getElementById('rcp-cost-profit-box');
-  if (cpBox) cpBox.style.display = 'block';
-  const yieldEl = document.getElementById('rcp-batch-yield');
-  if (yieldEl) yieldEl.value = '1';
-
-  document.getElementById('recipe-food-id').value = food.id;
-  document.getElementById('rcp-food-name-am').value = food.name_am;
-  const nameEnEl = document.getElementById('rcp-food-name-en');
-  if (nameEnEl) nameEnEl.value = food.name_en || '';
-  document.getElementById('rcp-selling-price').value = food.selling_price;
-  const kindSel = document.getElementById('rcp-product-kind');
-  if (kindSel) kindSel.value = productKindOf(food);
-  onFoodKindChange();
-
-  const container = document.getElementById('recipe-ingredients-container');
-  container.innerHTML = '';
-  (food.ingredients || []).forEach((ing) => {
-    addRecipeIngredientRow(ing.ingredient_product_id, ing.quantity_needed);
-  });
-  calculateRecipeProfit();
-  const titleEl = document.getElementById('food-modal-title');
-  if (titleEl) titleEl.textContent = 'ምግብ አድስ';
-  openModal('modal-create-food-recipe');
-}
-
-// "New food" must start from a blank form: the modal keeps the previous
-// edit's values otherwise. Resets the hidden id, names, price, cost/profit
-// display and ingredient rows, restores the "new" title, then opens it.
-function onSelectExistingRecipeProduct() {
-  const sel = document.getElementById('rcp-existing-product');
-  const pid = parseInt(sel?.value || '0', 10);
-  const newFields = document.getElementById('rcp-new-food-fields');
-  if (!pid) {
-    if (newFields) newFields.style.display = 'block';
-    document.getElementById('recipe-food-id').value = '';
-    document.getElementById('rcp-food-name-am').value = '';
-    document.getElementById('rcp-selling-price').value = '';
-    onFoodKindChange();
-    return;
-  }
-  const p = (globalProducts || []).find((x) => parseInt(x.id, 10) === pid);
-  if (!p) return;
-  if (newFields) newFields.style.display = 'none';
-  document.getElementById('recipe-food-id').value = String(p.id);
-  document.getElementById('rcp-food-name-am').value = p.name_am || '';
-  const kindSel = document.getElementById('rcp-product-kind');
-  if (kindSel) kindSel.value = productKindOf(p);
-  document.getElementById('rcp-selling-price').value = p.selling_price > 0 ? p.selling_price : '';
-  onFoodKindChange();
-}
-
-function openConnectProductsModal() {
-  document.getElementById('recipe-food-id').value = '';
-  const exWrap = document.getElementById('rcp-existing-wrap');
-  if (exWrap) exWrap.style.display = 'grid';
-  const newFields = document.getElementById('rcp-new-food-fields');
-  if (newFields) newFields.style.display = 'none';
-  const cpBox = document.getElementById('rcp-cost-profit-box');
-  if (cpBox) cpBox.style.display = 'none';
-  const exSel = document.getElementById('rcp-existing-product');
-  if (exSel) {
-    exSel.required = true;
-    exSel.innerHTML = '<option value="">-- ምርት ይምረጡ (ምሳሌ: እንጀራ) --</option>' +
-      (globalProducts || []).map((p) => `<option value="${p.id}">${escapeHtml(p.name_am)} (${productKindOf(p) === 'sale' ? 'የሽያጭ' : 'ግብዓት'} · ${escapeHtml(p.unit)})</option>`).join('');
-    exSel.value = '';
-  }
-  document.getElementById('rcp-food-name-am').value = '';
-  document.getElementById('rcp-selling-price').value = '';
-  const yieldEl = document.getElementById('rcp-batch-yield');
-  if (yieldEl) yieldEl.value = '1';
-  const costEl = document.getElementById('rcp-cost-per-serving');
-  if (costEl) costEl.textContent = '0.00 ETB';
-  const profitEl = document.getElementById('rcp-estimated-profit');
-  if (profitEl) profitEl.textContent = '0.00 ETB';
-  const titleEl = document.getElementById('food-modal-title');
-  if (titleEl) titleEl.textContent = '🔗 ምርቶችን አገናኝ';
-  const container = document.getElementById('recipe-ingredients-container');
-  if (container) container.innerHTML = '';
-  if (typeof addRecipeIngredientRow === 'function') addRecipeIngredientRow();
-  openModal('modal-create-food-recipe');
-}
-
-function openNewFoodModal() {
-  document.getElementById('recipe-food-id').value = '';
-  const exWrap = document.getElementById('rcp-existing-wrap');
-  if (exWrap) exWrap.style.display = 'none';
-  const newFields = document.getElementById('rcp-new-food-fields');
-  if (newFields) newFields.style.display = 'block';
-  const cpBox = document.getElementById('rcp-cost-profit-box');
-  if (cpBox) cpBox.style.display = 'block';
-  const exSel = document.getElementById('rcp-existing-product');
-  if (exSel) {
-    exSel.required = false;
-    exSel.value = '';
-  }
-  document.getElementById('rcp-food-name-am').value = '';
-  const nameEnEl = document.getElementById('rcp-food-name-en');
-  if (nameEnEl) nameEnEl.value = '';
-  document.getElementById('rcp-selling-price').value = '';
-  const yieldEl = document.getElementById('rcp-batch-yield');
-  if (yieldEl) yieldEl.value = '1';
-  const costEl = document.getElementById('rcp-cost-per-serving');
-  if (costEl) costEl.textContent = '0.00 ETB';
-  const profitEl = document.getElementById('rcp-estimated-profit');
-  if (profitEl) profitEl.textContent = '0.00 ETB';
-  const kindSel = document.getElementById('rcp-product-kind');
-  if (kindSel) kindSel.value = 'sale';
-  onFoodKindChange();
-  const titleEl = document.getElementById('food-modal-title');
-  if (titleEl) titleEl.textContent = 'አዲስ ምግብ አገናኝ';
-  const container = document.getElementById('recipe-ingredients-container');
-  if (container) container.innerHTML = '';
-  if (typeof addRecipeIngredientRow === 'function') addRecipeIngredientRow();
-  openModal('modal-create-food-recipe');
-}
-
-async function deleteFoodRecipe(foodId) {
-  if (!(await appConfirm('ይህንን የምግብ ሬሲፒ መሰረዝ ይፈልጋሉ?'))) return;
-  try {
-    const res = await API.request('recipes.php?action=delete', {
-      method: 'POST',
-      body: JSON.stringify({ food_id: foodId })
-    });
-    if (res.success) {
-      alert('ሬሲፒው ተሰርዟል');
-      loadFoodRecipes(true);
-    } else {
-      alert(res.error || 'መሰረዝ አልተሳካም');
-    }
-  } catch (e) {
-    alert('ስህተት: ' + e.message);
-  }
-}
 
 // =========================================================================
 // 10. ክምችት እና ምርቶች (Inventory Controller)
@@ -2340,17 +1647,6 @@ function onEditProductKindChange() {
   }
 }
 
-function onFoodKindChange() {
-  const kind = document.getElementById('rcp-product-kind')?.value || 'sale';
-  const grp = document.getElementById('rcp-selling-price-group');
-  const priceEl = document.getElementById('rcp-selling-price');
-  if (grp) grp.style.display = kind === 'sale' ? '' : 'none';
-  if (priceEl) {
-    priceEl.required = kind === 'sale';
-    if (kind !== 'sale') priceEl.value = '';
-  }
-  calculateRecipeProfit();
-}
 
 function renderStockTable() {
   const container = document.getElementById('stock-cards-container');
@@ -2470,16 +1766,6 @@ async function handleCreateProduct(e) {
       closeModal('modal-new-product');
       await loadInitialData();
       setStockKindTab(kind);
-      if (typeof setRcvKindTab === 'function' && document.getElementById('page-receiving')?.classList.contains('active')) {
-        setRcvKindTab(kind);
-        const rcvInp = document.getElementById('rcv-product');
-        if (rcvInp) {
-          rcvInp.value = nameAm;
-          if (typeof rcvOnProduct === 'function') rcvOnProduct();
-        }
-      } else if (typeof rcvRefreshProductList === 'function') {
-        rcvRefreshProductList();
-      }
     } else {
       alert(res.error || 'ምርቱን መመዝገብ አልተሳካም');
     }
@@ -2807,7 +2093,6 @@ async function loadSuppliers() {
   if (localSups && localSups.length > 0) {
     globalSuppliers = localSups;
     renderSuppliersCards(globalSuppliers);
-    populateSupplierDropdowns();
   }
 
   // 2. ኦንላይን ከሆንን ከሰርቨር API አዲሱን ዳታ ማምጣት እና ማደስ
@@ -2817,8 +2102,7 @@ async function loadSuppliers() {
       if (res.success) {
         globalSuppliers = res.data.contacts || [];
         renderSuppliersCards(globalSuppliers);
-        populateSupplierDropdowns();
-        await DB.cacheContacts(globalSuppliers);
+            await DB.cacheContacts(globalSuppliers);
       }
     } catch (e) {
       console.error('Suppliers error:', e);
@@ -2941,7 +2225,10 @@ async function handleCreateCustomer(e) {
 // =========================================================================
 // 14. ተጠቃሚዎች እና ተጨማሪ ሞጁሎች (Users, Closing, Reports)
 // =========================================================================
-function showSubModule(subId) {
+function showSubModule(subId, opts) {
+  if (!document.getElementById('page-more')?.classList.contains('active')) {
+    switchPage('page-more', null, { replace: true });
+  }
   // የ role ጥበቃ — የተደበቀ አዝራር ቢጫን ወይም በቀጥታ ቢጠራ እንኳ መክፈት አይፈቀድም
   const role = currentRole();
   const isSuperAdmin = role === 'super_admin';
@@ -2961,6 +2248,8 @@ function showSubModule(subId) {
   const target = document.getElementById(subId);
   if (target) {
     target.style.display = 'block';
+    navSetHash(subId, !!(opts && opts.replace));
+    try { sessionStorage.setItem('teklu_active_page', subId); } catch (e) {}
     target.scrollIntoView({ behavior: 'smooth' });
     if (subId === 'sub-closing') {
       const cashAcc = (globalAccounts || []).find((a) => a.name_en === 'Cash' || (a.name_am || '').includes('ገንዘብ'));
@@ -2976,8 +2265,11 @@ function showSubModule(subId) {
   }
 }
 
-function hideSubModules() {
+function hideSubModules(silent) {
   document.querySelectorAll('.sub-module').forEach((sm) => sm.style.display = 'none');
+  if (!silent && SUB_MODULES.includes((window.location.hash || '').replace(/^#/, ''))) {
+    navSetHash('page-more', false);
+  }
 }
 
 // የመረጃ ምትኬ ማውረድ (Download Backup): the endpoint is Bearer-only auth,
@@ -3887,20 +3179,9 @@ function populateExpenseDropdowns() {
   }
 }
 
-function populateSupplierDropdowns() {
-  const sel = document.getElementById('rec-supplier-select');
-  if (sel) {
-    let opts = '<option value="">-- ነባር አቅራቢ ይምረጡ --</option>';
-    globalSuppliers.forEach((s) => {
-      opts += `<option value="${s.id}">${escapeHtml(s.name)} (${s.phone || 'ስልክ የለም'})</option>`;
-    });
-    opts += '<option value="NEW">+ አዲስ አቅራቢ መመዝገብ</option>';
-    sel.innerHTML = opts;
-  }
-}
 
 function populateAccountDropdowns() {
-  const ids = ['rec-payment-account', 'sp-account-id', 'wth-account', 'exp-account'];
+  const ids = ['sp-account-id', 'wth-account', 'exp-account'];
   const accOptions = globalAccounts.map((a) => `<option value="${a.id}">${escapeHtml(a.name_am)} (${formatMoney(a.current_balance)})</option>`).join('');
 
   ids.forEach((id) => {
@@ -3965,12 +3246,6 @@ function openModal(id) {
   const modal = document.getElementById(id);
   if (modal) {
     modal.classList.add('active');
-    if (id === 'modal-create-food-recipe') {
-      const container = document.getElementById('recipe-ingredients-container');
-      if (container && container.children.length === 0) {
-        addRecipeIngredientRow();
-      }
-    }
     if (id === 'modal-new-expense') {
       // Refresh the expense dropdowns every time the form opens, so they
       // are never empty even if the page was opened before data loaded.
@@ -4222,257 +3497,8 @@ async function deleteWithdrawalItem(id) {
   else alert((res && res.error) || 'መሰረዝ አልተሳካም');
 }
 
-// =========================================================================
-// 17. የግብዓት አጠቃቀም ዝርዝር ሪፖርት (Advanced Ingredient Usage Report)
-// =========================================================================
-let _lastIngUsageData = null;
-
-function loadIngredientUsageReport(btnEl = null) {
-  if (btnEl) {
-    document.querySelectorAll('#reports-tab-group .btn').forEach((b) => b.classList.remove('active'));
-    btnEl.classList.add('active');
-  }
-  const container = document.getElementById('reports-content-container');
-  const now = new Date();
-  const monthStart = modernDateStr(new Date(now.getFullYear(), now.getMonth(), 1));
-  const today = modernDateStr(now);
-
-  container.innerHTML = `
-    <div style="display:flex; flex-direction:column; gap:10px;">
-      <div style="font-weight:800; color:#0f172a;">🧅 የግብዓት አጠቃቀም እና የምግብ ማገናኛ ሪፖርት</div>
-      <div style="font-size:0.8rem; color:#64748b;">ምን ያህል ሽንኩርት፣ ዘይት፣ በርበሬ ወይም ሌላ ግብዓት በየትኛው ምግብ ላይ እንደዋለ በዝርዝር ይመልከቱ።</div>
-      <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-secondary btn-sm" onclick="setIngPreset('today')">ዛሬ</button>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="setIngPreset('week')">በዚህ ሳምንት</button>
-        <button type="button" class="btn btn-secondary btn-sm active" onclick="setIngPreset('month')">በዚህ ወር</button>
-      </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <div><div id="ing-eth-from-lbl" style="font-size:0.75rem; color:var(--primary); font-weight:700; margin-bottom:2px;"></div><input type="date" id="ing-from" class="form-control" value="${monthStart}" onchange="updateEthLabels('ing'); runIngredientUsageReport()"></div>
-        <div><div id="ing-eth-to-lbl" style="font-size:0.75rem; color:var(--primary); font-weight:700; margin-bottom:2px;"></div><input type="date" id="ing-to" class="form-control" value="${today}" onchange="updateEthLabels('ing'); runIngredientUsageReport()"></div>
-      </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <select id="ing-filter-ingredient" class="form-control" onchange="runIngredientUsageReport()">
-          <option value="">ሁሉም ግብዓቶች (ሽንኩርት፣ ዘይት...)</option>
-        </select>
-        <select id="ing-filter-dish" class="form-control" onchange="runIngredientUsageReport()">
-          <option value="">ሁሉም ምግቦች (ፍርፍር...)</option>
-        </select>
-      </div>
-      <div style="display:flex; gap:8px;">
-        <button type="button" class="btn btn-primary btn-sm" onclick="runIngredientUsageReport()">🔍 ሪፖርት አውጣ</button>
-        <button type="button" class="btn btn-outline-primary btn-sm" onclick="exportIngredientUsageCsv()">⬇️ CSV አውርድ</button>
-      </div>
-      <div id="ing-usage-results"></div>
-    </div>
-  `;
-  runIngredientUsageReport();
-}
-
-function setIngPreset(preset) {
-  const now = new Date();
-  const today = modernDateStr(now);
-  let from = today;
-  if (preset === 'week') {
-    const day = now.getDay() === 0 ? 7 : now.getDay();
-    const monday = new Date(now); monday.setDate(now.getDate() - (day - 1));
-    from = modernDateStr(monday);
-  } else if (preset === 'month') {
-    from = modernDateStr(new Date(now.getFullYear(), now.getMonth(), 1));
-  }
-  const f = document.getElementById('ing-from');
-  const t = document.getElementById('ing-to');
-  if (f) f.value = from;
-  if (t) t.value = today;
-  runIngredientUsageReport();
-}
-
-async function runIngredientUsageReport() {
-  const box = document.getElementById('ing-usage-results');
-  if (!box) return;
-  box.innerHTML = '<p style="text-align:center; color:#64748b; padding:12px;">በመጫን ላይ...</p>';
-  const q = new URLSearchParams({
-    type: 'ingredient_usage',
-    start_date: document.getElementById('ing-from')?.value || modernDateStr(new Date()),
-    end_date: document.getElementById('ing-to')?.value || modernDateStr(new Date()),
-  });
-  const ingId = document.getElementById('ing-filter-ingredient')?.value || '';
-  const dishId = document.getElementById('ing-filter-dish')?.value || '';
-  if (ingId) q.set('ingredient_id', ingId);
-  if (dishId) q.set('product_id', dishId);
-
-  try {
-    const res = await API.request('reports.php?' + q.toString());
-    if (!res || !res.success) {
-      box.innerHTML = `<p style="color:var(--danger);">${escapeHtml((res && res.error) || 'መጫን አልተሳካም')}</p>`;
-      return;
-    }
-    const d = res.data;
-    _lastIngUsageData = d;
-
-    const ingSel = document.getElementById('ing-filter-ingredient');
-    if (ingSel && ingSel.options.length <= 1 && d.options && d.options.ingredients) {
-      ingSel.innerHTML = '<option value="">ሁሉም ግብዓቶች</option>' +
-        d.options.ingredients.map((i) => `<option value="${i.id}">${escapeHtml(i.name_am)} (${escapeHtml(i.unit)})</option>`).join('');
-      if (ingId) ingSel.value = ingId;
-    }
-    const dishSel = document.getElementById('ing-filter-dish');
-    if (dishSel && dishSel.options.length <= 1 && d.options && d.options.dishes) {
-      dishSel.innerHTML = '<option value="">ሁሉም ምግቦች</option>' +
-        d.options.dishes.map((m) => `<option value="${m.id}">${escapeHtml(m.name_am)}</option>`).join('');
-      if (dishId) dishSel.value = dishId;
-    }
-
-    const totalsHtml = (d.ingredient_totals || []).length
-      ? d.ingredient_totals.map((it) => `
-          <div class="trx-card" style="margin-bottom:6px; border-left:3px solid var(--primary);">
-            <div class="trx-row">
-              <strong>${escapeHtml(it.ingredient_name_am)}</strong>
-              <span style="font-weight:800; color:var(--primary);">${it.total_used} ${escapeHtml(it.unit)}</span>
-            </div>
-            <div class="trx-row" style="font-size:0.78rem; color:var(--text-secondary);">
-              <span>የግብዓት ወጪ: <b>${formatMoney(it.estimated_cost)}</b></span>
-              <span>ቀሪ ክምችት: <b>${it.current_stock} ${escapeHtml(it.unit)}</b> • በ ${it.dishes_count} ምግብ ውሏል</span>
-            </div>
-          </div>`).join('')
-      : '<p style="color:var(--text-muted); text-align:center; padding:10px;">በዚህ ጊዜ ውስጥ የተጠቀመ ግብዓት አልተገኘም</p>';
-
-    const breakHtml = (d.dish_breakdown || []).length
-      ? d.dish_breakdown.map((b) => `
-          <div class="trx-card" style="margin-bottom:6px;">
-            <div class="trx-row">
-              <strong>🍲 ${escapeHtml(b.dish_name_am)} <small style="color:var(--text-muted);">(${b.servings_sold} ተሸጠ)</small></strong>
-              <span style="font-weight:700;">${escapeHtml(b.ingredient_name_am)}: ${b.ingredient_used} ${escapeHtml(b.unit)}</span>
-            </div>
-            <div style="font-size:0.76rem; color:var(--text-secondary); text-align:right;">የተገመተ ወጪ: ${formatMoney(b.estimated_cost)}</div>
-          </div>`).join('')
-      : '';
-
-    box.innerHTML = `
-      <div class="stats-grid" style="margin:10px 0;">
-        <div class="stat-box highlight"><div class="stat-label">ጠቅላላ የግብዓት ወጪ</div><div class="stat-value">${formatMoney(d.summary.total_ingredient_cost)}</div></div>
-        <div class="stat-box"><div class="stat-label">የተጠቀሙ ግብዓቶች ዓይነት</div><div class="stat-value">${d.summary.unique_ingredients}</div></div>
-      </div>
-      <div style="font-weight:800; margin:10px 0 6px;">📊 የእያንዳንዱ ግብዓት ጠቅላላ አጠቃቀም</div>
-      ${totalsHtml}
-      ${breakHtml ? `<div style="font-weight:800; margin:14px 0 6px;">🍲 በየምግቡ የተጠቀመው ግብዓት ዝርዝር</div>${breakHtml}` : ''}
-    `;
-  } catch (e) {
-    box.innerHTML = '<p style="color:var(--danger);">ስህተት ተፈጥሯል</p>';
-  }
-}
-
-function exportIngredientUsageCsv() {
-  if (!_lastIngUsageData) { alert('መጀመሪያ ሪፖርቱን ያውጡ'); return; }
-  const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const head = ['ምግብ', 'የተሸጠ ብዛት', 'ግብዓት', 'የተጠቀመ መጠን', 'መለኪያ', 'የተገመተ ወጪ (ETB)'];
-  const lines = (_lastIngUsageData.dish_breakdown || []).map((b) => [
-    b.dish_name_am, b.servings_sold, b.ingredient_name_am, b.ingredient_used, b.unit, b.estimated_cost
-  ]);
-  const csv = '\uFEFF' + [head, ...lines].map((l) => l.map(esc).join(',')).join('\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = `teklu-ingredient-usage-${_lastIngUsageData.period.start_date}_${_lastIngUsageData.period.end_date}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-}
 
 
-// =========================================================================
-// ግብዓት ማዘጋጀት / መጋገር (Ingredient Production: ጤፍ -> እንጀራ፤ የሚሸጡ ምግቦች አይዘጋጁም)
-// =========================================================================
-function openProduceModal() {
-  const sel = document.getElementById('prod-batch-product');
-  const qtyEl = document.getElementById('prod-batch-qty');
-  const notesEl = document.getElementById('prod-batch-notes');
-  const prevEl = document.getElementById('prod-batch-preview');
-  if (!sel) return;
-
-  // ሬሲፒ ያለው ማንኛውም ምርት (ለምሳሌ እንጀራ ← ጤፍ) መጋገር/መዘጋጀት ይችላል
-  const foodsWithRecipes = (globalFoodRecipes || []).filter((f) =>
-    Array.isArray(f.ingredients) && f.ingredients.length > 0);
-  if (foodsWithRecipes.length === 0) {
-    alert('መጀመሪያ በማገናኛ ገጽ ምርት ከግብዓት ጋር ያገናኙ (ለምሳሌ እንጀራ ← ጤፍ)።');
-    return;
-  }
-
-  sel.innerHTML = foodsWithRecipes.map((f) =>
-    `<option value="${f.id}">${escapeHtml(f.name_am)} (${escapeHtml(f.unit || 'ቁጥር')} · ከፍተኛው የሚዘጋጅ: ${f.max_servings ?? 0})</option>`
-  ).join('');
-  if (qtyEl) qtyEl.value = '';
-  if (notesEl) notesEl.value = '';
-  if (prevEl) { prevEl.style.display = 'none'; prevEl.innerHTML = ''; }
-  openModal('modal-produce-batch');
-}
-
-function updateProducePreview() {
-  const sel = document.getElementById('prod-batch-product');
-  const qty = parseFloat(document.getElementById('prod-batch-qty')?.value || '0');
-  const prevEl = document.getElementById('prod-batch-preview');
-  if (!sel || !prevEl) return;
-
-  const fid = parseInt(sel.value || '0', 10);
-  const food = (globalFoodRecipes || []).find((f) => parseInt(f.id, 10) === fid);
-  if (!food || !qty || qty <= 0) {
-    prevEl.style.display = 'none';
-    return;
-  }
-
-  let hasShortage = false;
-  const lines = (food.ingredients || []).map((ing) => {
-    const needed = Math.round((parseFloat(ing.quantity_needed || 0) * qty) * 1000) / 1000;
-    const avail = parseFloat(ing.current_stock || 0);
-    const ok = avail + 0.0001 >= needed;
-    if (!ok) hasShortage = true;
-    return `<div style="display:flex; justify-content:space-between; padding:3px 0; color:${ok ? 'var(--text-main)' : '#b91c1c'};">
-      <span>− ${escapeHtml(ing.ingredient_name_am)}</span>
-      <strong>${needed} ${escapeHtml(ing.ingredient_unit || '')} <small style="font-weight:400;">(ያለው: ${avail})</small></strong>
-    </div>`;
-  }).join('');
-
-  prevEl.style.display = 'block';
-  prevEl.innerHTML = `
-    <div style="font-weight:800; color:var(--primary); margin-bottom:4px;">+ ${qty} ${escapeHtml(food.unit || '')} ${escapeHtml(food.name_am)} ወደ ክምችት ይጨመራል</div>
-    <div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:4px;">የሚቀነሱ ጥሬ እቃዎች፦</div>
-    ${lines}
-    ${hasShortage ? '<div style="margin-top:6px; color:#b91c1c; font-weight:700;">⚠️ በቂ ጥሬ እቃ የለም!</div>' : ''}
-  `;
-}
-
-async function handleProduceBatch(e) {
-  e.preventDefault();
-  if (!API.isOnline) {
-    alert('ግብዓት ማዘጋጀት ኢንተርኔት ሲኖር ብቻ ይሰራል');
-    return;
-  }
-  const product_id = parseInt(document.getElementById('prod-batch-product')?.value || '0', 10);
-  const quantity_produced = parseFloat(document.getElementById('prod-batch-qty')?.value || '0');
-  const notes = (document.getElementById('prod-batch-notes')?.value || '').trim();
-  if (!product_id || !quantity_produced || quantity_produced <= 0) {
-    alert('እባክዎ ትክክለኛ ምርት እና መጠን ያስገቡ');
-    return;
-  }
-
-  const btn = document.getElementById('btn-submit-produce');
-  if (btn) { btn.disabled = true; btn.textContent = 'በመመዝገብ ላይ...'; }
-  try {
-    const res = await API.request('recipes.php?action=produce', {
-      method: 'POST',
-      body: JSON.stringify({ product_id, quantity_produced, notes })
-    });
-    if (res && res.success) {
-      closeModal('modal-produce-batch');
-      alert(res.message || 'ምርቱ ተመዝግቦ ጥሬ እቃው ተቀንሷል!');
-      await loadInitialData();
-    } else {
-      alert((res && res.error) || 'ግብዓት ማዘጋጀት አልተሳካም');
-    }
-  } catch (err) {
-    alert('ስህተት ተፈጥሯል፤ እንደገና ይሞክሩ');
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '✓ አዘጋጅ እና ጥሬ እቃውን ቀንስ'; }
-  }
-}
 
 
 // =========================================================================
@@ -4653,7 +3679,7 @@ async function confirmSplitPay() {
     grand_total: grandTotal,
     payment_status: 'paid',
     payments: splitState.cash > 0 ? [{ account_id: cashAcc.id, amount: splitState.cash }] : [],
-    card_payments: splitState.parts.map((p) => ({ card_id: p.card.id, card_pin: String(p.pin).trim(), amount: p.amount })),
+    card_payments: splitState.parts.map((p) => ({ card_id: p.card.id, card_pin: String(p.pin).trim(), amount: p.amount, card_qr_token: p.card.qr_token || '' })),
     payment_method: 'split'
   };
 

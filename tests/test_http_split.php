@@ -65,6 +65,18 @@ function acct(PDO $pdo, int $id): float {
     return (float)$pdo->query("SELECT current_balance FROM financial_accounts WHERE id = $id")->fetchColumn();
 }
 function sale(string $base, string $token, array $body): array {
+    // split parts now require the scanned QR token (SEC-3); fill from DB
+    global $pdo;
+    if (!empty($body['card_payments'])) {
+        foreach ($body['card_payments'] as &$part) {
+            if (empty($part['card_qr_token'])) {
+                $st = $pdo->prepare("SELECT qr_token FROM customer_cards WHERE id = ?");
+                $st->execute([(int)$part['card_id']]);
+                $part['card_qr_token'] = (string)$st->fetchColumn();
+            }
+        }
+        unset($part);
+    }
     return http_req("$base/sales.php?action=create", 'POST', $body, $token);
 }
 

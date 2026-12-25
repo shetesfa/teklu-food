@@ -22,8 +22,10 @@ function hist_date(?string $v): ?string {
 }
 
 if ($action === 'options') {
-    $users = $pdo->query("SELECT id, full_name FROM users ORDER BY full_name")->fetchAll();
-    $products = $pdo->query("SELECT id, name_am, name_en, unit FROM products ORDER BY name_am")->fetchAll();
+    $users = $pdo->query("SELECT id, full_name FROM users WHERE deleted_at IS NULL ORDER BY full_name")->fetchAll();
+    // የተሰረዙ (is_active=0) ምርቶች በማጣሪያ ዝርዝር አይታዩም — የድሮ ታሪካቸው
+    // በፍለጋ / "ሁሉም" ይገኛል። ተመሳሳይ ስም ያላቸውን ለመለየት unit ይታያል።
+    $products = $pdo->query("SELECT id, name_am, name_en, unit FROM products WHERE is_active = 1 ORDER BY name_am")->fetchAll();
     $suppliers = $pdo->query("SELECT id, name FROM contacts WHERE type = 'supplier' ORDER BY name")->fetchAll();
     send_success('አማራጮች', ['users' => $users, 'products' => $products, 'suppliers' => $suppliers]);
 }
@@ -216,6 +218,7 @@ if ($type === 'stock') {
 
 // ---------------------------------------------------------------- የቅድመ-ክፍያ ካርድ እንቅስቃሴ (መሙላት / ግዢ / ተመላሽ)
 if ($type === 'cards') {
+    require_admin($user);
     $tt = $_GET['tx_type'] ?? '';
     $w = ['1=1']; $p = [];
     if ($from) { $w[] = 'DATE(t.tx_date) >= :f'; $p[':f'] = $from; }

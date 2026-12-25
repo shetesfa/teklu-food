@@ -89,13 +89,14 @@ audit_assert('Soft-deleted user excluded by auth query', $stmtChkDel->fetch() ==
 $pdo->prepare("DELETE FROM users WHERE id = :id")->execute([':id' => $delId]);
 
 // 3. Closed-day helper blocks closed dates and allows open dates
-$testClosedDay = '2099-01-15';
+$testClosedDay = date('Y-m-d', strtotime('-2 days')); // watermark: past closing
 $pdo->prepare("DELETE FROM daily_closings WHERE closing_date = :d")->execute([':d' => $testClosedDay]);
 $pdo->prepare("
     INSERT INTO daily_closings (uuid, closing_date, system_cash, actual_cash, cash_difference, system_cbe, actual_cbe, system_telebirr, actual_telebirr, total_sales, total_purchases, total_expenses, total_withdrawals, closed_by, closed_at, is_reopened)
     VALUES (:u, :d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, NOW(), 0)
 ")->execute([':u' => 'dc-test-' . bin2hex(random_bytes(4)), ':d' => $testClosedDay]);
 audit_assert('is_day_closed returns true for closed date', is_day_closed($pdo, $testClosedDay . ' 12:00:00'));
+audit_assert('is_day_closed gap day before watermark also closed', is_day_closed($pdo, date('Y-m-d', strtotime('-3 days')) . ' 12:00:00'));
 $pdo->prepare("DELETE FROM daily_closings WHERE closing_date = :d")->execute([':d' => $testClosedDay]);
 audit_assert('is_day_closed returns false for open date', !is_day_closed($pdo, $testClosedDay . ' 12:00:00'));
 

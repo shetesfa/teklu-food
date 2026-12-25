@@ -108,6 +108,13 @@ if ($action === 'create') {
         send_error('እባክዎ የምርት ስም እና ምድብ በትክክል ያስገቡ');
     }
 
+    // ተመሳሳይ ስም + ዓይነት ያለው ንቁ ምርት እንዳይደገም (ድብልቅ ሽሮ/ቡና መከላከያ)
+    $dup = $pdo->prepare("SELECT id FROM products WHERE name_am = :n AND product_kind = :k AND is_active = 1 LIMIT 1");
+    $dup->execute([':n' => $name_am, ':k' => $product_kind]);
+    if ($dup->fetch()) {
+        send_error('ይህ ስም ያለው ምርት አስቀድሞ አለ — ያለውን ይጠቀሙ ወይም ስሙን ይቀይሩ');
+    }
+
     $uuid = 'prd-' . bin2hex(random_bytes(8));
     $company_loc_id = 1;
 
@@ -272,47 +279,6 @@ if ($action === 'delete') {
     send_success('ምርቱ ተሰርዟል');
 }
 
-// 4b. ፈጣን ምርት መቀበያ (Quick Receive) — ማንኛውም ሠራተኛ፤ ክምችት ይጨምራል፣ ምንጩ ይመዘገባል
-if ($action === 'receive_stock') {
-    if (!check_permission($user, 'receiving')) {
-        send_error('ምርት ለመቀበል ፈቃድ የለዎትም', 403);
-    }
-    $data = get_request_data();
-    $product_id = (int)($data['product_id'] ?? 0);
-    $quantity = (float)($data['quantity'] ?? 0.0);
-    $source = $data['source'] ?? '';
-    $custom = trim((string)($data['custom_source'] ?? ''));
-    $notes = trim((string)($data['notes'] ?? ''));
-    $sources = ['farm' => 'ከፋርም የተላከ', 'purchase' => 'የተገዛ', 'other' => 'ሌላ'];
-    if ($product_id <= 0 || $quantity <= 0 || !isset($sources[$source])) {
-        send_error('እባክዎ ምርት፣ ትክክለኛ መጠን እና ምንጭ ያስገቡ');
-    }
-    if ($quantity > 1000000) { send_error('መጠኑ ትክክል አይደለም'); }
-    if ($source === 'other' && $custom === '') { send_error('ምንጩን ያስገቡ'); }
-    $stmtP = $pdo->prepare('SELECT id FROM products WHERE id = :id AND is_active = 1');
-    $stmtP->execute([':id' => $product_id]);
-    if (!$stmtP->fetchColumn()) { send_error('ምርቱ አልተገኘም'); }
-
-    $label = $source === 'other' ? $custom : $sources[$source];
-    $reason = 'ተቀብሎ · ምንጭ: ' . $label . ($notes !== '' ? ' · ' . $notes : '');
-    $uuid = trim((string)($data['uuid'] ?? ''));
-    if ($uuid !== '') {
-        $stmtDup = $pdo->prepare('SELECT COUNT(*) FROM stock_movements WHERE reference_id = :r');
-        $stmtDup->execute([':r' => 'rv-' . substr($uuid, 0, 30)]);
-        if ((int)$stmtDup->fetchColumn() > 0) { send_success('አስቀድሞ ተመዝግቧል'); }
-    }
-    $pdo->beginTransaction();
-    try {
-        record_stock_movement($pdo, $product_id, 'adjustment', $quantity, null, 1, 0.00,
-            $uuid !== '' ? 'rv-' . substr($uuid, 0, 30) : null, $reason, $user['id']);
-        $pdo->commit();
-    } catch (Exception $e) {
-        $pdo->rollBack();
-        send_error('መቀበል አልተሳካም: ' . $e->getMessage());
-    }
-    log_audit($user['id'], 'STOCK_RECEIVE', 'products', (string)$product_id, null, ['quantity' => $quantity, 'source' => $label, 'notes' => $notes]);
-    send_success('ምርቱ ተቀብሎ ክምችት ጨምሯል');
-}
 
 // 5. የክምችት ማስተካከያ (Manual Stock Adjustment) — Admin ብቻ
 if ($action === 'adjust_stock') {
@@ -381,31 +347,5 @@ if ($action === 'adjust_stock') {
     }
 }
 
-// 6. የምርት ክምችት ታሪክ (Stock Movement History)
-if ($action === 'stock_history') {
-    $product_id = (int)($_GET['product_id'] ?? 0);
-    if ($product_id <= 0) {
-        send_error('የምርት መለያ አልተገለጸም');
-    }
-
-    $stmt = $pdo->prepare("
-        SELECT sm.*, u.full_name as author_name
-        FROM stock_movements sm
-        JOIN users u ON sm.authorized_by = u.id
-        WHERE sm.product_id = :pid
-        ORDER BY sm.created_at DESC, sm.id DESC
-        LIMIT 100
-    ");
-    $stmt->execute([':pid' => $product_id]);
-    $movements = $stmt->fetchAll();
-
-    foreach ($movements as &$m) {
-        $m['quantity'] = (float)$m['quantity'];
-        $m['unit_cost'] = (float)$m['unit_cost'];
-        $m['total_cost'] = (float)$m['total_cost'];
-    }
-
-    send_success('የክምችት ታሪክ', ['movements' => $movements]);
-}
 
 send_error('ያልታወቀ ክንውን', 404);

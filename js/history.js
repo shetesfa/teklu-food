@@ -19,6 +19,7 @@ const HIST = {
 const HIST_METHOD = { cash: 'ጥሬ ገንዘብ', prepaid_card: 'ቅድመ-ክፍያ ካርድ', cbe: 'CBE', telebirr: 'ቴሌብር', bank: 'ባንክ', split: 'ድብልቅ', mixed: 'ድብልቅ', credit: 'ብድር' };
 const HIST_MOVE = { opening: 'መነሻ ክምችት', purchase: 'ግዢ / ርክክብ', production: 'ምርት', sale: 'ሽያጭ', adjustment: 'ማስተካከያ', wastage: 'ብክነት', return: 'ተመላሽ' };
 const HIST_PSTATUS = { paid: 'ሙሉ ተከፍሏል', partial: 'በከፊል', credit: 'ያልተከፈለ' };
+const HIST_TX = { topup: 'ገንዘብ መሙላት', purchase: 'ግዢ (ሽያጭ)', refund: 'ተመላሽ', adjustment: 'ማስተካከያ', transfer_out: 'ወደ ሌላ ካርድ ላከ', transfer_in: 'ከሌላ ካርድ ተቀበለ' };
 
 
 // ===== የኢትዮጵያ ቀን (ትክክለኛ የጁሊያን-ቀን ስሌት፤ ጳጉሜንና የዘመን መለወጫ ዕለቶችን ያስተናግዳል) =====
@@ -64,7 +65,17 @@ function ethDateTime(s, withTime = true) {
 
 function histEsc(v) { return typeof escapeHtml === 'function' ? escapeHtml(String(v ?? '')) : String(v ?? ''); }
 function histDay(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-function histToday() { const s = (typeof localNow === 'function' ? localNow() : new Date().toISOString()).slice(0, 10); const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
+function histToday() {
+  // "ዛሬ" ሁልጊዜ በኢትዮጵያ (Africa/Addis_Ababa) ቀን ይቆጠራል — መሣሪያው
+  // በሌላ timezone ቢሆንም ከሰርቨሩ DATE(created_at) ጋር ይስማማል።
+  try {
+    const s = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Addis_Ababa', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d);
+  } catch (e) {
+    const s = (typeof localNow === 'function' ? localNow() : new Date().toISOString()).slice(0, 10);
+    const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d);
+  }
+}
 
 function histRange(preset) {
   const t = histToday(); const y = t.getFullYear(), m = t.getMonth();
@@ -136,6 +147,8 @@ function renderHistoryFilters() {
   } else if (HIST.tab === 'purchases') {
     h = histSelect('supplier_id', 'ሁሉም አቅራቢዎች', o.suppliers.map((s) => [s.id, s.name])) +
         histSelect('status', 'ሁሉም የክፍያ ሁኔታ', Object.entries(HIST_PSTATUS)) + prods + users;
+  } else if (HIST.tab === 'cards') {
+    h = histSelect('tx_type', 'ሁሉም የካርድ እንቅስቃሴ', Object.entries(HIST_TX)) + users;
   } else {
     h = histSelect('direction', 'የገባ እና የወጣ', [['in', 'የገባ (+)'], ['out', 'የወጣ (−)']]) +
         histSelect('move_type', 'ሁሉም ዓይነት', Object.entries(HIST_MOVE)) + prods + users;
@@ -244,6 +257,12 @@ function renderHistorySummary() {
     h = histTile('የርክክብ ብዛት', s.count, '') + histTile('ጠቅላላ ግዢ', formatMoney(s.total), 'highlight') +
         histTile('የተከፈለ', formatMoney(s.paid), '') + histTile('ያልተከፈለ ዕዳ', formatMoney(s.unpaid), s.unpaid > 0 ? 'danger-highlight' : '');
     document.getElementById('hist-extra').innerHTML = '';
+  } else if (HIST.tab === 'cards') {
+    h = histTile('ጠቅላላ እንቅስቃሴ', s.count || 0, '') + histTile('የተሞላ ገንዘብ', formatMoney(s.topups), 'highlight') +
+        histTile('በካርድ የተገዛ', formatMoney(s.purchases), '') + histTile('ተመላሽ', formatMoney(s.refunds), '') +
+        histTile('በካርዶች ያለ ቀሪ ሂሳብ', formatMoney(s.live_balance), 'info-highlight') +
+        histTile('ንቁ ካርዶች', s.live_cards || 0, s.live_blocked ? 'warning-highlight' : '');
+    document.getElementById('hist-extra').innerHTML = '';
   } else {
     h = histTile('ጠቅላላ እንቅስቃሴ', s.count, '') + histTile('የገባ (+)', s.ins, 'highlight') + histTile('የወጣ (−)', s.outs, s.outs ? 'warning-highlight' : '');
     document.getElementById('hist-extra').innerHTML = '';
@@ -284,6 +303,14 @@ function renderHistoryList() {
         <div class="hist-meta"><span>${histDate(r.purchase_date)}</span><span class="badge-tag ${cls}">${HIST_PSTATUS[r.payment_status] || ''}</span>
           <span>የተከፈለ ${formatMoney(r.paid_amount)}</span>${r.unpaid_balance > 0 ? `<span style="color:var(--danger);font-weight:700;">ዕዳ ${formatMoney(r.unpaid_balance)}</span>` : ''}
           <span>👤 ${histEsc(r.user_name)}</span>${r.notes ? `<span>📝 ${histEsc(r.notes)}</span>` : ''}</div></div>`;
+    } else if (HIST.tab === 'cards') {
+      const inn = ['topup', 'refund', 'transfer_in'].includes(r.tx_type) || (r.tx_type === 'adjustment' && Number(r.amount) >= 0);
+      h += `<div class="hist-row">
+        <div class="hist-top"><strong>${histEsc(r.customer_name || '—')} <small style="color:var(--text-muted);">${histEsc(r.card_number || '')}</small></strong>
+          <span class="hist-amt" style="color:${inn ? 'var(--primary)' : 'var(--danger)'}">${inn ? '+' : '−'}${formatMoney(Math.abs(Number(r.amount) || 0))}</span></div>
+        <div class="hist-meta"><span>${histDate(r.tx_date)}</span><span class="badge-tag ${inn ? 'paid' : 'partial'}">${histEsc(HIST_TX[r.tx_type] || r.tx_type || '')}</span>
+          <span>ቀሪ ሂሳብ ${formatMoney(r.balance_after)}</span>
+          <span>👤 ${histEsc(r.user_name || '')}</span>${r.notes ? `<span>📝 ${histEsc(r.notes)}</span>` : ''}</div></div>`;
     } else {
       const inn = r.direction === 'in';
       h += `<div class="hist-row">
@@ -314,6 +341,9 @@ async function exportHistoryCsv() {
   } else if (HIST.tab === 'purchases') {
     head = ['ቀን', 'አቅራቢ', 'እቃዎች', 'ጠቅላላ', 'የተከፈለ', 'ዕዳ', 'ሁኔታ', 'ሠራተኛ', 'ማስታወሻ'];
     lines = res.data.rows.map((r) => [r.purchase_date, r.supplier_name || '', (r.items || []).map((i) => `${i.name} x${i.qty} @${i.price}`).join('; '), r.grand_total, r.paid_amount, r.unpaid_balance, HIST_PSTATUS[r.payment_status] || '', r.user_name, r.notes || '']);
+  } else if (HIST.tab === 'cards') {
+    head = ['ቀን', 'ደንበኛ', 'ካርድ', 'ዓይነት', 'መጠን', 'ቀሪ ሂሳብ', 'ሠራተኛ', 'ማስታወሻ'];
+    lines = res.data.rows.map((r) => [r.tx_date, r.customer_name || '', r.card_number || '', HIST_TX[r.tx_type] || r.tx_type, r.amount, r.balance_after, r.user_name, r.notes || '']);
   } else {
     head = ['ቀን', 'ምርት', 'ዓይነት', 'አቅጣጫ', 'መጠን', 'ዋጋ', 'ሠራተኛ', 'ምክንያት'];
     lines = res.data.rows.map((r) => [r.created_at, r.product_name, HIST_MOVE[r.movement_type] || r.movement_type, r.direction === 'in' ? 'የገባ' : 'የወጣ', r.quantity, r.total_cost, r.user_name, r.reason || '']);
@@ -367,4 +397,100 @@ async function cancelHistorySale(saleId, receiptNum) {
   } catch (err) {
     alert('ስህተት: ' + err.message);
   }
+}
+
+// ===================== የምርት ለውጥ ታሪክ =====================
+const EH = { preset: 'today', from: '', to: '', filters: {}, rows: [], offset: 0, hasMore: false, count: 0, loading: false };
+const EH_ACT = { PRODUCT_CREATE: 'አዲስ ምርት', PRODUCT_UPDATE: 'ማስተካከያ', PRODUCT_DELETE: 'ተሰርዟል', STOCK_ADJUSTMENT: 'ክምችት ማስተካከያ', STOCK_RECEIVE: 'ምርት ተቀብሏል' };
+const EH_F = { name_am: 'ስም', name_en: 'የእንግሊዝኛ ስም', unit: 'መለኪያ', purchase_cost: 'የግዢ ዋጋ', selling_price: 'የመሸጫ ዋጋ', min_stock_level: 'ዝቅተኛ ክምችት' };
+
+async function loadEditsPage() {
+  if (!HIST.options && API.isOnline) {
+    try { const r = await API.request('history.php?action=options'); if (r && r.success) HIST.options = r.data; } catch (e) {}
+  }
+  const o = HIST.options || { users: [], products: [] };
+  document.getElementById('eh-filters').innerHTML =
+    histSelectK('act', 'ሁሉም ዓይነት', Object.entries(EH_ACT), 'EH') +
+    histSelectK('product_id', 'ሁሉም ምርቶች', o.products.map((p) => [p.id, p.name_am]), 'EH') +
+    histSelectK('user_id', 'ሁሉም ሠራተኞች', o.users.map((u) => [u.id, u.full_name]), 'EH');
+  setEditsPreset(EH.preset, null, true);
+  fetchEdits(true);
+}
+function histSelectK(id, label, opts, ns) {
+  const cur = (ns === 'EH' ? EH.filters[id] : '') || '';
+  return `<select class="form-control" onchange="EH.filters['${id}']=this.value; fetchEdits(true)" style="flex:1; min-width:130px;"><option value="">${label}</option>${opts.map((o) => `<option value="${histEsc(o[0])}" ${String(o[0]) === String(cur) ? 'selected' : ''}>${histEsc(o[1])}</option>`).join('')}</select>`;
+}
+function setEditsPreset(p, btn, silent) {
+  EH.preset = p; [EH.from, EH.to] = histRange(p);
+  document.querySelectorAll('#eh-presets .btn').forEach((b) => b.classList.toggle('active', b.dataset.p === p));
+  if (!silent) fetchEdits(true);
+}
+let _ehT = null;
+function onEditsSearch() { clearTimeout(_ehT); _ehT = setTimeout(() => fetchEdits(true), 350); }
+
+function editsUrl(offset, limit) {
+  const p = new URLSearchParams({ type: 'edits', limit: String(limit), offset: String(offset) });
+  if (EH.from) p.set('from', EH.from);
+  if (EH.to) p.set('to', EH.to);
+  const q = (document.getElementById('eh-q')?.value || '').trim(); if (q) p.set('q', q);
+  Object.entries(EH.filters).forEach(([k, v]) => { if (v) p.set(k, v); });
+  return 'history.php?' + p.toString();
+}
+async function fetchEdits(reset) {
+  const list = document.getElementById('eh-list');
+  if (!API.isOnline) { list.innerHTML = '<p class="hist-empty">ታሪክን ለማየት ኢንተርኔት ያስፈልጋል</p>'; return; }
+  if (EH.loading) return;
+  EH.loading = true;
+  if (reset) { EH.rows = []; EH.offset = 0; list.innerHTML = '<p class="hist-empty">በመጫን ላይ...</p>'; }
+  try {
+    const r = await API.request(editsUrl(EH.offset, 50));
+    if (!r || !r.success) { list.innerHTML = `<p class="hist-empty">${histEsc((r && r.error) || 'መጫን አልተሳካም')}</p>`; return; }
+    EH.rows = EH.rows.concat(r.data.rows); EH.offset = EH.rows.length; EH.hasMore = !!r.data.has_more; EH.count = r.data.summary.count;
+    renderEdits();
+  } catch (e) { list.innerHTML = '<p class="hist-empty">ስህተት ተፈጥሯል</p>'; } finally { EH.loading = false; }
+}
+
+function ehChanges(r) {
+  const o = r.old || {}, n = r.new || {};
+  if (r.action === 'PRODUCT_UPDATE') {
+    const out = [];
+    Object.keys(EH_F).forEach((k) => {
+      const num = /cost|price|level/.test(k);
+      const nv = num ? parseFloat(n[k]) : String(n[k]), ov = num ? parseFloat(o[k]) : String(o[k]);
+      if (n[k] !== undefined && o[k] !== undefined && nv !== ov) {
+        const money = /cost|price/.test(k);
+        out.push(`<div class="eh-chg"><b>${EH_F[k]}</b><span class="eh-old">${histEsc(money ? formatMoney(o[k]) : o[k])}</span> → <span class="eh-new">${histEsc(money ? formatMoney(n[k]) : n[k])}</span></div>`);
+      }
+    });
+    return out.join('') || '<div class="eh-chg" style="color:var(--text-muted)">ምንም ለውጥ አልነበረም</div>';
+  }
+  if (r.action === 'PRODUCT_CREATE') return `<div class="eh-chg">መሸጫ ዋጋ <span class="eh-new">${formatMoney(n.selling_price || 0)}</span> · ግዢ ዋጋ ${formatMoney(n.purchase_cost || 0)}</div>`;
+  if (r.action === 'STOCK_RECEIVE') return `<div class="eh-chg"><span class="eh-new">+${histEsc(n.quantity)}</span> · ምንጭ: ${histEsc(n.source || '')}${n.notes ? ' · ' + histEsc(n.notes) : ''}</div>`;
+  if (r.action === 'STOCK_ADJUSTMENT') { const t = { increase: '+', decrease: '−', wastage: '− ብክነት' }[n.adjustment_type] || ''; return `<div class="eh-chg"><span class="${t === '+' ? 'eh-new' : 'eh-old'}">${t}${histEsc(n.quantity)}</span> · ${histEsc(n.reason || '')}</div>`; }
+  if (r.action === 'PRODUCT_DELETE') return '<div class="eh-chg"><span class="eh-old">ምርቱ ከዝርዝር ተወግዷል</span></div>';
+  return '';
+}
+
+function renderEdits() {
+  document.getElementById('eh-summary').innerHTML = histTile('ጠቅላላ ለውጦች', EH.count, 'highlight');
+  const list = document.getElementById('eh-list');
+  if (!EH.rows.length) { list.innerHTML = '<p class="hist-empty">በዚህ ማጣሪያ ምንም ለውጥ አልተገኘም</p>'; document.getElementById('eh-more').style.display = 'none'; return; }
+  list.innerHTML = EH.rows.map((r) => `<div class="hist-row">
+    <div class="hist-top"><strong>${histEsc(r.product_name)}</strong><span class="badge-tag ${r.action === 'PRODUCT_DELETE' ? 'credit' : r.action === 'PRODUCT_UPDATE' ? 'partial' : 'paid'}">${EH_ACT[r.action] || r.action}</span></div>
+    ${ehChanges(r)}
+    <div class="hist-meta"><span>${histDate(r.created_at)}</span><span>👤 ${histEsc(r.user_name || 'ሲስተም')}</span></div></div>`).join('');
+  document.getElementById('eh-more').style.display = EH.hasMore ? 'block' : 'none';
+}
+
+async function exportEditsCsv() {
+  if (!API.isOnline) { alert('ኢንተርኔት ያስፈልጋል'); return; }
+  const r = await API.request(editsUrl(0, 500));
+  if (!r || !r.success) { alert('ማውረድ አልተሳካም'); return; }
+  const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const txt = (x) => { const o = x.old || {}, n = x.new || {}; return Object.keys(n).filter((k) => o[k] !== undefined ? String(o[k]) !== String(n[k]) : true).map((k) => `${EH_F[k] || k}: ${o[k] !== undefined ? o[k] + ' → ' : ''}${n[k]}`).join('; '); };
+  const lines = [['የኢትዮጵያ ቀን', 'ቀን', 'ምርት', 'ዓይነት', 'ለውጥ', 'ሠራተኛ']].concat(r.data.rows.map((x) => [ethDateTime(x.created_at), x.created_at, x.product_name, EH_ACT[x.action] || x.action, txt(x), x.user_name || '']));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + lines.map((l) => l.map(esc).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'teklu-product-changes.csv';
+  document.body.appendChild(a); a.click(); a.remove();
 }

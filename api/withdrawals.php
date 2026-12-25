@@ -80,7 +80,7 @@ if ($action === 'create') {
     $uuid = $data['uuid'] ?? ('wth-' . bin2hex(random_bytes(8)));
     $account_id = (int)($data['account_id'] ?? 0);
     $amount = (float)($data['amount'] ?? 0.0);
-    $withdrawal_date = $data['withdrawal_date'] ?? date('Y-m-d H:i:s');
+    $withdrawal_date = date('Y-m-d H:i:s'); // የሰርቨር ሰዓት (SEC-5)
     assert_day_not_closed($pdo, $withdrawal_date);
     $recipient_name = trim($data['recipient_name'] ?? '');
     $reason = trim($data['reason'] ?? '');

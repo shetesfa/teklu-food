@@ -168,7 +168,7 @@ if ($action === 'make_payment') {
     $supplier_id = (int)($data['supplier_id'] ?? 0);
     $account_id = (int)($data['account_id'] ?? 0);
     $amount = (float)($data['amount'] ?? 0.0);
-    $payment_date = $data['payment_date'] ?? date('Y-m-d H:i:s');
+    $payment_date = date('Y-m-d H:i:s'); // የሰርቨር ሰዓት (SEC-5)
     $notes = trim($data['notes'] ?? '');
 
     if ($supplier_id <= 0 || $account_id <= 0 || $amount <= 0) {

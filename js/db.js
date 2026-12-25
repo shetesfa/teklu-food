@@ -12,7 +12,7 @@ function localNow() {
 
 const DB = {
   dbName: 'TekluBusinessDB',
-  dbVersion: 4,
+  dbVersion: 5,
   instance: null,
   _initPromise: null,
 
@@ -100,11 +100,14 @@ const DB = {
         }
 
         // 14. የቅድመ-ክፍያ የደንበኛ ካርዶች (Prepaid Customer Cards - Single Device Offline Cache)
-        if (!db.objectStoreNames.contains('prepaid_cards')) {
-          const cardStore = db.createObjectStore('prepaid_cards', { keyPath: 'id' });
-          cardStore.createIndex('qr_token', 'qr_token', { unique: true });
-          cardStore.createIndex('card_number', 'card_number', { unique: true });
+        // v5: raw qr_token ከመሣሪያ ተወግዷል — qr_token_hash (SHA-256) ብቻ።
+        // መሸጎጫው disposable ነው፤ የድሮ store (raw token ያለው) ይሰረዛል።
+        if (db.objectStoreNames.contains('prepaid_cards')) {
+          db.deleteObjectStore('prepaid_cards');
         }
+        const cardStore = db.createObjectStore('prepaid_cards', { keyPath: 'id' });
+        cardStore.createIndex('qr_token_hash', 'qr_token_hash', { unique: true });
+        cardStore.createIndex('card_number', 'card_number', { unique: true });
       };
 
       request.onsuccess = (event) => {
@@ -207,17 +210,6 @@ const DB = {
 
   async getLocalCategories() {
     return this._getAll('categories');
-  },
-
-  // =========================================================================
-  // 2. የምግብ ሬሲፒዎች (Food Recipes)
-  // =========================================================================
-  async cacheRecipes(recipes) {
-    return this._putAll('recipes', recipes);
-  },
-
-  async getLocalRecipes() {
-    return this._getAll('recipes');
   },
 
   // =========================================================================
@@ -868,7 +860,8 @@ const DB = {
       return;
     }
 
-    const existing = await this._getAll('prepaid_cards');
+    const cachedAt = Date.now();
+    for (const c of cards) { c.cached_at = cachedAt; delete c.qr_token; delete c.customer_phone; }
     const tx = this.instance.transaction('prepaid_cards', 'readwrite');
     const store = tx.objectStore('prepaid_cards');
     store.clear();
@@ -897,7 +890,20 @@ const DB = {
 
   async getPrepaidCardByQr(qrToken) {
     const cards = await this.getLocalPrepaidCards();
-    return cards.find((c) => c.qr_token === qrToken) || null;
+    const h = await this._sha256Hex(String(qrToken || ''));
+    return cards.find((c) => c.qr_token_hash && c.qr_token_hash === h) || null;
+  },
+
+  // መሸጎጫው ከ72 ሰዓት በላይ ከቆየ offline አጠቃቀም ይቆማል (online sync ያድሰዋል)
+  _prepaidCacheExpired(card) {
+    return !card || !card.cached_at || (Date.now() - card.cached_at) > 72 * 3600 * 1000;
+  },
+
+  async clearPrepaidCardsCache() {
+    if (!this.instance) await this.init();
+    const tx = this.instance.transaction('prepaid_cards', 'readwrite');
+    tx.objectStore('prepaid_cards').clear();
+    return new Promise((resolve) => { tx.oncomplete = () => resolve(true); tx.onerror = () => resolve(false); });
   },
 
   async getPrepaidCardByNumber(cardNumber) {
@@ -939,18 +945,24 @@ const DB = {
     if (card.status !== 'active') {
       return { ok: false, blocked: true, error: 'ይህ ካርድ አገልግሎት ላይ አይደለም።' };
     }
-
-    let computed = '';
-    if (String(card.pin_salt || '').startsWith('p2$')) {
-      computed = await this._pbkdf2Sha256Hex(pin, card.pin_salt, 100000);
-    } else if (/^\$2[aby]\$/.test(card.pin_offline_hash || '')) {
+    if (this._prepaidCacheExpired(card)) {
+      return { ok: false, blocked: false, error: 'የካርድ መሸጎጫው ጊዜው አልቋል (72 ሰዓት)፤ አንድ ጊዜ ኢንተርኔት ሲኖር ይግቡ' };
+    }
+    if (card.needs_online_activation || !card.pin_offline_hash) {
       return {
         ok: false,
         blocked: false,
         error: 'ይህ ካርድ ኦፍላይን ለመስራት አንድ ጊዜ ኢንተርኔት ሲኖር ይጠቀሙበት (ከዚያ በኋላ ሙሉ በሙሉ ኦፍላይን ይሰራል)'
       };
+    }
+
+    let computed = '';
+    if (String(card.pin_salt || '').startsWith('p3$')) {
+      computed = await this._pbkdf2Sha256Hex(pin, card.pin_salt, 600000);
+    } else if (String(card.pin_salt || '').startsWith('p2$')) {
+      computed = await this._pbkdf2Sha256Hex(pin, card.pin_salt, 100000);
     } else {
-      computed = await this._sha256Hex(card.pin_salt + ':' + pin);
+      return { ok: false, blocked: false, error: 'ይህ ካርድ ኦፍላይን ለመስራት አንድ ጊዜ ኢንተርኔት ሲኖር ይጠቀሙበት' };
     }
     if (computed === card.pin_offline_hash) {
       if ((card.failed_pin_attempts || 0) > 0) {

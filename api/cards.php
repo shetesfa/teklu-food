@@ -59,6 +59,11 @@ if ($action === 'lookup_qr') {
     $card['customer_id'] = (int)$card['customer_id'];
     $card['wallet_balance'] = (float)$card['wallet_balance'];
     $card['failed_pin_attempts'] = (int)$card['failed_pin_attempts'];
+    // qr_token የሚመለሰው የተቃኘው token ራሱ ሲቀርብ ብቻ ነው — በካርድ ቁጥር
+    // ፍለጋ token ቢመለስ ማንኛውም ሠራተኛ ሁሉንም token መሰብሰብ ይችላል (SEC-3)።
+    if ($qrToken === '') {
+        $card['qr_token'] = '';
+    }
 
     send_success('የደንበኛ ካርድ ተገኝቷል', ['card' => $card]);
 }
@@ -66,11 +71,14 @@ if ($action === 'lookup_qr') {
 // 3. ለነጠላ-መሳሪያ Offline POS መሸጎጫ (IndexedDB Cache Sync)
 if ($action === 'offline_cache') {
     require_daily_worker($user);
+    // Raw qr_token ወደ መሣሪያ አይላክም — SHA-256 hash ብቻ (token 128-bit
+    // random ስለሆነ hash ወደ token አይመለስም፤ online endpoint hash አይቀበልም)።
+    // ስልክ ቁጥርም አይላክም። የድሮ ፈጣን-hash (p2/p3 ያልሆነ) ካርዶች offline
+    // verifier አይላክላቸውም — አንድ ጊዜ online ሲጠቀሙ ወደ p3 ይሻሻላሉ።
     $stmt = $pdo->query("
         SELECT c.id, c.uuid, c.customer_id, c.card_number, c.qr_token,
                c.pin_salt, c.pin_offline_hash, c.status, c.failed_pin_attempts,
-               ct.name AS customer_name, ct.phone AS customer_phone,
-               ct.photo_url, ct.wallet_balance
+               ct.name AS customer_name, ct.photo_url, ct.wallet_balance
         FROM customer_cards c
         JOIN contacts ct ON c.customer_id = ct.id
         WHERE c.status IN ('active', 'blocked')
@@ -82,14 +90,21 @@ if ($action === 'offline_cache') {
         $c['customer_id'] = (int)$c['customer_id'];
         $c['wallet_balance'] = (float)$c['wallet_balance'];
         $c['failed_pin_attempts'] = (int)$c['failed_pin_attempts'];
-        // Bcrypt offline hashes carry their own salt — never send pin_salt
-        // for them. Legacy sha256 hashes still need it for offline verify
-        // until the card is re-issued / PIN-reset (upgrades to bcrypt).
-        if (preg_match('/^\$2[aby]\$/', (string)$c['pin_offline_hash'])) {
+        $c['qr_token_hash'] = hash('sha256', (string)$c['qr_token']);
+        unset($c['qr_token']);
+        $salt = (string)($c['pin_salt'] ?? '');
+        if (!str_starts_with($salt, 'p2$') && !str_starts_with($salt, 'p3$')) {
             $c['pin_salt'] = '';
+            $c['pin_offline_hash'] = '';
+            $c['needs_online_activation'] = true;
         }
     }
-    send_success('የካርድ መሸጎጫ', ['cards' => $cards]);
+    unset($c);
+    send_success('የካርድ መሸጎጫ', [
+        'cards' => $cards,
+        'server_time' => date('Y-m-d H:i:s'),
+        'cache_ttl_hours' => 72,
+    ]);
 }
 
 // =========================================================================
@@ -194,7 +209,9 @@ if ($action === 'transactions') {
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     $txs = $stmt->fetchAll();
+    $txIsAdmin = role_rank($user['role'] ?? '') >= 3;
     foreach ($txs as &$t) {
+        if (!$txIsAdmin) unset($t['uuid']); // idempotency uuid ለሠራተኛ አይጋለጥም
         $t['amount'] = (float)$t['amount'];
         $t['balance_before'] = (float)$t['balance_before'];
         $t['balance_after'] = (float)$t['balance_after'];
@@ -263,18 +280,6 @@ if ($action === 'transfer') {
         send_error('ወደ ራስዎ ካርድ ማስተላለፍ አይቻልም');
     }
 
-    // ድርብ ማስተላለፍ መከላከያ (Idempotency)
-    $stmtIdem = $pdo->prepare("SELECT balance_after FROM card_transactions WHERE uuid = :u");
-    $stmtIdem->execute([':u' => $xferUuid . '-out']);
-    if ($ex = $stmtIdem->fetch()) {
-        send_success('ማስተላለፉ ቀድሞ ተፈጽሟል (Idempotent)', ['sender_balance_after' => (float)$ex['balance_after']]);
-    }
-
-    // SEC-4: የተዘጋ ቀን ላይ አዲስ ማስተላለፍ አይፈቀድም (ሽያጭ/topup እንደሚታገዱ)።
-    // Idempotent replay ከዚህ በፊት ስለሚመለስ፣ ቀድሞ የተፈጸመ ማስተላለፍ ድጋሚ
-    // ቢላክ ስህተት አይሰጥም፤ አዲስ ማስተላለፍ ግን በተዘጋ ቀን ይከለከላል።
-    assert_day_not_closed($pdo, date('Y-m-d H:i:s'));
-
     $stmtF = $pdo->prepare("SELECT * FROM customer_cards WHERE id = :id LIMIT 1");
     $stmtF->execute([':id' => $fromId]);
     $fromCardRow = $stmtF->fetch();
@@ -287,6 +292,30 @@ if ($action === 'transfer') {
     if ($fromQrToken === '' || !hash_equals((string)$fromCardRow['qr_token'], $fromQrToken)) {
         send_error('የላኪውን ካርድ እንደገና ይቃኙ (ካርዱ በእጅዎ መኖር አለበት)', 403);
     }
+
+    // ድርብ ማስተላለፍ መከላከያ (Idempotency) — SEC-6: replay PIN መረጋገጥ
+    // አለበት፤ የተሳሳተ PIN ይቆጠራል፣ ቀሪ ሂሳብ አይጋለጥም። ትክክለኛ retry
+    // ተመሳሳይ PIN ስለሚልክ የተዘጋ ቀን/የታገደ ካርድ ቢሆንም መልሱን ያገኛል።
+    $stmtIdem = $pdo->prepare("SELECT card_id, amount, balance_after FROM card_transactions WHERE uuid = :u");
+    $stmtIdem->execute([':u' => $xferUuid . '-out']);
+    if ($ex = $stmtIdem->fetch()) {
+        $stmtIn = $pdo->prepare("SELECT card_id FROM card_transactions WHERE uuid = :u");
+        $stmtIn->execute([':u' => $xferUuid . '-in']);
+        $inRow = $stmtIn->fetch();
+        if ((int)$ex['card_id'] !== $fromId || abs((float)$ex['amount'] - $amount) > 0.005
+            || !$inRow || (int)$inRow['card_id'] !== $toId) {
+            send_error('ይህ የማስተላለፍ መለያ (uuid) ለሌላ ማስተላለፍ ተጠቅሟል', 409);
+        }
+        if (!verify_card_pin_only($fromCardRow, $pin)) {
+            $fail = record_failed_pin_attempt($pdo, $fromCardRow, $user['id']);
+            send_error($fail['error'], $fail['blocked'] ? 403 : 422);
+        }
+        send_success('ማስተላለፉ ቀድሞ ተፈጽሟል (Idempotent)', ['sender_balance_after' => (float)$ex['balance_after']]);
+    }
+
+    // SEC-4: የተዘጋ ቀን ላይ አዲስ ማስተላለፍ አይፈቀድም (ከPIN መቁጠር በፊት)
+    assert_day_not_closed($pdo, date('Y-m-d H:i:s'));
+
     // PIN ማረጋገጥ (ስህተት ከተደጋገመ ካርዱ ይታገዳል)
     $chk = verify_card_pin_and_track($pdo, $fromCardRow, $pin, $user['id']);
     if (!$chk['ok']) {

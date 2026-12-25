@@ -290,9 +290,18 @@ function day_closed_message(string $day): string {
  * assert_day_not_closed እንደሚያደርገው ሙሉውን ጥያቄ አያቋርጥም)
  */
 function is_day_closed(PDO $pdo, string $dateOrDateTime): bool {
-    $stmt = $pdo->prepare("SELECT id FROM daily_closings WHERE closing_date = :d AND is_reopened = 0 LIMIT 1");
-    $stmt->execute([':d' => day_closed_day($dateOrDateTime)]);
-    return (bool)$stmt->fetch();
+    // Watermark: ከመጨረሻው የተዘጋ ቀን (ዛሬን ጨምሮ) በፊት/እኩል የሆነ ማንኛውም ቀን
+    // ተዘግቷል — በመካከል ያለ ክፍተት ቀንም (ለምሳሌ 20 እና 22 ተዘግተው 21 ክፍት
+    // ቢሆንም) የድሮ ሂሳብ እንዳይቀየር ይከለከላል። የወደፊት የተሳሳተ መዝጊያ ሁሉንም
+    // እንዳይቆልፍ watermark ከዛሬ አይበልጥም።
+    $day = day_closed_day($dateOrDateTime);
+    $stmt = $pdo->prepare(
+        "SELECT MAX(closing_date) FROM daily_closings
+         WHERE is_reopened = 0 AND closing_date <= :today"
+    );
+    $stmt->execute([':today' => date('Y-m-d')]);
+    $watermark = $stmt->fetchColumn();
+    return $watermark !== null && $watermark !== false && $day <= (string)$watermark;
 }
 
 function assert_day_not_closed(PDO $pdo, string $dateOrDateTime): void {

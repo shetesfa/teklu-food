@@ -83,6 +83,9 @@ if ($action === 'status') {
 // 2. ዕለታዊ ሂሳብ መዝጋት (Close Day) — የዕለት ሠራተኞች ሁሉ (worker ጭምር)፤ ዳግም መክፈት super_admin ብቻ ነው
 if ($action === 'close') {
     require_daily_worker($user);
+    if ($closing_date > date('Y-m-d')) {
+        send_error('የወደፊት ቀን ሂሳብ መዝጋት አይቻልም');
+    }
     $data = get_request_data();
     $actual_cash = (float)($data['actual_cash'] ?? 0.0);
     $actual_cbe = (float)($data['actual_cbe'] ?? 0.0);

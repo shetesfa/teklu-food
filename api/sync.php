@@ -131,10 +131,40 @@ try {
             'supplier_payment' => 'payment_date',
         ];
         if (isset($syncDayFields[$tx_type])) {
-            $txDate = (string)($payload[$syncDayFields[$tx_type]] ?? date('Y-m-d H:i:s'));
-            if (is_day_closed($pdo, $txDate)) {
-                $errors[] = ['uuid' => $tx_uuid, 'error' => day_closed_message(day_closed_day($txDate)), 'code' => 'DAY_CLOSED'];
-                continue;
+            // ቀድሞ የተመዘገበ ሽያጭ ድግግሞሽ (retry) የተዘጋ ቀን ቢሆንም synced ይመለሳል
+            $alreadySynced = false;
+            if ($tx_type === 'sale') {
+                $stmtEx = $pdo->prepare("SELECT id FROM sales WHERE uuid = :uuid");
+                $stmtEx->execute([':uuid' => $tx_uuid]);
+                $alreadySynced = (bool)$stmtEx->fetch();
+            }
+            if (!$alreadySynced) {
+                $rawDate = trim((string)($payload[$syncDayFields[$tx_type]] ?? ''));
+                $txDate = $rawDate !== '' ? $rawDate : date('Y-m-d H:i:s');
+                // SEC-5: የተከሰተበት ቀን ይጠበቃል ግን ወሰን አለው — የተሳሳተ ቅርጸት፣
+                // ከ15 ደቂቃ በላይ የወደፊት፣ ወይም ከ30 ቀን በላይ የቆየ ግብይት
+                // አይገባም፤ በመሳሪያው ወረፋ ውስጥ ይቀራል (አይጠፋም)።
+                $parsed = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $txDate)
+                    ?: DateTimeImmutable::createFromFormat('Y-m-d', $txDate);
+                if ($parsed === false) {
+                    $errors[] = ['uuid' => $tx_uuid, 'error' => 'የግብይቱ ቀን ትክክል አይደለም', 'code' => 'BAD_DATE'];
+                    continue;
+                }
+                $nowTs = time();
+                if ($parsed->getTimestamp() > $nowTs + 900) {
+                    $errors[] = ['uuid' => $tx_uuid, 'error' => 'የግብይቱ ቀን ወደፊት ነው', 'code' => 'FUTURE_DATE'];
+                    continue;
+                }
+                if ($parsed->getTimestamp() < $nowTs - 30 * 86400) {
+                    $errors[] = ['uuid' => $tx_uuid, 'error' => 'ግብይቱ ከ30 ቀን በላይ ቆይቷል፤ አስተዳዳሪውን ያነጋግሩ', 'code' => 'TOO_OLD'];
+                    continue;
+                }
+                $txDate = $parsed->format('Y-m-d H:i:s');
+                $payload[$syncDayFields[$tx_type]] = $txDate;
+                if (is_day_closed($pdo, $txDate)) {
+                    $errors[] = ['uuid' => $tx_uuid, 'error' => day_closed_message(day_closed_day($txDate)), 'code' => 'DAY_CLOSED'];
+                    continue;
+                }
             }
         }
 

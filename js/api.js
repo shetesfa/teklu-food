@@ -243,6 +243,7 @@ const API = {
     localStorage.removeItem('teklu_user');
     try {
       await DB.clearCachedAuth();
+      await DB.clearPrepaidCardsCache();
     } catch (e) {
       console.warn('Auth cache clear failed (ignored):', e);
     }
