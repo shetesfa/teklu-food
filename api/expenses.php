@@ -69,11 +69,45 @@ if ($action === 'list') {
         $totalExpenses += $exp['amount'];
     }
 
+    // እቃ ግዢዎች (Receive Stock paid) — ለማየት ብቻ (VIEW ONLY)።
+    // ብሩ Receive Stock ሲመዘገብ ቀድሞ ወጥቷል፤ እዚህ እንደገና ወጪ ሆኖ
+    // አይቆጠርም (total_expenses ውስጥ አይገባም) — ድርብ እንዳይሆን።
+    $itemPurchases = [];
+    if (!$category_id) {
+        $psql = "
+            SELECT pur.id, pur.purchase_date, pur.grand_total AS amount, pur.notes,
+                   pi.quantity, pi.unit_price, pr.name_am AS product_name, pr.unit,
+                   fa.name_am AS account_name_am, u.full_name AS created_by_name
+            FROM purchases pur
+            JOIN purchase_items pi ON pi.purchase_id = pur.id
+            JOIN products pr ON pr.id = pi.product_id
+            LEFT JOIN financial_accounts fa ON fa.id = pur.payment_account_id
+            LEFT JOIN users u ON u.id = pur.created_by
+            WHERE pur.payment_status = 'paid'
+        ";
+        $pparams = [];
+        if ($account_id) { $psql .= " AND pur.payment_account_id = :pacc"; $pparams[':pacc'] = $account_id; }
+        if ($start_date && $end_date) { $psql .= " AND pur.purchase_date BETWEEN :psd AND :ped"; $pparams[':psd']=$start_date; $pparams[':ped']=$end_date; }
+        if (!empty($search)) { $psql .= " AND (pr.name_am LIKE :psrch OR pur.notes LIKE :psrch)"; $pparams[':psrch']='%'.$search.'%'; }
+        $psql .= " ORDER BY pur.purchase_date DESC, pur.id DESC LIMIT 100";
+        $pstmt = $pdo->prepare($psql);
+        $pstmt->execute($pparams);
+        $itemPurchases = $pstmt->fetchAll();
+        foreach ($itemPurchases as &$ip) {
+            $ip['amount'] = (float)$ip['amount'];
+            $ip['quantity'] = (float)$ip['quantity'];
+            $ip['unit_price'] = (float)$ip['unit_price'];
+            $ip['source'] = 'receive_stock';
+        }
+        unset($ip);
+    }
+
     $categories = $pdo->query("SELECT * FROM categories WHERE type = 'expense'")->fetchAll();
     $accounts = $pdo->query("SELECT * FROM financial_accounts WHERE is_active = 1")->fetchAll();
 
     send_success('የወጪዎች ዝርዝር', [
         'expenses'       => $expenses,
+        'item_purchases' => $itemPurchases, // view-only, NOT in total_expenses
         'total_expenses' => round($totalExpenses, 2),
         'categories'     => $categories,
         'accounts'       => $accounts

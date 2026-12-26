@@ -132,7 +132,7 @@ $stmtStockVal = $pdo->query("
     SELECT COALESCE(SUM(sl.quantity * p.purchase_cost), 0) as stock_value
     FROM stock_levels sl
     JOIN products p ON sl.product_id = p.id
-    WHERE sl.quantity > 0
+    WHERE sl.quantity > 0 AND p.is_active = 1
 ");
 $total_stock_value = (float)$stmtStockVal->fetchColumn();
 

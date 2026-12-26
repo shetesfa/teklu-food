@@ -1910,6 +1910,7 @@ async function handleReceiveStock(e) {
       closeModal('modal-receive-stock');
       await loadInitialData();
       loadRecentReceives();
+      if (document.getElementById('page-expenses')?.classList.contains('active')) loadExpenses(true);
     } else {
       alert(res.error || 'እቃውን ማስገባት አልተሳካም');
     }
@@ -2119,7 +2120,7 @@ async function loadExpenses(skipLocal = false) {
       }
       if (res.success) {
         const list = res.data.expenses || [];
-        renderExpensesList(list);
+        renderExpensesList(list, res.data.item_purchases || []);
         document.getElementById('expenses-total-badge').textContent = formatMoney(res.data.total_expenses);
         // The expense form's dropdowns come from THIS response:
         // products.php only returns type='product' categories, so
@@ -2139,9 +2140,9 @@ async function loadExpenses(skipLocal = false) {
   }
 }
 
-function renderExpensesList(expenses) {
+function renderExpensesList(expenses, itemPurchases = []) {
   const container = document.getElementById('expenses-list-container');
-  if (expenses.length === 0) {
+  if (expenses.length === 0 && itemPurchases.length === 0) {
     container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">ምንም የስራ ማስኬጃ ወጪ የለም</p>`;
     return;
   }
@@ -2166,6 +2167,27 @@ function renderExpensesList(expenses) {
       </div>
     `;
   });
+  // እቃ ግዢዎች (Receive Stock) — ለማየት ብቻ፤ በወጪ ድምር ውስጥ አይቆጠሩም
+  if (itemPurchases.length > 0) {
+    html += `<div style="font-weight:800; margin:14px 0 8px;">📥 እቃ ግዢ (Receive Stock) — ለማየት ብቻ</div>`;
+    itemPurchases.forEach((ip) => {
+      html += `
+      <div class="trx-card" style="border-left:3px solid var(--primary);">
+        <div class="trx-row">
+          <span class="trx-title">እቃ ግዢ (Receive Stock): ${escapeHtml(ip.product_name || '')}</span>
+          <span class="trx-amount" style="color:var(--primary);">${formatMoney(ip.amount)}</span>
+        </div>
+        <div class="trx-row">
+          <span style="font-size:0.8rem; color:var(--text-secondary);">${ip.quantity} ${escapeHtml(ip.unit || '')} × ${formatMoney(ip.unit_price)}</span>
+          <span class="badge-tag neutral">${escapeHtml(ip.account_name_am || 'አካውንት')}</span>
+        </div>
+        <div class="trx-row">
+          <span class="trx-date">${ip.purchase_date}</span>
+          <span style="font-size:0.72rem; color:var(--text-muted);">መዝጋቢ: ${escapeHtml(ip.created_by_name || 'Admin')}</span>
+        </div>
+      </div>`;
+    });
+  }
   container.innerHTML = html;
 }
 
