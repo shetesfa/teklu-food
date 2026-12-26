@@ -1498,6 +1498,38 @@
     </div>
   </div>
 
+  <!-- 5.5 የካርድ PIN መቀየሪያ ሞዳል (Admin PIN Reset) -->
+  <div id="modal-card-reset-pin" class="modal-overlay">
+    <div class="modal-sheet" style="max-width:380px;">
+      <div class="modal-header">
+        <div class="modal-title">የካርድ PIN ይቀይሩ</div>
+        <button class="modal-close" onclick="closeModal('modal-card-reset-pin')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form onsubmit="handleResetPin(event)">
+          <input type="hidden" id="reset-pin-card-id">
+          <div style="margin-bottom:10px; font-size:0.85rem;">ካርድ: <strong id="reset-pin-card-label"></strong></div>
+          <p style="font-size:0.82rem; color:#475569; margin-bottom:10px;">
+            ካርዱ አይሰረዝም፤ የካርድ ቁጥሩ፣ QR ኮዱ እና ቀሪ ሂሳቡ እንዳሉ ይቀራሉ። አዲስ PIN ብቻ ይሰጣል።
+          </p>
+          <div class="form-group">
+            <label class="form-label">አዲስ PIN (4-8 አሃዝ) *</label>
+            <input type="password" id="reset-pin-new" class="form-control" inputmode="numeric" pattern="\d{4,8}" maxlength="8" required placeholder="••••" autocomplete="new-password">
+          </div>
+          <div class="form-group">
+            <label class="form-label">አዲሱን PIN እንደገና ያስገቡ *</label>
+            <input type="password" id="reset-pin-confirm" class="form-control" inputmode="numeric" pattern="\d{4,8}" maxlength="8" required placeholder="••••" autocomplete="new-password">
+          </div>
+          <div class="form-group">
+            <label class="form-label">ለማረጋገጫ የራስዎን የመግቢያ የይለፍ ቃል ያስገቡ *</label>
+            <input type="password" id="reset-pin-admin-password" class="form-control" required autocomplete="current-password">
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">PIN ይቀይሩ</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- 6. ተተኪ ካርድ መስጫ ሞዳል (Replace Lost/Blocked Card) -->
   <div id="modal-card-replace" class="modal-overlay">
     <div class="modal-sheet" style="max-width:380px;">
@@ -1549,7 +1581,7 @@
   <script src="./js/i18n.js?v=20"></script>
   <script src="./js/db.js?v=20"></script>
   <script src="./js/api.js?v=20"></script>
-  <script src="./js/cards.js?v=20"></script>
+  <script src="./js/cards.js?v=21"></script>
   <script src="./js/history.js?v=20"></script>
   <script src="./js/audit.js?v=20"></script>
   <script src="./js/app.js?v=20"></script>

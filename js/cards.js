@@ -339,7 +339,7 @@ async function submitPrepaidCardPinAndSale(e) {
 // =========================================================================
 async function loadPrepaidCardsPage() {
   // Worker ዎችም ካርድ ማየት እና መመዝገብ ይችላሉ (Tesfa ውሳኔ Dec 20, 2026) —
-  // block/unlock/replace እና alerts ለአስተዳዳሪ ብቻ ሆነው ይቆያሉ።
+  // block/unlock/replace/PIN reset እና alerts ለአስተዳዳሪ ብቻ ሆነው ይቆያሉ።
   const isAdminCardMgr = typeof currentRole === 'function' && ['super_admin', 'admin'].includes(currentRole());
   const [cardsRes, alertsRes, txRes] = await Promise.all([
     API.request('cards.php?action=list'),
@@ -457,6 +457,7 @@ function renderPrepaidCardsList() {
           ${(typeof currentRole === 'function' && ['super_admin', 'admin'].includes(currentRole())) ? `
             ${c.status === 'active' ? `<button class="btn btn-secondary btn-sm" style="color:#b91c1c;" onclick="blockCardPrompt(${c.id}, ${jsArg(c.card_number)})">አግድ</button>` : ''}
             ${c.status === 'blocked' ? `<button class="btn btn-secondary btn-sm" style="color:#059669;" onclick="openUnlockCardModal(${c.id}, ${jsArg(c.card_number)})">ይክፈቱ</button>` : ''}
+            ${c.status !== 'deactivated' ? `<button class="btn btn-secondary btn-sm" onclick="openResetPinModal(${c.id}, ${jsArg(c.card_number)}, ${jsArg(c.customer_name)})">PIN ይቀይሩ</button>` : ''}
             ${c.status !== 'deactivated' ? `<button class="btn btn-secondary btn-sm" onclick="openReplaceCardModal(${c.id}, ${jsArg(c.card_number)})">ተተኪ</button>` : ''}
           ` : ''}
         </div>
@@ -673,6 +674,43 @@ async function handleUnlockCard(e) {
     window.activePosCard.status = 'active';
     setActivePosCard(window.activePosCard);
   }
+  await loadPrepaidCardsPage();
+  syncPrepaidCardsCache();
+}
+
+function openResetPinModal(cardId, cardNumber, customerName) {
+  document.getElementById('reset-pin-card-id').value = cardId;
+  document.getElementById('reset-pin-card-label').textContent = `${customerName || ''} (${cardNumber})`;
+  document.getElementById('reset-pin-new').value = '';
+  document.getElementById('reset-pin-confirm').value = '';
+  document.getElementById('reset-pin-admin-password').value = '';
+  openModal('modal-card-reset-pin');
+}
+
+async function handleResetPin(e) {
+  e.preventDefault();
+  const newPin = document.getElementById('reset-pin-new').value.trim();
+  const confirmPin = document.getElementById('reset-pin-confirm').value.trim();
+  if (newPin !== confirmPin) {
+    alert('አዲሱ PIN እና ማረጋገጫው አይመሳሰሉም፤ እባክዎ እንደገና ያስገቡ');
+    return;
+  }
+  const payload = {
+    card_id: parseInt(document.getElementById('reset-pin-card-id').value),
+    new_pin: newPin,
+    confirm_pin: confirmPin,
+    admin_password: document.getElementById('reset-pin-admin-password').value
+  };
+  const res = await API.request('cards.php?action=reset_pin', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+  if (!res.success) {
+    alert(res.error || 'PIN መቀየር አልተሳካም');
+    return;
+  }
+  closeModal('modal-card-reset-pin');
+  alert('የካርዱን PIN በተሳካ ሁኔታ ቀይረዋል። ካርዱ እና ቀሪ ሂሳቡ እንዳሉ ቀርተዋል።');
   await loadPrepaidCardsPage();
   syncPrepaidCardsCache();
 }

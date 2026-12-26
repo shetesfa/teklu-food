@@ -760,6 +760,104 @@ if ($action === 'unlock') {
     }
 }
 
+// 11.5 የካርድ PIN መቀየር (Admin PIN Reset — ካርዱ ሳይሰረዝ)
+// የጠፋ PIN ሲኖር አስተዳዳሪ አዲስ PIN ይሰጣል፤ የካርድ ቁጥር፣ QR፣ ቀሪ ሂሳብ
+// እና ታሪክ አይቀየሩም። አስተዳዳሪው የራሱን የመግቢያ የይለፍ ቃል እንደገና
+// በማስገባት ያረጋግጣል። PIN በ audit log ውስጥ በፍጹም አይመዘገብም።
+if ($action === 'reset_pin') {
+    require_admin($user);
+    $data = get_request_data();
+    $cardId = (int)($data['card_id'] ?? 0);
+    $newPin = trim((string)($data['new_pin'] ?? ''));
+    $confirmPin = trim((string)($data['confirm_pin'] ?? ''));
+    $adminPassword = (string)($data['admin_password'] ?? '');
+
+    if ($cardId <= 0) {
+        send_error('የካርድ መለያ አልተገለጸም');
+    }
+    if (!validate_card_pin_format($newPin)) {
+        send_error('አዲሱ PIN ከ 4 እስከ 8 አሃዝ ቁጥር ብቻ መሆን አለበት');
+    }
+    if (!hash_equals($newPin, $confirmPin)) {
+        send_error('አዲሱ PIN እና ማረጋገጫው አይመሳሰሉም፤ እባክዎ እንደገና ያስገቡ');
+    }
+    if ($adminPassword === '') {
+        send_error('ለማረጋገጫ የራስዎን የመግቢያ የይለፍ ቃል ያስገቡ');
+    }
+
+    // Rate limit: በአንድ አስተዳዳሪ በ15 ደቂቃ ውስጥ ከ10 በላይ ሙከራ አይፈቀድም
+    $stmtRate = $pdo->prepare("
+        SELECT COUNT(*) FROM audit_logs
+        WHERE user_id = :uid
+          AND action IN ('CARD_PIN_RESET', 'CARD_PIN_RESET_FAILED')
+          AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+    ");
+    $stmtRate->execute([':uid' => $user['id']]);
+    if ((int)$stmtRate->fetchColumn() >= 10) {
+        send_error('ብዙ ሙከራዎች ተደርገዋል፤ እባክዎ ከ15 ደቂቃ በኋላ እንደገና ይሞክሩ', 429);
+    }
+
+    // የአስተዳዳሪ ማረጋገጫ — የራሱ የመግቢያ የይለፍ ቃል
+    $stmtAdmin = $pdo->prepare("SELECT password_hash FROM users WHERE id = :id AND is_active = 1");
+    $stmtAdmin->execute([':id' => $user['id']]);
+    $adminRow = $stmtAdmin->fetch();
+    if (!$adminRow || !password_verify($adminPassword, (string)$adminRow['password_hash'])) {
+        log_audit($user['id'], 'CARD_PIN_RESET_FAILED', 'customer_cards', (string)$cardId, null, [
+            'reason' => 'admin_password_mismatch'
+        ]);
+        send_error('የመግቢያ የይለፍ ቃልዎ ትክክል አይደለም', 403);
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $stmtCard = $pdo->prepare("
+            SELECT c.id, c.card_number, c.status, ct.name AS customer_name, ct.wallet_balance
+            FROM customer_cards c JOIN contacts ct ON c.customer_id = ct.id
+            WHERE c.id = :id FOR UPDATE
+        ");
+        $stmtCard->execute([':id' => $cardId]);
+        $card = $stmtCard->fetch();
+        if (!$card) {
+            throw new Exception('ካርዱ አልተገኘም');
+        }
+        if ($card['status'] === 'deactivated') {
+            throw new Exception('ይህ ካርድ ተሰርዟል፤ PIN መቀየር አይቻልም');
+        }
+
+        $pinData = hash_card_pin($newPin);
+        // PIN hash ብቻ ይቀየራል — ቁጥር/QR/ሂሳብ/ሁኔታ አይነኩም
+        $pdo->prepare("
+            UPDATE customer_cards
+            SET pin_hash = :ph, pin_salt = :ps, pin_offline_hash = :poh,
+                failed_pin_attempts = 0, updated_at = NOW()
+            WHERE id = :id AND status != 'deactivated'
+        ")->execute([
+            ':ph'  => $pinData['pin_hash'],
+            ':ps'  => $pinData['pin_salt'],
+            ':poh' => $pinData['pin_offline_hash'],
+            ':id'  => $cardId
+        ]);
+
+        $pdo->commit();
+        log_audit($user['id'], 'CARD_PIN_RESET', 'customer_cards', (string)$cardId, null, [
+            'card_number'   => $card['card_number'],
+            'customer_name' => $card['customer_name'],
+            'card_status'   => $card['status']
+        ]);
+        send_success('የካርዱን PIN በተሳካ ሁኔታ ቀይረዋል', [
+            'card_id'        => $cardId,
+            'card_number'    => $card['card_number'],
+            'customer_name'  => $card['customer_name'],
+            'wallet_balance' => (float)$card['wallet_balance']
+        ]);
+    } catch (Exception $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        send_error($e->getMessage(), 422);
+    }
+}
+
 // 12. የጠፋ/የተበላሸ ካርድን መሰረዝ እና ተተኪ ካርድ መስጠት (Replace Card)
 if ($action === 'replace') {
     require_admin($user);
