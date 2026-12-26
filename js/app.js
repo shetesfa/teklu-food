@@ -142,15 +142,15 @@ function initAppLayout() {
     const isAdmin = isSuperAdmin || role === 'admin';
     const isAdminWorker = isAdmin || role === 'admin_worker';
     const hideEl = (id) => { const el = document.getElementById(id); if (el) el.style.display = 'none'; };
-    // አስተዳዳሪ (Admin + Super Admin) ብቻ የሚያዩአቸው ገጾች እና ቁልፎች (worker: POS + ምርት መጨመር + ካርድ + ሪፖርት + መዝጊያ)
+    // አስተዳዳሪ (Admin + Super Admin) ብቻ የሚያዩአቸው ገጾች እና ቁልፎች (worker: POS + ምርት መጨመር + ካርድ + ሪፖርት + መዝጊያ + ታሪክ ለማየት ብቻ)
     if (!isAdmin) {
       [
         'btn-users-management', 'sidebar-users', 'sidebar-audit-log', 'btn-audit-log-menu',
-        'btn-history-menu', 'btn-edit-history-menu',
+        'btn-edit-history-menu',
         'btn-cash-withdrawal-menu', 'btn-expenses-menu', 'btn-suppliers-menu'
       ].forEach(hideEl);
-      // ዳሽቦርድ፣ ወጪ፣ ገንዘብ ማውጣት፣ አቅራቢዎች፣ ታሪክ ከsidebar/bottom-nav ለworker መደበቅ
-      document.querySelectorAll('[onclick*="page-dashboard"], [onclick*="page-history"], [onclick*="page-expenses"], [onclick*="page-withdrawals"], [onclick*="page-suppliers"], [onclick*="page-edit-history"], [onclick*="page-users"], [onclick*="page-audit-log"]').forEach((el) => {
+      // ዳሽቦርድ፣ ወጪ፣ ገንዘብ ማውጣት፣ አቅራቢዎች ከsidebar/bottom-nav ለworker መደበቅ (ታሪክ ለworker ክፍት ነው — Tesfa Dec 26)
+      document.querySelectorAll('[onclick*="page-dashboard"], [onclick*="page-expenses"], [onclick*="page-withdrawals"], [onclick*="page-suppliers"], [onclick*="page-edit-history"], [onclick*="page-users"], [onclick*="page-audit-log"]').forEach((el) => {
         el.style.display = 'none';
       });
       // ክምችት ማስተካከያ እና POS ፈጣን ምርት መጨመር ለአድሚን ብቻ
@@ -328,7 +328,7 @@ async function loadInitialData() {
 // ለአሁኑ role ገጹ የተፈቀደ መሆኑን ማረጋገጫ (switchPage እና hash-restore ይጠቀማሉ)
 function isPageAllowedForRole(pageId) {
   const adminOnlyPages = [
-    'page-dashboard', 'page-history', 'page-expenses', 'page-withdrawals',
+    'page-dashboard', 'page-expenses', 'page-withdrawals',
     'page-suppliers', 'page-supplier-details', 'page-users', 'page-edit-history',
     'page-audit-log'
   ];

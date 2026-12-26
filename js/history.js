@@ -246,8 +246,10 @@ function renderHistorySummary() {
   if (HIST.tab === 'sales') {
     h = histTile('የሽያጭ ብዛት', s.count, '') + histTile('ጠቅላላ ሽያጭ', formatMoney(s.total), 'highlight') +
         histTile('የተሰጠ ቅናሽ', formatMoney(s.discount), '') + histTile('የተሰረዙ', s.cancelled || 0, s.cancelled ? 'danger-highlight' : '') +
-        histTile('ገንዘብ ማውጣት (በዚህ ጊዜ)', formatMoney(s.withdrawn || 0), 'warning-highlight') +
-        histTile('ሽያጭ − ማውጣት', formatMoney((s.total || 0) - (s.withdrawn || 0)), 'info-highlight');
+        ((typeof currentRole === 'function' && ['super_admin', 'admin'].includes(currentRole()))
+          ? histTile('ገንዘብ ማውጣት (በዚህ ጊዜ)', formatMoney(s.withdrawn || 0), 'warning-highlight') +
+            histTile('ሽያጭ − ማውጣት', formatMoney((s.total || 0) - (s.withdrawn || 0)), 'info-highlight')
+          : '');
     const maxM = Math.max(1, ...(s.by_method || []).map((b) => b.total));
     const bm = (s.by_method || []).map((b) => `<div class="hbar"><span>${histEsc(HIST_METHOD[b.method] || b.method)}</span><div><i style="width:${Math.round((b.total / maxM) * 100)}%"></i></div><b>${formatMoney(b.total)}</b></div>`).join('');
     const maxD = Math.max(1, ...(s.daily || []).map((d) => d.total));

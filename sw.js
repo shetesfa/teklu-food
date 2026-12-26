@@ -23,13 +23,13 @@ const ASSETS_TO_CACHE = [
   './js/db.js?v=20',
   './js/api.js?v=20',
   './js/cards.js?v=21',
-  './js/app.js?v=20',
+  './js/app.js?v=21',
   './js/vendor/html5-qrcode.min.js',
   './js/vendor/qrcode.min.js',
   './js/vendor/jspdf.umd.min.js',
   './img/logo.svg',
   './img/card-food.jpg',
-  './js/history.js?v=20',
+  './js/history.js?v=21',
   './js/audit.js?v=20'
 ];
 

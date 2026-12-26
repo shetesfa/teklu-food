@@ -22,6 +22,7 @@ function hist_date(?string $v): ?string {
 }
 
 if ($action === 'options') {
+    require_daily_worker($user);
     $users = $pdo->query("SELECT id, full_name FROM users WHERE deleted_at IS NULL ORDER BY full_name")->fetchAll();
     // የተሰረዙ (is_active=0) ምርቶች በማጣሪያ ዝርዝር አይታዩም — የድሮ ታሪካቸው
     // በፍለጋ / "ሁሉም" ይገኛል። ተመሳሳይ ስም ያላቸውን ለመለየት unit ይታያል።
@@ -42,7 +43,7 @@ $like   = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
 
 // ---------------------------------------------------------------- ሽያጭ
 if ($type === 'sales') {
-    require_admin($user);
+    require_daily_worker($user); // ታሪክ ለማየት ብቻ — workerም ይፈቀዳል (Tesfa Dec 26)
     $method = $_GET['method'] ?? '';
     $status = $_GET['status'] ?? '';
     $w = ['1=1']; $p = [];
@@ -102,6 +103,7 @@ if ($type === 'sales') {
     $st = $pdo->prepare('SELECT COALESCE(SUM(amount),0) FROM withdrawals WHERE ' . implode(' AND ', $wq));
     $st->execute($wp);
     $withdrawn = (float)$st->fetchColumn();
+    if (role_rank($user['role'] ?? '') < 3) { $withdrawn = 0.0; } // የባለቤት ገንዘብ ማውጣት ለworker አይታይም
     $st = $pdo->prepare("SELECT DATE(s.sale_date) AS d, SUM(s.grand_total) AS total, COUNT(*) AS cnt
         FROM sales s LEFT JOIN contacts c ON s.customer_id = c.id WHERE $where AND s.status='completed' GROUP BY DATE(s.sale_date) ORDER BY d DESC LIMIT 31");
     $st->execute($p);
@@ -122,7 +124,7 @@ if ($type === 'sales') {
 
 // ---------------------------------------------------------------- ግዢ / ርክክብ
 if ($type === 'purchases') {
-    require_admin($user);
+    require_daily_worker($user); // ታሪክ ለማየት ብቻ — workerም ይፈቀዳል (Tesfa Dec 26)
     $status = $_GET['status'] ?? '';
     $supId = (int)($_GET['supplier_id'] ?? 0);
     $w = ['1=1']; $p = [];
@@ -178,7 +180,7 @@ if ($type === 'purchases') {
 if ($type === 'stock') {
     $mt = $_GET['move_type'] ?? '';
     $dir = $_GET['direction'] ?? '';
-    if ($dir !== 'in') { require_admin($user); }
+    require_daily_worker($user); // የገባ/የወጣ ሁሉም ለማየት ብቻ
     $w = ['1=1']; $p = [];
     $dirSql = "CASE WHEN sm.movement_type IN ('purchase','opening','return') THEN 'in'
                     WHEN sm.movement_type IN ('sale','wastage') THEN 'out'
@@ -218,7 +220,7 @@ if ($type === 'stock') {
 
 // ---------------------------------------------------------------- የቅድመ-ክፍያ ካርድ እንቅስቃሴ (መሙላት / ግዢ / ተመላሽ)
 if ($type === 'cards') {
-    require_admin($user);
+    require_daily_worker($user); // ታሪክ ለማየት ብቻ — workerም ይፈቀዳል (Tesfa Dec 26)
     $tt = $_GET['tx_type'] ?? '';
     $w = ['1=1']; $p = [];
     if ($from) { $w[] = 'DATE(t.tx_date) >= :f'; $p[':f'] = $from; }
