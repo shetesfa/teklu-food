@@ -28,13 +28,26 @@ const API = {
       this.updateStatusBadge();
     });
 
-    // በየ 30 ሰከንዱ ማመሳሰልን ማረጋገጥ
+    // Self-check: በየ 15 ሰከንዱ ራሱን ይፈትሻል። isOnline ምልክቱ ብቻ
+    // አይታመንም — አንዴ false ሆኖ ከቀረ (ለምሳሌ data ሲጠፋ) online
+    // event ሳይመጣ ለዘላለም ዝም እንዳይል፣ navigator.onLine በቀጥታ
+    // ይነበባል፤ ኢንተርኔት ካለ ያልተላኩት ወዲያውኑ ይላካሉ።
     setInterval(() => {
+      this.isOnline = navigator.onLine;
       if (this.isOnline && this.token) {
         this.syncPending();
       }
       this.updateStatusBadge();
-    }, 30000);
+    }, 15000);
+    // ስልኩ ሲከፈት / ገጹ ሲመለስም ወዲያውኑ ይሞክራል
+    const wakeSync = () => {
+      this.isOnline = navigator.onLine;
+      if (this.isOnline && this.token) this.syncPending();
+      this.updateStatusBadge();
+    };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeSync(); });
+    window.addEventListener('focus', wakeSync);
+    window.addEventListener('pageshow', wakeSync);
 
     this.updateStatusBadge();
   },
@@ -83,6 +96,9 @@ const API = {
       if (data && data.offline) {
         this.isOnline = false;
         this.updateStatusBadge();
+      } else if (response.ok || response.status === 401 || response.status === 403 || response.status === 423) {
+        // ሰርቨሩ መልሷል = ኢንተርኔት አለ
+        if (!this.isOnline) { this.isOnline = true; this.updateStatusBadge(); }
       }
 
       // የ HTTP ሁኔታን ከምላሹ ጋር አያይዝ (ለምሳሌ 423 = ሂሳብ ተዘግቷል)፤
@@ -252,7 +268,14 @@ const API = {
 
   // ያልተመሳሰሉትን ግብይቶች ወደ ሰርቨር መላክ (Batch Sync)
   async syncPending() {
-    if (!this.isOnline || !this.token) return;
+    if (this._syncing) return;
+    this.isOnline = navigator.onLine;
+    if (!this.isOnline || !this.token) { this.updateStatusBadge(); return; }
+    this._syncing = true;
+    try { await this._syncPendingInner(); } finally { this._syncing = false; }
+  },
+
+  async _syncPendingInner() {
 
     const pending = await DB.getPendingTransactions();
     if (pending.length === 0) {
@@ -289,11 +312,21 @@ const API = {
         this.lastSyncErrors = {};
         if (res.data.errors && res.data.errors.length > 0) {
           res.data.errors.forEach((e) => { if (e.uuid) this.lastSyncErrors[e.uuid] = e.error; });
-          this._reportedSyncErrors = this._reportedSyncErrors || new Set();
-          const fresh = res.data.errors.filter((e) => !this._reportedSyncErrors.has(e.uuid));
+          // ምክንያቱ በስልኩ ላይ ይቀመጣል — ገጹ ዳግም ቢከፈትም በSync ገጽ ላይ ይታያል
+          try { localStorage.setItem('teklu_sync_errors', JSON.stringify(this.lastSyncErrors)); } catch (e) {}
+          // ማስጠንቀቂያው ለእያንዳንዱ ግብይት አንድ ጊዜ ብቻ (ለዘላለም) —
+          // በየ15 ሰከንዱ retry ቢደረግም ተጠቃሚውን አይጨቀጭቅም
+          let reported = [];
+          try { reported = JSON.parse(localStorage.getItem('teklu_sync_reported') || '[]'); } catch (e) {}
+          const reportedSet = new Set(reported);
+          const fresh = res.data.errors.filter((e) => !reportedSet.has(e.uuid));
           if (fresh.length > 0) {
-            fresh.forEach((e) => this._reportedSyncErrors.add(e.uuid));
+            fresh.forEach((e) => reportedSet.add(e.uuid));
+            try { localStorage.setItem('teklu_sync_reported', JSON.stringify([...reportedSet].slice(-200))); } catch (e) {}
+          }
+          if (fresh.length > 0) {
             const closedDay = fresh.some((e) => e.code === 'DAY_CLOSED');
+            // (fresh already recorded above)
             const warnText = 'ማስጠንቀቂያ፡ ' + fresh.length + ' ከመስመር ውጭ የተመዘገበ ግብይት አልተቀበለም (ሒሳቡ ውስጥ አልገባም)፦\n' +
               fresh.slice(0, 5).map((e) => '• ' + e.error).join('\n') +
               (closedDay ? '\nሂሳቡ ዳግም ከተከፈተ በኋላ ግብይቶቹ በራስ-ሰር ይመሳሰላሉ።' : '') +

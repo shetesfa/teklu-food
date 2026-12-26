@@ -110,6 +110,8 @@ try {
             'expense'             => 'expenses_add',
             'withdrawal'          => 'withdrawals',
             'create_customer'     => 'contacts_manage',
+            'create_product'      => 'products_create',
+            'receive_stock'       => 'receiving',
         ];
         if (isset($syncPermissions[$tx_type]) && !check_permission($user, $syncPermissions[$tx_type])) {
             $errors[] = ['uuid' => $tx_uuid, 'error' => 'ይህን ግብይት ለማመሳሰል ፈቃድ የለዎትም (' . $tx_type . ')'];
@@ -795,6 +797,134 @@ try {
             }
 
             // 7. አዲስ ደንበኛ መመዝገብ (Customer Creation Sync)
+
+            // አዲስ ምርት/ግብዓት (ከመስመር ውጭ የተፈጠረ)
+            elseif ($tx_type === 'create_product') {
+                $name_am = trim((string)($payload['name_am'] ?? ''));
+                $name_en = trim((string)($payload['name_en'] ?? '')) ?: $name_am;
+                $category_id = (int)($payload['category_id'] ?? 0);
+                $kind = in_array($payload['product_kind'] ?? '', ['sale', 'ingredient'], true) ? $payload['product_kind'] : 'ingredient';
+                $sprice = $kind === 'sale' ? (float)($payload['selling_price'] ?? 0) : 0.0;
+                if ($name_am === '' || $category_id <= 0) {
+                    throw new Exception('የምርት ስም ወይም ምድብ አልተገኘም');
+                }
+                if ($kind === 'sale' && $sprice <= 0) {
+                    throw new Exception('የሽያጭ ምርት የመሸጫ ዋጋ ማስገባት አለበት');
+                }
+                // ቀድሞ ካለ (ድግግሞሽ ወይም ሌላ ሰው ፈጥሮታል) — synced ይቆጠራል፣ ወረፋው ይጸዳል
+                $dup = $pdo->prepare("SELECT id FROM products WHERE (uuid = :uuid) OR (name_am = :n AND product_kind = :k AND is_active = 1) LIMIT 1");
+                $dup->execute([':uuid' => $tx_uuid, ':n' => $name_am, ':k' => $kind]);
+                if (!$dup->fetch()) {
+                    $pdo->prepare("
+                        INSERT INTO products (uuid, name_en, name_am, category_id, unit, purchase_cost, production_cost,
+                            selling_price, product_kind, track_stock, min_stock_level, source, has_expiry, is_active, created_at)
+                        VALUES (:uuid, :name_en, :name_am, :cat_id, :unit, :pcost, 0.00,
+                            :sprice, :kind, :track, :min_stock, 'company', 0, 1, NOW())
+                    ")->execute([
+                        ':uuid' => $tx_uuid, ':name_en' => $name_en, ':name_am' => $name_am,
+                        ':cat_id' => $category_id, ':unit' => trim((string)($payload['unit'] ?? 'piece')) ?: 'piece',
+                        ':pcost' => (float)($payload['purchase_cost'] ?? 0), ':sprice' => $sprice, ':kind' => $kind,
+                        ':track' => !empty($payload['track_stock']) ? 1 : 0,
+                        ':min_stock' => (float)($payload['min_stock_level'] ?? 0)
+                    ]);
+                    $new_id = (int)$pdo->lastInsertId();
+                    $opening = (float)($payload['opening_stock'] ?? 0);
+                    if ($opening > 0) {
+                        record_stock_movement($pdo, $new_id, 'opening', $opening, null, $company_loc_id,
+                            (float)($payload['purchase_cost'] ?? 0), null, 'የመክፈቻ ክምችት (ከመስመር ውጭ)', $user['id']);
+                    }
+                    log_audit($user['id'], 'PRODUCT_CREATE', 'products', (string)$new_id, null, $payload);
+                }
+                $synced_uuids[] = $tx_uuid;
+            }
+
+            // እቃ ማስገባት (ከመስመር ውጭ Receive Stock)
+            elseif ($tx_type === 'receive_stock') {
+                $stmtIdem = $pdo->prepare("SELECT id FROM stock_movements WHERE reference_id = :ref AND movement_type = 'purchase' LIMIT 1");
+                $stmtIdem->execute([':ref' => $tx_uuid]);
+                if (!$stmtIdem->fetch()) {
+                    $product_id = (int)($payload['product_id'] ?? 0);
+                    $quantity = round((float)($payload['quantity'] ?? 0), 3);
+                    $unit_cost = round((float)($payload['unit_cost'] ?? 0), 2);
+                    $mode = in_array($payload['payment_mode'] ?? '', ['paid', 'credit', 'stock_only'], true) ? $payload['payment_mode'] : 'stock_only';
+                    $account_id = (int)($payload['account_id'] ?? 0);
+                    $supplier_id = !empty($payload['supplier_id']) ? (int)$payload['supplier_id'] : null;
+                    $notes = trim((string)($payload['notes'] ?? ''));
+                    $receive_date = trim((string)($payload['receive_date'] ?? '')) ?: date('Y-m-d H:i:s');
+                    if ($product_id <= 0 || $quantity <= 0) {
+                        throw new Exception('ምርት ወይም ብዛት ትክክል አይደለም');
+                    }
+                    if ($mode !== 'stock_only' && is_day_closed($pdo, $receive_date)) {
+                        throw new Exception(day_closed_message(day_closed_day($receive_date)));
+                    }
+                    $stmtProd = $pdo->prepare("SELECT id, name_am, unit, purchase_cost FROM products WHERE id = :id AND is_active = 1");
+                    $stmtProd->execute([':id' => $product_id]);
+                    $prod = $stmtProd->fetch();
+                    if (!$prod) {
+                        throw new Exception('ምርቱ አልተገኘም (id ' . $product_id . ')');
+                    }
+                    if ($unit_cost <= 0) {
+                        $unit_cost = (float)$prod['purchase_cost'];
+                    }
+                    $total_cost = round($quantity * $unit_cost, 2);
+                    if ($mode === 'paid' && ($total_cost <= 0 || $account_id <= 0)) {
+                        throw new Exception('በጥሬ/ባንክ ለመግዛት ዋጋ እና አካውንት ያስፈልጋል');
+                    }
+                    if ($mode === 'credit' && ($total_cost <= 0 || !$supplier_id)) {
+                        throw new Exception('በዱቤ ለመቀበል ዋጋ እና አቅራቢ ያስፈልጋል');
+                    }
+                    if ($mode === 'paid' || $mode === 'credit') {
+                        if ($mode === 'paid') {
+                            $stmtAcc = $pdo->prepare("SELECT current_balance, name_am FROM financial_accounts WHERE id = :id FOR UPDATE");
+                            $stmtAcc->execute([':id' => $account_id]);
+                            $accRow = $stmtAcc->fetch();
+                            if (!$accRow) {
+                                throw new Exception('የክፍያ አካውንቱ አልተገኘም');
+                            }
+                            if ((float)$accRow['current_balance'] < $total_cost) {
+                                throw new Exception('በ ' . ($accRow['name_am'] ?? 'አካውንት') . ' ውስጥ በቂ ሂሳብ የለም');
+                            }
+                        }
+                        $pdo->prepare("
+                            INSERT INTO purchases (uuid, supplier_id, purchase_date, total_amount, additional_cost,
+                                grand_total, paid_amount, unpaid_balance, payment_status, payment_account_id, notes, created_by, created_at)
+                            VALUES (:uuid, :sup_id, :pdate, :tot, 0.00, :gtot, :paid, :unpaid, :pstatus, :acc_id, :notes, :uid, NOW())
+                        ")->execute([
+                            ':uuid' => $tx_uuid, ':sup_id' => $supplier_id, ':pdate' => $receive_date,
+                            ':tot' => $total_cost, ':gtot' => $total_cost,
+                            ':paid' => $mode === 'paid' ? $total_cost : 0.0,
+                            ':unpaid' => $mode === 'credit' ? $total_cost : 0.0,
+                            ':pstatus' => $mode === 'paid' ? 'paid' : 'credit',
+                            ':acc_id' => $mode === 'paid' ? $account_id : null,
+                            ':notes' => $notes !== '' ? $notes : ('እቃ አስገብተዋል: ' . $prod['name_am']),
+                            ':uid' => $user['id']
+                        ]);
+                        $purchase_id = (int)$pdo->lastInsertId();
+                        $pdo->prepare("
+                            INSERT INTO purchase_items (uuid, purchase_id, product_id, location_id, quantity, unit, unit_price, total_price)
+                            VALUES (:uuid, :pid, :prod_id, :loc, :qty, :unit, :uprice, :tprice)
+                        ")->execute([
+                            ':uuid' => 'pi-' . bin2hex(random_bytes(8)), ':pid' => $purchase_id,
+                            ':prod_id' => $product_id, ':loc' => $company_loc_id, ':qty' => $quantity,
+                            ':unit' => $prod['unit'] ?? 'piece', ':uprice' => $unit_cost, ':tprice' => $total_cost
+                        ]);
+                        if ($mode === 'paid') {
+                            record_payment($pdo, 'purchase', $tx_uuid, $account_id, $total_cost, $receive_date,
+                                'የእቃ ግዢ ክፍያ: ' . $prod['name_am'], $user['id'], false);
+                        } else {
+                            $pdo->prepare("UPDATE contacts SET outstanding_balance = outstanding_balance + :amt, updated_at = NOW() WHERE id = :id")
+                                ->execute([':amt' => $total_cost, ':id' => $supplier_id]);
+                        }
+                    }
+                    record_stock_movement($pdo, $product_id, 'purchase', $quantity, null, $company_loc_id,
+                        $unit_cost, $tx_uuid, $notes !== '' ? $notes : 'እቃ አስገብተዋል (ከመስመር ውጭ)', $user['id']);
+                    if ($unit_cost > 0) {
+                        update_weighted_average_cost($pdo, $product_id, $quantity, $unit_cost);
+                    }
+                }
+                $synced_uuids[] = $tx_uuid;
+            }
+
             elseif ($tx_type === 'create_customer') {
                 $name = trim($payload['name'] ?? '');
                 $phone = trim($payload['phone'] ?? '');
@@ -808,6 +938,9 @@ try {
                     }
                 }
                 $synced_uuids[] = $tx_uuid;
+            }
+            else {
+                throw new Exception('ያልታወቀ የግብይት ዓይነት: ' . $tx_type);
             }
             $pdo->exec('RELEASE SAVEPOINT sync_tx');
         } catch (Exception $txEx) {

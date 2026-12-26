@@ -1784,6 +1784,12 @@ async function handleCreateProduct(e) {
       closeModal('modal-new-product');
       await loadInitialData();
       setStockKindTab(kind);
+    } else if (res.offline) {
+      // ኢንተርኔት የለም — በስልኩ ላይ ይቀመጣል፣ ኢንተርኔት ሲመጣ ራሱ ይላካል
+      await DB.enqueueTransaction('create_product', { ...payload, uuid: 'prd-off-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) });
+      API.updateStatusBadge();
+      showToast('ኢንተርኔት የለም — ምርቱ በስልኩ ላይ ተቀምጧል፣ ኢንተርኔት ሲመጣ ራሱ ይላካል');
+      closeModal('modal-new-product');
     } else {
       alert(res.error || 'ምርቱን መመዝገብ አልተሳካም');
     }
@@ -1902,15 +1908,22 @@ async function handleReceiveStock(e) {
     return;
   }
 
+  const rcvPayload = {
+    uuid: 'rcv-' + Date.now() + '-' + Math.random().toString(16).slice(2, 8),
+    product_id, quantity, unit_cost, payment_mode, account_id, supplier_id, notes,
+    receive_date: (typeof localNow === 'function' ? localNow() : new Date().toISOString().slice(0, 19).replace('T', ' '))
+  };
   try {
     const res = await API.request('receive_stock.php?action=create', {
       method: 'POST',
-      body: JSON.stringify({
-        uuid: 'rcv-' + Date.now() + '-' + Math.random().toString(16).slice(2, 8),
-        product_id, quantity, unit_cost, payment_mode, account_id, supplier_id, notes
-      })
+      body: JSON.stringify(rcvPayload)
     });
-    if (res.success) {
+    if (res.offline) {
+      await DB.enqueueTransaction('receive_stock', rcvPayload);
+      API.updateStatusBadge();
+      showToast('ኢንተርኔት የለም — እቃው በስልኩ ላይ ተቀምጧል፣ ኢንተርኔት ሲመጣ ራሱ ይላካል');
+      closeModal('modal-receive-stock');
+    } else if (res.success) {
       showToast('እቃውን በተሳካ ሁኔታ አስገብተዋል!');
       closeModal('modal-receive-stock');
       await loadInitialData();
@@ -3689,13 +3702,25 @@ async function loadSyncQueuePanel() {
   const typeLabel = {
     sale: 'ሽያጭ (POS)', purchase: 'እቃ ርክክብ', expense: 'ወጪ',
     withdrawal: 'ገንዘብ መውጣት', supplier_payment: 'የአቅራቢ ክፍያ',
-    create_customer: 'አዲስ ደንበኛ', create_recipe: 'አዲስ ምግብ ዝግጅት', card_pin_lock: 'የካርድ መቆለፊያ'
+    create_customer: 'አዲስ ደንበኛ', create_recipe: 'አዲስ ምግብ ዝግጅት', card_pin_lock: 'የካርድ መቆለፊያ',
+    create_product: 'አዲስ ምርት/ግብዓት', receive_stock: 'እቃ ማስገባት'
+  };
+  let savedErrors = {};
+  try { savedErrors = JSON.parse(localStorage.getItem('teklu_sync_errors') || '{}'); } catch (e) {}
+  const txSummary = (tx) => {
+    const pl = tx.payload || {};
+    if (pl.name_am) return pl.name_am;
+    if (Array.isArray(pl.items) && pl.items.length) return pl.items.map((i) => (i.name_am || i.name || ('#' + i.product_id)) + ' ×' + i.quantity).join('፣ ');
+    if (pl.product_id) return 'ምርት #' + pl.product_id + (pl.quantity ? ' ×' + pl.quantity : '');
+    if (pl.grand_total) return formatMoney(pl.grand_total);
+    if (pl.amount) return formatMoney(pl.amount);
+    return '';
   };
   box.innerHTML = pending.map((tx) => {
-    const err = (API.lastSyncErrors && API.lastSyncErrors[tx.uuid]) || '';
+    const err = (API.lastSyncErrors && API.lastSyncErrors[tx.uuid]) || savedErrors[tx.uuid] || '';
     return `<div class="trx-card" style="margin-bottom:8px; ${err ? 'border-left:3px solid var(--danger);' : ''}">
       <div class="trx-row">
-        <strong>${escapeHtml(typeLabel[tx.type] || tx.type)}</strong>
+        <strong>${escapeHtml(typeLabel[tx.type] || tx.type)}${txSummary(tx) ? ' — ' + escapeHtml(txSummary(tx)) : ''}</strong>
         <span style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(String(tx.created_at || '').slice(0, 19).replace('T', ' '))}</span>
       </div>
       ${err ? `<div style="color:var(--danger); font-size:0.8rem; margin-top:4px;">⚠️ ${escapeHtml(err)}</div>` : ''}
@@ -3707,6 +3732,7 @@ async function loadSyncQueuePanel() {
 }
 
 async function retrySyncNow() {
+  API.isOnline = navigator.onLine;
   if (!API.isOnline) { alert('ኢንተርኔት የለም'); return; }
   await API.syncPending();
   await loadSyncQueuePanel();
