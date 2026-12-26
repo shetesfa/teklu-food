@@ -305,7 +305,10 @@
         <!-- የምርቶች መረጣ ክፍል -->
         <div>
           <div class="card" style="padding:10px;">
-            <input type="text" id="pos-search-input" class="form-control" placeholder="ምርት ወይም ምግብ ይፈልጉ..." oninput="renderPosProducts()">
+            <div style="display:flex; gap:6px; align-items:center;">
+              <input type="text" id="pos-search-input" class="form-control" style="flex:1;" placeholder="ምርት ወይም ምግብ ይፈልጉ..." oninput="renderPosProducts()">
+              <button type="button" id="btn-pos-quick-add" class="btn btn-primary btn-sm" onclick="openNewProductModal('sale')" style="white-space:nowrap; font-weight:700; padding:8px 10px;">+ ምርት</button>
+            </div>
             
             <!-- የምድብ ማጣሪያ -->
             <div class="btn-group" style="margin-top:8px; margin-bottom:4px;">
@@ -547,8 +550,9 @@
       </div>
 
       <div style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
-        <button class="btn btn-primary btn-sm" id="btn-add-product" onclick="openNewProductModal()">+ የሽያጭ ምርት ጨምር</button>
-        <button class="btn btn-secondary btn-sm" onclick="openModal('modal-adjust-stock')" data-i18n="adjustStock">ክምችት ማስተካከያ</button>
+        <button class="btn btn-primary btn-sm" id="btn-receive-stock" onclick="openReceiveStockModal()" style="font-weight:700;">📥 አዲስ እቃ ገባ</button>
+        <button class="btn btn-secondary btn-sm" id="btn-add-product" onclick="openNewProductModal()">+ የሽያጭ ምርት ጨምር</button>
+        <button class="btn btn-secondary btn-sm" id="btn-adjust-stock" onclick="openModal('modal-adjust-stock')" data-i18n="adjustStock">🛠️ ክምችት ማስተካከያ</button>
       </div>
 
       <div class="card">
@@ -560,6 +564,14 @@
         <input type="text" id="stock-search-input" class="form-control" placeholder="በስም ወይም በምድብ ፈልግ..." oninput="renderStockTable()" style="margin-bottom:10px;">
 
         <div id="stock-cards-container"><p class="hist-empty">በመጫን ላይ...</p></div>
+      </div>
+
+      <div class="card" id="recent-receives-card" style="margin-top:12px;">
+        <div class="card-header-clean">
+          <div class="card-title"><span>📥 የቅርብ ጊዜ የገቡ እቃዎች</span></div>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="loadRecentReceives()">አድስ</button>
+        </div>
+        <div id="recent-receives-list"><p class="hist-empty">በመጫን ላይ...</p></div>
       </div>
     </section>
 
@@ -1057,6 +1069,56 @@
     </div>
   </div>
 
+  <!-- Modal 5b: አዲስ እቃ ገባ (Receive New Stock / Purchase Modal) -->
+  <div id="modal-receive-stock" class="modal-overlay">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title">📥 አዲስ እቃ ገባ (Receive Stock)</div>
+        <button class="modal-close" onclick="closeModal('modal-receive-stock')">&times;</button>
+      </div>
+      <form onsubmit="handleReceiveStock(event)">
+        <div class="form-group">
+          <label class="form-label">ምርት / እቃ</label>
+          <select id="rcv-product" class="form-control" required onchange="onReceiveProductChange()"></select>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div class="form-group">
+            <label class="form-label">ስንት ገባ? (ብዛት)</label>
+            <input type="number" id="rcv-qty" class="form-control" step="0.01" min="0.01" required oninput="updateReceiveTotalPreview()">
+          </div>
+          <div class="form-group">
+            <label class="form-label">የአንዱ ዋጋ (ETB)</label>
+            <input type="number" id="rcv-cost" class="form-control" step="0.01" min="0" value="0" oninput="updateReceiveTotalPreview()">
+          </div>
+        </div>
+        <div id="rcv-total-preview" style="font-size:0.86rem; font-weight:700; color:var(--primary-dark); background:var(--bg-subtle); padding:8px 10px; border-radius:var(--radius-sm); margin-bottom:10px;">
+          ጠቅላላ ዋጋ: 0.00 ETB
+        </div>
+        <div class="form-group">
+          <label class="form-label">ክፍያው እንዴት ተፈጸመ?</label>
+          <select id="rcv-payment-mode" class="form-control" onchange="onReceivePaymentModeChange()">
+            <option value="paid">💵 በጥሬ / ባንክ ተከፍሏል (ሂሳብ ይቀንሳል)</option>
+            <option value="credit">📝 በዱቤ ከአቅራቢ (ዕዳ ይመዘገባል)</option>
+            <option value="stock_only">📦 ገንዘብ ሳይነካ (ክምችት ብቻ ጨምር)</option>
+          </select>
+        </div>
+        <div class="form-group" id="rcv-account-group">
+          <label class="form-label">የተከፈለበት አካውንት</label>
+          <select id="rcv-account" class="form-control"></select>
+        </div>
+        <div class="form-group" id="rcv-supplier-group" style="display:none;">
+          <label class="form-label">አቅራቢ</label>
+          <select id="rcv-supplier" class="form-control"></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">ከማን መጣ / ማስታወሻ</label>
+          <input type="text" id="rcv-notes" class="form-control" placeholder="ምሳሌ፡ ከኮካ አቅራቢ (2 ካርቶን)">
+        </div>
+        <button type="submit" class="btn btn-primary" style="font-weight:700;">📥 እቃውን አስገባ</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal 6: አዲስ ገንዘብ መውጣት መመዝገብ (Withdrawal Modal) -->
   <div id="modal-new-withdrawal" class="modal-overlay">
     <div class="modal-sheet">
@@ -1484,13 +1546,13 @@
   <script src="./js/vendor/html5-qrcode.min.js"></script>
   <script src="./js/vendor/qrcode.min.js"></script>
   <script src="./js/vendor/jspdf.umd.min.js"></script>
-  <script src="./js/i18n.js?v=19"></script>
-  <script src="./js/db.js?v=19"></script>
-  <script src="./js/api.js?v=19"></script>
-  <script src="./js/cards.js?v=19"></script>
-  <script src="./js/history.js?v=19"></script>
-  <script src="./js/audit.js?v=19"></script>
-  <script src="./js/app.js?v=19"></script>
+  <script src="./js/i18n.js?v=20"></script>
+  <script src="./js/db.js?v=20"></script>
+  <script src="./js/api.js?v=20"></script>
+  <script src="./js/cards.js?v=20"></script>
+  <script src="./js/history.js?v=20"></script>
+  <script src="./js/audit.js?v=20"></script>
+  <script src="./js/app.js?v=20"></script>
 
   <!-- ሞዳል: ምርት ማስተካከያ (Edit Product Modal) -->
   <div id="modal-edit-product" class="modal-overlay">

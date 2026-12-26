@@ -153,7 +153,9 @@ function initAppLayout() {
       document.querySelectorAll('[onclick*="page-dashboard"], [onclick*="page-history"], [onclick*="page-expenses"], [onclick*="page-withdrawals"], [onclick*="page-suppliers"], [onclick*="page-edit-history"], [onclick*="page-users"], [onclick*="page-audit-log"]').forEach((el) => {
         el.style.display = 'none';
       });
-      // ክምችት ማስተካከያ ለአድሚን ብቻ፤ ምርት መጨመር workerም ይችላል (Tesfa Dec 17)
+      // ክምችት ማስተካከያ እና POS ፈጣን ምርት መጨመር ለአድሚን ብቻ
+      hideEl('btn-pos-quick-add');
+      hideEl('btn-adjust-stock');
       document.querySelectorAll('#page-stock [onclick*="modal-adjust-stock"]').forEach((el) => {
         el.style.display = 'none';
       });
@@ -406,7 +408,7 @@ function switchPage(pageId, btnEl, opts) {
   else if (pageId === 'page-users') loadUsers();
   else if (pageId === 'page-edit-history') { if (typeof loadEditsPage === 'function') loadEditsPage(); }
   else if (pageId === 'page-history') loadHistoryPage();
-  else if (pageId === 'page-stock') renderStockTable();
+  else if (pageId === 'page-stock') { renderStockTable(); loadRecentReceives(); }
   else if (pageId === 'page-withdrawals') loadWithdrawals();
   else if (pageId === 'page-expenses') loadExpenses();
   else if (pageId === 'page-suppliers') loadSuppliers();
@@ -1602,16 +1604,17 @@ function setStockKindTab(kind, btn) {
   renderStockTable();
 }
 
-function openNewProductModal() {
+function openNewProductModal(forcedKind = null) {
+  const kind = forcedKind ? (forcedKind === 'ingredient' ? 'ingredient' : 'sale') : stockKindTab;
   const kindSel = document.getElementById('np-kind');
-  if (kindSel) kindSel.value = stockKindTab; // መጋዘን tab = ingredient, ሽያጭ tab = sale
+  if (kindSel) kindSel.value = kind; // መጋዘን tab = ingredient, ሽያጭ tab = sale
   const unitSel = document.getElementById('np-unit');
-  if (unitSel) unitSel.value = stockKindTab === 'ingredient' ? 'kg' : 'piece';
+  if (unitSel) unitSel.value = kind === 'ingredient' ? 'kg' : 'piece';
   const trackEl = document.getElementById('np-track-stock');
-  if (trackEl) trackEl.checked = stockKindTab === 'ingredient';
+  if (trackEl) trackEl.checked = kind === 'ingredient';
   const catSel = document.getElementById('np-category');
   if (catSel) {
-    if (stockKindTab === 'ingredient') {
+    if (kind === 'ingredient') {
       catSel.innerHTML = '<option value="1">🧅 ጥሬ እቃዎች እና ግብዓቶች</option>';
       catSel.value = '1';
     } else {
@@ -1623,7 +1626,7 @@ function openNewProductModal() {
   ['np-name-am', 'np-name-en'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
   ['np-purchase-cost', 'np-selling-price', 'np-opening-stock', 'np-min-stock'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = '0'; });
   const titleEl = document.getElementById('np-modal-title');
-  if (titleEl) titleEl.textContent = stockKindTab === 'sale' ? 'የሽያጭ ምርት መመዝገብ' : 'የግብዓት ጥሬ እቃ መመዝገብ';
+  if (titleEl) titleEl.textContent = kind === 'sale' ? 'የሽያጭ ምርት መመዝገብ' : 'የግብዓት ጥሬ እቃ መመዝገብ';
   onProductKindChange();
   openModal('modal-new-product');
 }
@@ -1721,12 +1724,13 @@ function renderStockTable() {
             ዝቅተኛ ክምችት ማስጠንቀቂያ! (ዝቅተኛ ገደብ: ${p.min_stock_level} ${p.unit})
           </div>
         ` : ''}
-        ${canManageProducts ? `
-          <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:6px;">
-            <button class="btn btn-secondary btn-sm" onclick="openEditProductModal(${p.id})" style="padding:2px 10px; font-size:0.75rem;">✏️ አስተካክል</button>
-            <button class="btn btn-outline-danger btn-sm" onclick="deleteProduct(${p.id}, this)" style="padding:2px 10px; font-size:0.75rem;">ሰርዝ</button>
-          </div>
-        ` : ''}
+        <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:6px; flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="openReceiveStockModal(${p.id})" style="padding:3px 10px; font-size:0.75rem; font-weight:700;">📥 ገባ</button>
+          ${canManageProducts ? `
+            <button class="btn btn-secondary btn-sm" onclick="openEditProductModal(${p.id})" style="padding:3px 10px; font-size:0.75rem;">✏️ አስተካክል</button>
+            <button class="btn btn-outline-danger btn-sm" onclick="deleteProduct(${p.id}, this)" style="padding:3px 10px; font-size:0.75rem;">ሰርዝ</button>
+          ` : ''}
+        </div>
       </div>
     `;
   });
@@ -1809,6 +1813,140 @@ async function handleAdjustStock(e) {
     }
   } catch (err) {
     alert('ስህተት: ' + err.message);
+  }
+}
+
+function openReceiveStockModal(productId = null) {
+  const prodSel = document.getElementById('rcv-product');
+  if (prodSel) {
+    const sorted = [...(globalProducts || [])].sort((a, b) => (a.name_am || '').localeCompare(b.name_am || ''));
+    prodSel.innerHTML = sorted.map((p) =>
+      `<option value="${p.id}" data-cost="${parseFloat(p.purchase_cost || 0)}" data-unit="${escapeHtml(p.unit || '')}">${escapeHtml(p.name_am)} (ቀሪ: ${parseFloat(p.total_stock || 0)} ${escapeHtml(p.unit || '')})</option>`
+    ).join('');
+    if (productId) prodSel.value = String(productId);
+  }
+  const accSel = document.getElementById('rcv-account');
+  if (accSel) {
+    accSel.innerHTML = (globalAccounts || []).map((a) =>
+      `<option value="${a.id}">${escapeHtml(a.name_am)} (${formatMoney(a.current_balance)})</option>`
+    ).join('');
+  }
+  const supSel = document.getElementById('rcv-supplier');
+  if (supSel) {
+    const sups = (globalSuppliers || []).filter((c) => c.type === 'supplier');
+    supSel.innerHTML = sups.length
+      ? sups.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('')
+      : '<option value="">አቅራቢ የለም — መጀመሪያ አቅራቢ ይመዝግቡ</option>';
+  }
+  const qtyEl = document.getElementById('rcv-qty');
+  const notesEl = document.getElementById('rcv-notes');
+  const modeEl = document.getElementById('rcv-payment-mode');
+  if (qtyEl) qtyEl.value = '';
+  if (notesEl) notesEl.value = '';
+  if (modeEl) modeEl.value = 'paid';
+  onReceiveProductChange();
+  onReceivePaymentModeChange();
+  openModal('modal-receive-stock');
+}
+
+function onReceiveProductChange() {
+  const prodSel = document.getElementById('rcv-product');
+  const opt = prodSel?.selectedOptions?.[0];
+  const costEl = document.getElementById('rcv-cost');
+  if (costEl && opt) {
+    costEl.value = parseFloat(opt.dataset.cost || 0).toFixed(2);
+  }
+  updateReceiveTotalPreview();
+}
+
+function onReceivePaymentModeChange() {
+  const mode = document.getElementById('rcv-payment-mode')?.value || 'paid';
+  const accGrp = document.getElementById('rcv-account-group');
+  const supGrp = document.getElementById('rcv-supplier-group');
+  if (accGrp) accGrp.style.display = mode === 'paid' ? '' : 'none';
+  if (supGrp) supGrp.style.display = mode === 'credit' ? '' : 'none';
+}
+
+function updateReceiveTotalPreview() {
+  const q = parseFloat(document.getElementById('rcv-qty')?.value) || 0;
+  const c = parseFloat(document.getElementById('rcv-cost')?.value) || 0;
+  const prev = document.getElementById('rcv-total-preview');
+  if (prev) prev.textContent = 'ጠቅላላ ዋጋ: ' + formatMoney(q * c);
+}
+
+async function handleReceiveStock(e) {
+  e.preventDefault();
+  const product_id = parseInt(document.getElementById('rcv-product')?.value || '0', 10);
+  const quantity = parseFloat(document.getElementById('rcv-qty')?.value || '0') || 0;
+  const unit_cost = parseFloat(document.getElementById('rcv-cost')?.value || '0') || 0;
+  const payment_mode = document.getElementById('rcv-payment-mode')?.value || 'stock_only';
+  const account_id = parseInt(document.getElementById('rcv-account')?.value || '0', 10);
+  const supplier_id = parseInt(document.getElementById('rcv-supplier')?.value || '0', 10);
+  const notes = (document.getElementById('rcv-notes')?.value || '').trim();
+
+  if (!product_id || quantity <= 0) {
+    alert('እባክዎ ምርት እና ትክክለኛ ብዛት ያስገቡ');
+    return;
+  }
+  if (payment_mode === 'paid' && (unit_cost <= 0 || !account_id)) {
+    alert('በጥሬ/ባንክ ለመግዛት የአንዱ ዋጋ (> 0) እና የክፍያ አካውንት መምረጥ ግዴታ ነው');
+    return;
+  }
+  if (payment_mode === 'credit' && (unit_cost <= 0 || !supplier_id)) {
+    alert('በዱቤ ለመቀበል የአንዱ ዋጋ (> 0) እና አቅራቢ መምረጥ ግዴታ ነው');
+    return;
+  }
+
+  try {
+    const res = await API.request('receive_stock.php?action=create', {
+      method: 'POST',
+      body: JSON.stringify({
+        uuid: 'rcv-' + Date.now() + '-' + Math.random().toString(16).slice(2, 8),
+        product_id, quantity, unit_cost, payment_mode, account_id, supplier_id, notes
+      })
+    });
+    if (res.success) {
+      showToast('አዲሱ እቃ በተሳካ ሁኔታ ገብቷል!');
+      closeModal('modal-receive-stock');
+      await loadInitialData();
+      loadRecentReceives();
+    } else {
+      alert(res.error || 'እቃውን ማስገባት አልተሳካም');
+    }
+  } catch (err) {
+    alert('ስህተት: ' + err.message);
+  }
+}
+
+async function loadRecentReceives() {
+  const box = document.getElementById('recent-receives-list');
+  if (!box) return;
+  try {
+    const res = await API.request('receive_stock.php?action=list');
+    if (!res.success) {
+      box.innerHTML = '<p class="hist-empty">መረጃውን ማምጣት አልተቻለም</p>';
+      return;
+    }
+    const list = res.data.receives || [];
+    if (!list.length) {
+      box.innerHTML = '<p class="hist-empty">ገና የገባ እቃ የለም</p>';
+      return;
+    }
+    box.innerHTML = list.map((r) => `
+      <div class="trx-card">
+        <div class="trx-row">
+          <span class="trx-title">${escapeHtml(r.product_name)}</span>
+          <strong style="color:var(--primary);">+${r.quantity} ${escapeHtml(r.unit || '')}</strong>
+        </div>
+        <div class="trx-row" style="font-size:0.78rem; color:var(--text-secondary);">
+          <span>📅 ${escapeHtml(r.eth_date || r.created_at)} · ${escapeHtml(r.staff_name || '')}</span>
+          <span>${r.total_cost > 0 ? formatMoney(r.total_cost) : ''}</span>
+        </div>
+        ${r.reason ? `<div style="font-size:0.74rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(r.reason)}</div>` : ''}
+      </div>
+    `).join('');
+  } catch (err) {
+    box.innerHTML = '<p class="hist-empty">ከመስመር ውጭ ነዎት</p>';
   }
 }
 
