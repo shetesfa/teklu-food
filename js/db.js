@@ -952,7 +952,7 @@ const DB = {
       return {
         ok: false,
         blocked: false,
-        error: 'ይህ ካርድ ኦፍላይን ለመስራት አንድ ጊዜ ኢንተርኔት ሲኖር ይጠቀሙበት (ከዚያ በኋላ ሙሉ በሙሉ ኦፍላይን ይሰራል)'
+        error: 'ይህ ካርድ ያለ ኢንተርኔት ለመስራት አንድ ጊዜ ኢንተርኔት ሲኖር ይጠቀሙበት (ከዚያ በኋላ ሙሉ በሙሉ ያለ ኢንተርኔት ይሰራል)'
       };
     }
 
@@ -962,7 +962,7 @@ const DB = {
     } else if (String(card.pin_salt || '').startsWith('p2$')) {
       computed = await this._pbkdf2Sha256Hex(pin, card.pin_salt, 100000);
     } else {
-      return { ok: false, blocked: false, error: 'ይህ ካርድ ኦፍላይን ለመስራት አንድ ጊዜ ኢንተርኔት ሲኖር ይጠቀሙበት' };
+      return { ok: false, blocked: false, error: 'ይህ ካርድ ያለ ኢንተርኔት ለመስራት አንድ ጊዜ ኢንተርኔት ሲኖር ይጠቀሙበት' };
     }
     if (computed === card.pin_offline_hash) {
       if ((card.failed_pin_attempts || 0) > 0) {

@@ -24,7 +24,7 @@ if ($__secretEnv === false || strlen($__secretEnv) < 32) {
         error_log('FATAL: AUTH_SECRET_KEY env var missing/short (>= 32 chars required) on non-local host');
         http_response_code(500);
         header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(['success' => false, 'error' => 'የሰርቨር ደህንነት ቁልፍ (AUTH_SECRET_KEY) አልተዘጋጀም']);
+        echo json_encode(['success' => false, 'error' => 'የደህንነት ቁልፍ አልተዘጋጀም፤ አስተዳዳሪውን ያነጋግሩ']);
         exit;
     } else {
         $__secretEnv = 'dev-only-secret-do-not-use-in-production-0123456789';
@@ -92,7 +92,7 @@ function get_authenticated_user(): array {
     
     $payload = verify_token($authHeader);
     if (!$payload) {
-        send_error('እባክዎ መጀመሪያ ይግቡ (Authentication Required)', 401);
+        send_error('እባክዎ መጀመሪያ ይግቡ', 401);
     }
     
     $pdo = get_db_connection();
@@ -101,7 +101,7 @@ function get_authenticated_user(): array {
     $user = $stmt->fetch();
     
     if (!$user || (int)$user['is_active'] !== 1) {
-        send_error('ተጠቃሚው አልተገኘም ወይም ታግዷል (User Inactive or Not Found)', 403);
+        send_error('ተጠቃሚው አልተገኘም ወይም ታግዷል', 403);
     }
     
     $user['permissions'] = json_decode($user['permissions'] ?? '{}', true) ?: [];
@@ -139,14 +139,14 @@ function role_rank(string $role): int {
 /** ደረጃው >= admin (super_admin ወይም admin) መሆኑን ያረጋግጣል */
 function require_admin(array $user): void {
     if (role_rank($user['role'] ?? '') < 3) {
-        send_error('ይህ ክንውን ለአስተዳዳሪ (Admin) እና ከዚያ በላይ ብቻ የተፈቀደ ነው', 403);
+        send_error('ይህ ክንውን ለአስተዳዳሪ እና ከዚያ በላይ ብቻ የተፈቀደ ነው', 403);
     }
 }
 
 /** ደረጃው >= admin_worker (super_admin / admin / admin_worker) መሆኑን ያረጋግጣል */
 function require_admin_worker(array $user): void {
     if (role_rank($user['role'] ?? '') < 2) {
-        send_error('ይህ ክንውን ለአስተዳዳሪ ሠራተኛ (Admin Worker) እና ከዚያ በላይ ብቻ የተፈቀደ ነው', 403);
+        send_error('ይህ ክንውን ለአስተዳዳሪ ሠራተኛ እና ከዚያ በላይ ብቻ የተፈቀደ ነው', 403);
     }
 }
 
@@ -159,7 +159,7 @@ function require_daily_worker(array $user): void {
 
 function require_super_admin(array $user): void {
     if (normalize_role($user['role'] ?? '') !== 'super_admin') {
-        send_error('ይህ ክንውን ለዋና አስተዳዳሪ (Super Admin) ብቻ የተፈቀደ ነው', 403);
+        send_error('ይህ ክንውን ለዋና አስተዳዳሪ ብቻ የተፈቀደ ነው', 403);
     }
 }
 
@@ -241,6 +241,6 @@ function can_manage_user(array $actor, array $target, ?string $newRole = null): 
 /** can_manage_user ካልተፈቀደ 403 ይልካል */
 function assert_can_manage_user(array $actor, array $target, ?string $newRole = null): void {
     if (!can_manage_user($actor, $target, $newRole)) {
-        send_error('አስተዳዳሪ (Admin) የ worker አካውንቶችን ብቻ ማስተዳደር ይችላል', 403);
+        send_error('አስተዳዳሪ የ worker አካውንቶችን ብቻ ማስተዳደር ይችላል', 403);
     }
 }

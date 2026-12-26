@@ -182,7 +182,7 @@ if ($type === 'modern') {
     $f_payment  = $_GET['payment_method'] ?? 'all';
     if (!in_array($f_payment, ['all', 'cash', 'credit', 'mixed', 'prepaid'], true)) $f_payment = 'all';
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $start_date) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $end_date)) {
-        send_error('ትክክለኛ ቀን ያስገቡ (YYYY-MM-DD)');
+        send_error('ትክክለኛ ቀን ያስገቡ');
     }
     if ($start_date > $end_date) {
         send_error('የሚጀምርበት ቀን ከሚያልቀው ቀን መብለጥ የለበትም');

@@ -74,7 +74,7 @@ const API = {
         // Return a structured error instead of throwing, so one broken
         // endpoint never kills the whole initial-data chain in
         // loadInitialData() and leaves every list empty.
-        return { success: false, error: 'የሰርቨር ስህተት (HTTP ' + response.status + ')' };
+        return { success: false, error: 'የግንኙነት ስህተት (HTTP ' + response.status + ')' };
       }
 
       // ከመስመር ውጭ የ SW መልስ (HTTP 200, {offline:true}) ሲመጣ fetch
@@ -199,7 +199,7 @@ const API = {
     try {
       const rec = await DB.getOfflineCredentials(username);
       if (!rec || !rec.verifier) {
-        return { success: false, offline: true, error: 'ከመስመር ውጭ መግቢያ በዚህ መሣሪያ ላይ ገና አልተዘጋጀም፤ እባክዎ ኦንላይን ሆነው አንድ ጊዜ ይግቡ' };
+        return { success: false, offline: true, error: 'ከመስመር ውጭ መግቢያ በዚህ መሣሪያ ላይ ገና አልተዘጋጀም፤ እባክዎ ኢንተርኔት ሲኖር አንድ ጊዜ ይግቡ' };
       }
       const hash = await this.hashOfflinePassword(username, password);
       if (!hash || hash !== rec.verifier) {
@@ -223,7 +223,7 @@ const API = {
       return { success: true, offline: true, data: { user: this.user } };
     } catch (e) {
       console.warn('Offline login failed:', e);
-      return { success: false, offline: true, error: 'ከመስመር ውጭ መግቢያ አልተሳካም፤ እባክዎ ኦንላይን ይግቡ' };
+      return { success: false, offline: true, error: 'ከመስመር ውጭ መግቢያ አልተሳካም፤ እባክዎ ኢንተርኔት ሲኖር ይግቡ' };
     }
   },
 
@@ -294,7 +294,7 @@ const API = {
           if (fresh.length > 0) {
             fresh.forEach((e) => this._reportedSyncErrors.add(e.uuid));
             const closedDay = fresh.some((e) => e.code === 'DAY_CLOSED');
-            const warnText = 'ማስጠንቀቂያ፡ ' + fresh.length + ' ከመስመር ውጭ የተመዘገበ ግብይት በሰርቨር አልተቀበለም (ሒሳቡ ውስጥ አልገባም)፦\n' +
+            const warnText = 'ማስጠንቀቂያ፡ ' + fresh.length + ' ከመስመር ውጭ የተመዘገበ ግብይት አልተቀበለም (ሒሳቡ ውስጥ አልገባም)፦\n' +
               fresh.slice(0, 5).map((e) => '• ' + e.error).join('\n') +
               (closedDay ? '\nሂሳቡ ዳግም ከተከፈተ በኋላ ግብይቶቹ በራስ-ሰር ይመሳሰላሉ።' : '') +
               '\nእባክዎ በአስተዳዳሪው ያሳውቁ።';

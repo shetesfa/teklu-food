@@ -16,7 +16,7 @@ $action = $_GET['action'] ?? 'status';
 
 $closing_date = $_GET['date'] ?? date('Y-m-d');
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$closing_date)) {
-    send_error('ትክክለኛ ቀን ያስገቡ (YYYY-MM-DD)');
+    send_error('ትክክለኛ ቀን ያስገቡ');
 }
 
 // 1. የዕለቱን የሂሳብ ሁኔታ ማጠቃለያ (Get Daily Status) — የዕለት ሠራተኞች ሁሉ (worker ጭምር)
@@ -208,7 +208,7 @@ if ($action === 'reopen') {
 
     log_audit($user['id'], 'DAILY_CLOSING_REOPEN', 'daily_closings', $closing_date, null, ['reason' => $reopened_reason]);
 
-    send_success('የዕለቱ ሂሳብ ዳግም ተከፍቷል');
+    send_success('የዕለቱን ሂሳብ ዳግም ከፍተዋል');
 }
 
 send_error('ያልታወቀ ክንውን', 404);

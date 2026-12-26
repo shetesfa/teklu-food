@@ -136,7 +136,7 @@ if ($action === 'create') {
     $stmtCheck = $pdo->prepare("SELECT id FROM expenses WHERE uuid = :uuid");
     $stmtCheck->execute([':uuid' => $uuid]);
     if ($existing = $stmtCheck->fetch()) {
-        send_success('ይህ ወጪ ቀድሞ ተመዝግቧል (Idempotent)', ['expense_id' => $existing['id'], 'uuid' => $uuid]);
+        send_success('ይህ ወጪ ቀድሞ መዝግበዋል', ['expense_id' => $existing['id'], 'uuid' => $uuid]);
     }
 
     $pdo->beginTransaction();

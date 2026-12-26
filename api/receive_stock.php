@@ -89,7 +89,7 @@ if ($action === 'create') {
     $stmtIdem = $pdo->prepare("SELECT id FROM stock_movements WHERE reference_id = :ref AND movement_type = 'purchase' LIMIT 1");
     $stmtIdem->execute([':ref' => $uuid]);
     if ($stmtIdem->fetch()) {
-        send_success('ይህ የእቃ ገቢ ቀድሞ ተመዝግቧል (Idempotent)', ['uuid' => $uuid]);
+        send_success('ይህ የእቃ ገቢ ቀድሞ መዝግበዋል', ['uuid' => $uuid]);
     }
 
     // Fetch product
@@ -156,7 +156,7 @@ if ($action === 'create') {
                 ':unpaid'  => $unpaid_bal,
                 ':pstatus' => $p_status,
                 ':acc_id'  => $payment_mode === 'paid' ? $account_id : null,
-                ':notes'   => $notes !== '' ? $notes : ('እቃ ገባ: ' . $prod['name_am']),
+                ':notes'   => $notes !== '' ? $notes : ('እቃ አስገብተዋል: ' . $prod['name_am']),
                 ':uid'     => $user['id'],
             ]);
             $purchase_id = (int)$pdo->lastInsertId();
@@ -194,7 +194,7 @@ if ($action === 'create') {
             }
         }
 
-        $reasonLabel = $notes !== '' ? $notes : ('አዲስ እቃ ገባ (' . $payment_mode . ')');
+        $reasonLabel = $notes !== '' ? $notes : ('እቃ አስገብተዋል');
         record_stock_movement(
             $pdo,
             $product_id,

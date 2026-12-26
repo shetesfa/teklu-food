@@ -84,7 +84,7 @@ function verify_card_pin_and_track(PDO $pdo, array $card, string $pin, ?int $tri
             'blocked'   => true,
             'attempts'  => (int)$card['failed_pin_attempts'],
             'remaining' => 0,
-            'error'     => 'ይህ ካርድ ታግዷል! እባክዎ አስተዳዳሪውን (Admin/Super Admin) ያነጋግሩ።'
+            'error'     => 'ይህ ካርድ ታግዷል! እባክዎ አስተዳዳሪውን ያነጋግሩ።'
         ];
     }
 
@@ -194,7 +194,7 @@ if ($isBlocked) {
         'blocked'   => true,
         'attempts'  => $newAttempts,
         'remaining' => 0,
-        'error'     => 'የተሳሳተ PIN 10 ጊዜ ስለገባ ይህ ካርድ በራስ-ሰር ታግዷል! ለአስተዳዳሪ (Admin) ማሳወቂያ ተልኳል።'
+        'error'     => 'የተሳሳተ PIN 10 ጊዜ ስለገባ ይህ ካርድ በራስ-ሰር ታግዷል! ለአስተዳዳሪ ማሳወቂያ ተልኳል።'
     ];
 }
 

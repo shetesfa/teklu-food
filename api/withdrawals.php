@@ -94,7 +94,7 @@ if ($action === 'create') {
     $stmtCheck = $pdo->prepare("SELECT id FROM withdrawals WHERE uuid = :uuid");
     $stmtCheck->execute([':uuid' => $uuid]);
     if ($existing = $stmtCheck->fetch()) {
-        send_success('ይህ መውጣት ቀድሞ ተመዝግቧል (Idempotent)', ['withdrawal_id' => $existing['id'], 'uuid' => $uuid]);
+        send_success('ይህ መውጣት ቀድሞ መዝግበዋል', ['withdrawal_id' => $existing['id'], 'uuid' => $uuid]);
     }
 
     $pdo->beginTransaction();

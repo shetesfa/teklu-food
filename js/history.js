@@ -222,7 +222,7 @@ async function fetchHistory(reset) {
       renderHistoryList();
       return;
     }
-    list.innerHTML = '<p class="hist-empty">ኢንተርኔት የለም — ያልተመሳሰለ የኦፍላይን ሽያጭም አልተገኘም</p>';
+    list.innerHTML = '<p class="hist-empty">ኢንተርኔት የለም — ያልተላከ ሽያጭም አልተገኘም</p>';
     return;
   }
   if (HIST.loading) return;
@@ -281,7 +281,7 @@ function renderHistoryList() {
     if (HIST.tab === 'sales') {
       const bad = r.status !== 'completed';
       h += `<div class="hist-row ${bad ? 'is-bad' : ''}" ${r.is_offline ? 'style="border-left:4px solid #f59e0b; background:#fffbeb;"' : ''}>
-        <div class="hist-top"><strong>#${histEsc(r.receipt_number)} ${r.is_offline ? '<span class="badge-tag partial">📡 ኦፍላይን (ያልተመሳሰለ)</span>' : ''}</strong>
+        <div class="hist-top"><strong>#${histEsc(r.receipt_number)} ${r.is_offline ? '<span class="badge-tag partial">📡 ያልተላከ</span>' : ''}</strong>
           <span class="hist-amt">${formatMoney(r.grand_total)}</span></div>
         <div class="hist-items">${histItemsText(r.items) || '-'}</div>
         <div class="hist-meta"><span>${histDate(r.sale_date)}</span>
@@ -292,7 +292,7 @@ function renderHistoryList() {
         ${r.is_offline ? '' : `<div style="display:flex; gap:6px; justify-content:flex-end; margin-top:8px;">
           <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 10px; font-size:0.76rem;" onclick="reprintHistorySale(${r.id})">🖨️ ደረሰኝ</button>
           ${!bad && typeof currentRole === 'function' && ['super_admin', 'admin'].includes(currentRole())
-            ? `<button type="button" class="btn btn-outline-danger btn-sm" style="padding:4px 10px; font-size:0.76rem;" onclick="cancelHistorySale(${r.id}, ${jsArg(r.receipt_number)})">↩️ ሰርዝ</button>`
+            ? `<button type="button" class="btn btn-outline-danger btn-sm" style="padding:4px 10px; font-size:0.76rem;" onclick="cancelHistorySale(${r.id}, ${jsArg(r.receipt_number)})">↩️ ይሰርዙ</button>`
             : ''}
         </div>`}</div>`;
     } else if (HIST.tab === 'purchases') {
@@ -388,7 +388,7 @@ async function cancelHistorySale(saleId, receiptNum) {
       body: JSON.stringify({ sale_id: Number(saleId), reason: reason.trim() || 'የሽያጭ ስረዛ' })
     });
     if (res && res.success) {
-      alert(res.message || 'ሽያጩ ተሰርዟል');
+      alert(res.message || 'ሽያጩን ሰርዘዋል');
       fetchHistory(true);
       if (typeof loadInitialData === 'function') loadInitialData();
     } else {
@@ -478,7 +478,7 @@ function renderEdits() {
   list.innerHTML = EH.rows.map((r) => `<div class="hist-row">
     <div class="hist-top"><strong>${histEsc(r.product_name)}</strong><span class="badge-tag ${r.action === 'PRODUCT_DELETE' ? 'credit' : r.action === 'PRODUCT_UPDATE' ? 'partial' : 'paid'}">${EH_ACT[r.action] || r.action}</span></div>
     ${ehChanges(r)}
-    <div class="hist-meta"><span>${histDate(r.created_at)}</span><span>👤 ${histEsc(r.user_name || 'ሲስተም')}</span></div></div>`).join('');
+    <div class="hist-meta"><span>${histDate(r.created_at)}</span><span>👤 ${histEsc(r.user_name || 'ስርዓቱ')}</span></div></div>`).join('');
   document.getElementById('eh-more').style.display = EH.hasMore ? 'block' : 'none';
 }
 

@@ -88,7 +88,7 @@ function openPosQrScanner() {
   if (msgEl) msgEl.textContent = 'ካሜራውን ወደ ደንበኛው ካርድ QR ኮድ ያቅርቡ';
 
   if (typeof Html5Qrcode === 'undefined') {
-    if (msgEl) msgEl.textContent = 'የካሜራ ስካነር ላይብረሪ አልተጫነም፤ ከታች የካርድ ቁጥሩን ያስገቡ።';
+    if (msgEl) msgEl.textContent = 'ካሜራው አልተከፈተም፤ ከታች የካርድ ቁጥሩን ያስገቡ።';
     return;
   }
 
@@ -158,7 +158,7 @@ async function lookupPosCardByQr(qrToken) {
     card = await DB.getPrepaidCardByQr(qrToken);
   }
   if (!card) {
-    showPosStatus('ይህ ካርድ በሲስተሙ ውስጥ አልተገኘም', true);
+    showPosStatus('ይህ ካርድ በስርዓቱ ውስጥ አልተገኘም', true);
     return;
   }
   if (typeof window.posScanCallback === 'function') { const cb = window.posScanCallback; cb(card); return; }
@@ -330,7 +330,7 @@ async function submitPrepaidCardPinAndSale(e) {
     }
   } finally {
     btn.disabled = false;
-    btn.textContent = 'PIN አረጋግጥ & ክፍያ ፈጽም';
+    btn.textContent = 'PIN ያረጋግጡ & ክፍያ ይፈጽሙ';
   }
 }
 
@@ -411,8 +411,8 @@ function renderPrepaidCardAlerts(alerts) {
         <div style="font-size:0.75rem; color:#7f1d1d;">ቀን: ${escHtml(a.created_at)}</div>
       </div>
       <div style="display:flex; gap:6px;">
-        <button class="btn btn-primary btn-sm" onclick="openUnlockCardModal(${a.card_id}, ${jsArg(a.card_number)})">ክፈት (Unlock)</button>
-        <button class="btn btn-secondary btn-sm" onclick="openReplaceCardModal(${a.card_id}, ${jsArg(a.card_number)})">ተተኪ ስጥ</button>
+        <button class="btn btn-primary btn-sm" onclick="openUnlockCardModal(${a.card_id}, ${jsArg(a.card_number)})">ይክፈቱ</button>
+        <button class="btn btn-secondary btn-sm" onclick="openReplaceCardModal(${a.card_id}, ${jsArg(a.card_number)})">ተተኪ ይስጡ</button>
       </div>
     </div>
   `).join('');
@@ -452,11 +452,11 @@ function renderPrepaidCardsList() {
           </div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          ${c.status !== 'deactivated' ? `<button class="btn btn-primary btn-sm" onclick="openTopupModal(${c.id})">+ ገንዘብ ሙላ</button>` : ''}
+          ${c.status !== 'deactivated' ? `<button class="btn btn-primary btn-sm" onclick="openTopupModal(${c.id})">+ ገንዘብ ይሙሉ</button>` : ''}
           <button class="btn btn-secondary btn-sm" onclick="openCardDesignModal(${c.id})">PVC ካርድ / PDF</button>
           ${(typeof currentRole === 'function' && ['super_admin', 'admin'].includes(currentRole())) ? `
             ${c.status === 'active' ? `<button class="btn btn-secondary btn-sm" style="color:#b91c1c;" onclick="blockCardPrompt(${c.id}, ${jsArg(c.card_number)})">አግድ</button>` : ''}
-            ${c.status === 'blocked' ? `<button class="btn btn-secondary btn-sm" style="color:#059669;" onclick="openUnlockCardModal(${c.id}, ${jsArg(c.card_number)})">ክፈት</button>` : ''}
+            ${c.status === 'blocked' ? `<button class="btn btn-secondary btn-sm" style="color:#059669;" onclick="openUnlockCardModal(${c.id}, ${jsArg(c.card_number)})">ይክፈቱ</button>` : ''}
             ${c.status !== 'deactivated' ? `<button class="btn btn-secondary btn-sm" onclick="openReplaceCardModal(${c.id}, ${jsArg(c.card_number)})">ተተኪ</button>` : ''}
           ` : ''}
         </div>
@@ -564,13 +564,13 @@ async function handleCreatePrepaidCard(e) {
     }
 
     closeModal('modal-create-card');
-    alert(`ካርዱ ተፈጥሯል! የካርድ ቁጥር: ${res.data.card_number}`);
+    alert(`ካርዱን ፈጥረዋል! የካርድ ቁጥር: ${res.data.card_number}`);
     await loadPrepaidCardsPage();
     syncPrepaidCardsCache();
     if (typeof loadInitialData === 'function') loadInitialData();
   } finally {
     btn.disabled = false;
-    btn.textContent = 'ካርዱን ፍጠር';
+    btn.textContent = 'ካርዱን ይፍጠሩ';
   }
 }
 
@@ -607,7 +607,7 @@ async function handleTopupCard(e) {
       card_id: parseInt(document.getElementById('topup-card-id').value),
       amount: parseFloat(document.getElementById('topup-amount').value),
       account_id: parseInt(document.getElementById('topup-account-id').value),
-      notes: document.getElementById('topup-notes').value.trim() || 'የዋሌት ገንዘብ መሙያ',
+      notes: document.getElementById('topup-notes').value.trim() || 'የካርድ ገንዘብ መሙያ',
       uuid: window._topupUuid || undefined
     };
     const res = await API.request('cards.php?action=topup', {
@@ -620,7 +620,7 @@ async function handleTopupCard(e) {
     }
     window._topupUuid = null;
     closeModal('modal-topup-card');
-    alert(`ገንዘቡ ተሞልቷል! አዲሱ ቀሪ ሂሳብ: ${Number(res.data.balance_after).toFixed(2)} ETB`);
+    alert(`ገንዘቡን ሞልተዋል! አዲሱ ቀሪ ሂሳብ: ${Number(res.data.balance_after).toFixed(2)} ETB`);
     await loadPrepaidCardsPage();
     syncPrepaidCardsCache();
     if (typeof loadDashboard === 'function') loadDashboard('today');
@@ -668,7 +668,7 @@ async function handleUnlockCard(e) {
     return;
   }
   closeModal('modal-card-unlock');
-  alert('ካርዱ በተሳካ ሁኔታ ተከፍቷል');
+  alert('ካርዱን በተሳካ ሁኔታ ከፍተዋል');
   if (window.activePosCard && Number(window.activePosCard.id) === payload.card_id) {
     window.activePosCard.status = 'active';
     setActivePosCard(window.activePosCard);
@@ -699,7 +699,7 @@ async function handleReplaceCard(e) {
     return;
   }
   closeModal('modal-card-replace');
-  alert(`አዲስ ተተኪ ካርድ ተፈጥሯል: ${res.data.new_card_number}`);
+  alert(`አዲስ ተተኪ ካርድ ሰጥተዋል: ${res.data.new_card_number}`);
   await loadPrepaidCardsPage();
   syncPrepaidCardsCache();
 }
@@ -983,7 +983,7 @@ async function openCardDesignModal(cardId) {
 async function downloadPvcCardPdf() {
   if (!_currentDesignCard) return;
   if (!window.jspdf || !window.jspdf.jsPDF) {
-    alert('የPDF ላይብረሪ አልተጫነም');
+    alert('PDF ማዘጋጀት አልተቻለም');
     return;
   }
   const card = _currentDesignCard;
@@ -1079,7 +1079,7 @@ function _xferCardBox(card, label, which) {
     <div style="font-weight:700;">${label}</div>
     <strong>${escapeHtml(card.customer_name || '')}</strong> · ${escapeHtml(card.card_number || '')}
     ${which === 'from' ? `<br>ቀሪ ሂሳብ: ${Number(card.wallet_balance || 0).toFixed(2)} ETB` : ''}
-    <div><button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="xferState.${which}=null; renderCardTransfer();">ቀይር</button></div></div>`;
+    <div><button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="xferState.${which}=null; renderCardTransfer();">ይቀይሩ</button></div></div>`;
 }
 
 function renderCardTransfer() {
@@ -1093,7 +1093,7 @@ function renderCardTransfer() {
     <div class="form-group"><label class="form-label">የላኪው PIN</label>
       <input type="password" id="xfer-pin" class="form-control" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••" style="text-align:center; letter-spacing:0.4em;"></div>
     <div id="xfer-error" style="display:none; background:#fef2f2; color:#991b1b; border:1px solid #fecaca; padding:8px 10px; border-radius:8px; font-size:0.82rem; font-weight:700; margin-bottom:10px;"></div>
-    <button type="button" id="btn-xfer-confirm" class="btn btn-primary" style="width:100%;" onclick="confirmCardTransfer()">አስተላልፍ</button>`;
+    <button type="button" id="btn-xfer-confirm" class="btn btn-primary" style="width:100%;" onclick="confirmCardTransfer()">ያስተላልፉ</button>`;
 }
 
 async function confirmCardTransfer() {
@@ -1118,7 +1118,7 @@ async function confirmCardTransfer() {
     });
     if (res && res.success) {
       closeCardTransfer();
-      showToast(`${amount.toFixed(2)} ETB ወደ ${res.data.receiver_name} ተላልፏል`);
+      showToast(`${amount.toFixed(2)} ETB ወደ ${res.data.receiver_name} አስተላልፈዋል`);
       if (typeof loadPrepaidCardsPage === 'function') loadPrepaidCardsPage();
     } else {
       showErr((res && res.error) || 'ማስተላለፉ አልተሳካም');
@@ -1129,6 +1129,6 @@ async function confirmCardTransfer() {
   } finally {
     window._xferInFlight = false;
     const b2 = document.getElementById('btn-xfer-confirm');
-    if (b2) { b2.disabled = false; b2.textContent = 'አስተላልፍ'; }
+    if (b2) { b2.disabled = false; b2.textContent = 'ያስተላልፉ'; }
   }
 }

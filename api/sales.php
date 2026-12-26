@@ -243,7 +243,7 @@ if ($action === 'create') {
         if (!empty($wrong)) {
             send_error('የተሳሳተ PIN', 422);
         }
-        send_success('ይህ ሽያጭ ቀድሞ ተመዝግቧል (Idempotent)', [
+        send_success('ይህ ሽያጭ ቀድሞ መዝግበዋል', [
             'sale_id'        => $existing['id'],
             'receipt_number' => $existing['receipt_number'],
             'uuid'           => $uuid

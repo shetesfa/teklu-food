@@ -33,7 +33,7 @@ function normalize_sync_sale(PDO $pdo, array &$payload): void {
         $st->execute([':id' => $pid]);
         $p = $st->fetch();
         if (!$p) {
-            throw new Exception('ምርቱ በሰርቨር አልተገኘም (id ' . $pid . ')');
+            throw new Exception('ምርቱ አልተገኘም (id ' . $pid . ')');
         }
         $price = (float)$p['selling_price'];
         $stR = $pdo->prepare('SELECT r.quantity_needed, i.purchase_cost FROM recipes r JOIN products i ON i.id = r.ingredient_product_id WHERE r.parent_product_id = :id');
@@ -192,7 +192,7 @@ try {
                 $syncCardId = (int)($payload['card_id'] ?? 0);
                 $syncCardPin = trim((string)($payload['card_pin'] ?? ''));
                 if ($syncCardId <= 0 || $syncCardPin === '') {
-                    $errors[] = ['uuid' => $tx_uuid, 'error' => 'የቅድመ-ክፍያ ሽያጭ ለማመሳሰል የካርድ PIN ያስፈልጋል (prepaid sync requires card PIN)'];
+                    $errors[] = ['uuid' => $tx_uuid, 'error' => 'የቅድመ-ክፍያ ሽያጭ ለማመሳሰል የካርድ PIN ያስፈልጋል'];
                     continue;
                 }
                 $stmtSyncCard = $pdo->prepare("SELECT * FROM customer_cards WHERE id = :id");
@@ -241,7 +241,7 @@ try {
 
                     if ($p_method === 'prepaid_card') {
                         if ($syncPrepaid === null) {
-                            throw new Exception('የቅድመ-ክፍያ ሽያጭ PIN አልተረጋገጠም (prepaid PIN not verified)');
+                            throw new Exception('የቅድመ-ክፍያ ሽያጭ PIN አልተረጋገጠም');
                         }
                         $payload['card_id'] = $syncPrepaid['card_id'];
                         $payload['customer_id'] = $syncPrepaid['customer_id'];
@@ -448,7 +448,7 @@ try {
 
                     if ($valid && $product_kind === 'sale' && $selling_price <= 0) {
                         $valid = false;
-                        $errors[] = ['uuid' => $tx_uuid, 'error' => 'የሽያጭ ምርት የመሸጫ ዋጋ ማስገባት አለበት (create_recipe)'];
+                        $errors[] = ['uuid' => $tx_uuid, 'error' => 'የሽያጭ ምርት የመሸጫ ዋጋ ማስገባት አለበት'];
                     }
 
                     if ($valid) {
@@ -534,10 +534,10 @@ try {
                             log_audit($user['id'], 'RECIPE_SAVE', 'recipes', (string)$parent_id, null, $payload);
                         }
                     } elseif (count($errors) === $errBefore) {
-                        $errors[] = ['uuid' => $tx_uuid, 'error' => 'የሬሲፒው ግብዓቶች ትክክል አይደሉም (create_recipe)'];
+                        $errors[] = ['uuid' => $tx_uuid, 'error' => 'የምግብ ዝግጅቱ ግብዓቶች ትክክል አይደሉም'];
                     }
                 } else {
-                    $errors[] = ['uuid' => $tx_uuid, 'error' => 'የምግብ ስም ወይም ግብዓቶች አልተገኙም (create_recipe)'];
+                    $errors[] = ['uuid' => $tx_uuid, 'error' => 'የምግብ ስም ወይም ግብዓቶች አልተገኙም'];
                 }
                 if (count($errors) === $errBefore) {
                     $synced_uuids[] = $tx_uuid;

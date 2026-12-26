@@ -22,7 +22,7 @@ if ($action === 'login') {
     $device_name = trim($data['device_name'] ?? 'Mobile Phone');
 
     if (empty($username) || empty($password)) {
-        send_error('የተጠቃሚ ስም እና የይለፍ ቃል ያስገቡ (Username & Password Required)');
+        send_error('የተጠቃሚ ስም እና የይለፍ ቃል ያስገቡ');
     }
 
     // የይለፍ ቃል ለመገመት የሚደረግ ተደጋጋሚ ሙከራ መከላከል (በ audit_logs ላይ የተመሠረተ፤ አዲስ ሠንጠረዥ አያስፈልግም)
@@ -48,11 +48,11 @@ if ($action === 'login') {
 
     if (!$user || !password_verify($password, $user['password_hash'])) {
         log_audit(null, 'LOGIN_FAILED', 'users', $attemptKey);
-        send_error('የተሳሳተ የተጠቃሚ ስም ወይም የይለፍ ቃል (Invalid Credentials)', 401);
+        send_error('የተሳሳተ የተጠቃሚ ስም ወይም የይለፍ ቃል', 401);
     }
 
     if ((int)$user['is_active'] !== 1) {
-        send_error('ይህ አካውንት ታግዷል (Account Inactive)', 403);
+        send_error('ይህ አካውንት ታግዷል', 403);
     }
 
     // መሣሪያውን መመዝገብ ወይም ማደስ
@@ -137,12 +137,12 @@ if ($action === 'create_user') {
     }
 
     if (!in_array($role, ['super_admin', 'admin', 'worker'], true)) {
-        send_error('ትክክለኛ ያልሆነ ሚና (Invalid Role)');
+        send_error('ትክክለኛ ያልሆነ ሚና');
     }
 
     // Admin admin/super_admin role መስጠት አይችልም
     if (normalize_role($user['role']) === 'admin' && in_array($role, ['admin', 'super_admin'], true)) {
-        send_error('አስተዳዳሪ (Admin) የ admin ወይም የ super_admin አካውንት መፍጠር አይችልም', 403);
+        send_error('አስተዳዳሪ የ admin ወይም የ super_admin አካውንት መፍጠር አይችልም', 403);
     }
 
     $hash = password_hash($password, PASSWORD_DEFAULT);
@@ -168,7 +168,7 @@ if ($action === 'create_user') {
         send_success('ተጠቃሚው በተሳካ ሁኔታ ተፈጥሯል', ['user_id' => $new_id, 'uuid' => $uuid], 201);
     } catch (PDOException $e) {
         if (str_contains($e->getMessage(), 'Duplicate')) {
-            send_error('ይህ የተጠቃሚ ስም ቀድሞ ተይዟል (Username already exists)');
+            send_error('ይህ የተጠቃሚ ስም ቀድሞ ተይዟል');
         }
         send_error('ስህተት ተከስቷል: ' . $e->getMessage());
     }
@@ -192,7 +192,7 @@ if ($action === 'update_permissions') {
     }
 
     if ($new_role !== null && $new_role !== '' && !in_array($new_role, ['super_admin', 'admin', 'worker'], true)) {
-        send_error('ትክክለኛ ያልሆነ ሚና (Invalid Role)');
+        send_error('ትክክለኛ ያልሆነ ሚና');
     }
 
     // የቆየውን መረጃ ማግኘት
@@ -323,12 +323,12 @@ if ($action === 'delete_user') {
         $stmt->execute([':id' => $target_user_id]);
     } catch (PDOException $e) {
         error_log('delete_user failed for user ' . $target_user_id . ': ' . $e->getMessage());
-        send_error('ተጠቃሚውን መሰረዝ አልተሳካም (Failed to delete user)');
+        send_error('ተጠቃሚውን መሰረዝ አልተሳካም');
     }
 
     log_audit($user['id'], 'USER_DELETE', 'users', (string)$target_user_id, $oldUser, null);
 
-    send_success('ተጠቃሚው ተሰርዟል');
+    send_success('ተጠቃሚውን ሰርዘዋል');
 }
 
-send_error('ያልታወቀ ክንውን (Invalid Action)', 404);
+send_error('ያልታወቀ ክንውን', 404);

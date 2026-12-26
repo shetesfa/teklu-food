@@ -310,7 +310,7 @@ if ($action === 'transfer') {
             $fail = record_failed_pin_attempt($pdo, $fromCardRow, $user['id']);
             send_error($fail['error'], $fail['blocked'] ? 403 : 422);
         }
-        send_success('ማስተላለፉ ቀድሞ ተፈጽሟል (Idempotent)', ['sender_balance_after' => (float)$ex['balance_after']]);
+        send_success('ማስተላለፉን ቀድሞ አስተላልፈዋል', ['sender_balance_after' => (float)$ex['balance_after']]);
     }
 
     // SEC-4: የተዘጋ ቀን ላይ አዲስ ማስተላለፍ አይፈቀድም (ከPIN መቁጠር በፊት)
@@ -466,7 +466,7 @@ if ($action === 'create_card') {
             $stmtActive = $pdo->prepare("SELECT id FROM customer_cards WHERE customer_id = :cid AND status IN ('active', 'blocked')");
             $stmtActive->execute([':cid' => $customerId]);
             if ($stmtActive->fetch()) {
-                throw new Exception('ይህ ደንበኛ ቀድሞውኑ ካርድ አለው! አዲስ ለመስጠት "ተተኪ ካርድ አውጣ (Replace)" ይጠቀሙ');
+                throw new Exception('ይህ ደንበኛ ቀድሞውኑ ካርድ አለው! አዲስ ለመስጠት «ተተኪ ካርድ ይስጡ» ይጠቀሙ');
             }
         }
 
@@ -573,7 +573,7 @@ if ($action === 'topup') {
     $cardId = (int)($data['card_id'] ?? 0);
     $amount = (float)($data['amount'] ?? 0.0);
     $accountId = (int)($data['account_id'] ?? 0);
-    $notes = trim($data['notes'] ?? 'የዋሌት ገንዘብ መሙያ');
+    $notes = trim($data['notes'] ?? 'የካርድ ገንዘብ መሙያ');
     $txUuid = trim($data['uuid'] ?? ('ctx-' . bin2hex(random_bytes(10))));
 
     if ($cardId <= 0 || $amount <= 0 || $accountId <= 0) {
@@ -588,7 +588,7 @@ if ($action === 'topup') {
         $stmtIdem->execute([':u' => $txUuid]);
         if ($ex = $stmtIdem->fetch()) {
             $pdo->commit();
-            send_success('ገንዘቡ ቀድሞ ተሞልቷል (Idempotent)', ['new_balance' => (float)$ex['balance_after']]);
+            send_success('ገንዘቡን ቀድሞ ሞልተዋል', ['new_balance' => (float)$ex['balance_after']]);
         }
 
         $stmtCard = $pdo->prepare("
@@ -680,7 +680,7 @@ if ($action === 'block') {
         send_error('ካርዱ አልተገኘም', 404);
     }
     if ($card['status'] === 'deactivated') {
-        send_error('ይህ ካርድ ተሰርዟል፤ ማገድ አይቻልም (Card is deactivated)', 400);
+        send_error('ይህ ካርድ ተሰርዟል፤ ማገድ አይቻልም', 400);
     }
 
     $pdo->prepare("
@@ -715,7 +715,7 @@ if ($action === 'unlock') {
         send_error('ካርዱ አልተገኘም', 404);
     }
     if ($existingCard['status'] === 'deactivated') {
-        send_error('ይህ ካርድ ተሰርዟል፤ መክፈት አይቻልም (Card is deactivated)', 400);
+        send_error('ይህ ካርድ ተሰርዟል፤ መክፈት አይቻልም', 400);
     }
 
     $pdo->beginTransaction();
@@ -753,7 +753,7 @@ if ($action === 'unlock') {
 
         $pdo->commit();
         log_audit($user['id'], 'CARD_UNLOCK', 'customer_cards', (string)$cardId, null, ['pin_reset' => ($newPin !== '')]);
-        send_success('ካርዱ በተሳካ ሁኔታ ተከፍቷል');
+        send_success('ካርዱን በተሳካ ሁኔታ ከፍተዋል');
     } catch (Exception $e) {
         $pdo->rollBack();
         send_error($e->getMessage());
@@ -780,7 +780,7 @@ if ($action === 'replace') {
             throw new Exception('አሮጌው ካርድ አልተገኘም');
         }
         if ($oldCard['status'] === 'deactivated') {
-            throw new Exception('ይህ ካርድ ቀድሞ ተሰርዟል፤ እንደገና መተካት አይቻልም (Card already deactivated)');
+            throw new Exception('ይህ ካርድ ቀድሞ ተሰርዟል፤ እንደገና መተካት አይቻልም');
         }
 
         $cardUuid = 'crd-' . bin2hex(random_bytes(8));

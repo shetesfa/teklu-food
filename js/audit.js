@@ -16,7 +16,7 @@ const AUDIT = {
 };
 
 const AUDIT_ACTION_LABELS = {
-  USER_LOGIN: '🔐 መግቢያ (Login)',
+  USER_LOGIN: '🔐 መግቢያ',
   USER_LOGOUT: '🚪 መውጫ (Logout)',
   PAGE_VIEW: '👁️ ገጽ መክፈት',
   SALE_CREATE: '🛒 ሽያጭ (POS)',
@@ -27,8 +27,8 @@ const AUDIT_ACTION_LABELS = {
   PRODUCT_DELETE: '🗑️ ምርት ስረዛ',
   STOCK_RECEIVE: '📥 ፈጣን እቃ መቀበያ',
   STOCK_ADJUSTMENT: '⚖️ ክምችት ማስተካከያ',
-  RECIPE_SAVE: '🍲 ምግብ/ሬሲፒ ምዝገባ',
-  RECIPE_DELETE: '🗑️ ሬሲፒ ስረዛ',
+  RECIPE_SAVE: '🍲 ምግብ ዝግጅት ምዝገባ',
+  RECIPE_DELETE: '🗑️ ምግብ ዝግጅት ስረዛ',
   EXPENSE_CREATE: '💸 ወጪ ምዝገባ',
   EXPENSE_DELETE: '🗑️ ወጪ ስረዛ',
   WITHDRAWAL_CREATE: '🏦 ገንዘብ መውጣት',
@@ -49,7 +49,7 @@ const AUDIT_ACTION_LABELS = {
   CARD_AUTO_BLOCKED: '🚨 ካርድ በራስ-ሰር ታገደ',
   CARD_UNLOCK: '✅ ካርድ መክፈት',
   CARD_REPLACE: '🔄 ካርድ መተካት',
-  BACKUP_EXPORT: '💾 ባክአፕ ማውረድ',
+  BACKUP_EXPORT: '💾 ምትኬ ማውረድ',
 };
 
 const PAGE_LABELS_AM = {
@@ -57,7 +57,7 @@ const PAGE_LABELS_AM = {
   'page-pos': 'የሽያጭ ማዕከል (POS)',
   'page-history': 'የግብይት ታሪክ',
   'page-receiving': 'እቃ መረከቢያ',
-  'page-recipes': 'ምግብ እና ሬሲፒ',
+  'page-recipes': 'ምግብ ዝግጅት',
   'page-stock': 'ክምችት / ምርቶች',
   'page-withdrawals': 'ገንዘብ መውጣት',
   'page-expenses': 'ወጪዎች',
@@ -216,7 +216,7 @@ function renderAuditLogs() {
     const detail = formatAuditDetail(r);
     return `<div class="hist-row ${isDanger ? 'is-bad' : ''}">
       <div class="hist-top">
-        <strong>👤 ${escapeHtml(r.user_name || 'ሲስተም')} ${roleLbl ? `<small style="color:var(--text-muted); font-weight:600;">(${escapeHtml(roleLbl)})</small>` : ''}</strong>
+        <strong>👤 ${escapeHtml(r.user_name || 'ስርዓቱ')} ${roleLbl ? `<small style="color:var(--text-muted); font-weight:600;">(${escapeHtml(roleLbl)})</small>` : ''}</strong>
         <span class="badge-tag ${badgeCls}">${escapeHtml(AUDIT_ACTION_LABELS[r.action] || r.action)}</span>
       </div>
       ${detail ? `<div class="hist-items">${detail}</div>` : ''}
@@ -240,7 +240,7 @@ async function exportAuditCsv() {
   const lines = (res.data.rows || []).map((r) => [
     typeof ethDateTime === 'function' ? ethDateTime(r.created_at) : r.created_at,
     r.created_at,
-    r.user_name || 'ሲስተም',
+    r.user_name || 'ስርዓቱ',
     ROLE_LABEL[r.user_role] || r.user_role || '',
     AUDIT_ACTION_LABELS[r.action] || r.action,
     (r.entity_type || '') + (r.entity_id ? ' #' + r.entity_id : ''),

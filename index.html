@@ -37,17 +37,17 @@
         <span id="pending-sync-count" class="badge-count" style="display:none;">0</span>
       </div>
       <!-- PWA የመጫኛ ቁልፍ -->
-      <button id="btn-install-pwa" class="btn-icon" style="display:none; color:var(--primary); font-weight:bold; font-size:0.8rem; background:rgba(5,150,105,0.1); border-radius:16px; padding:4px 8px;" onclick="triggerPwaInstall()" title="አፕሊኬሽኑን በስልክዎ ይጫኑ">ጫን</button>
+      <button id="btn-install-pwa" class="btn-icon" style="display:none; color:var(--primary); font-weight:bold; font-size:0.8rem; background:rgba(5,150,105,0.1); border-radius:16px; padding:4px 8px;" onclick="triggerPwaInstall()" title="አፕሊኬሽኑን በስልክዎ ይጫኑ">ይጫኑ</button>
       <!-- ቋንቋ መቀየሪያ -->
       <button id="btn-lang-toggle" class="btn-icon" onclick="I18N.toggleLang()">EN</button>
       <!-- ዘመናዊ መውጫ ቁልፍ (Modern Logout Button) -->
-      <button class="btn-icon btn-logout" onclick="API.logout()" title="ከሲስተሙ ውጣ" aria-label="ውጣ" style="display:inline-flex; align-items:center; gap:5px; padding:6px 12px; border-radius:8px; border:1px solid #fee2e2; background:#fef2f2; color:#b91c1c; font-weight:700; font-size:0.82rem; cursor:pointer; transition:all 0.2s ease;">
+      <button class="btn-icon btn-logout" onclick="API.logout()" title="ከስርዓቱ ይውጡ" aria-label="ይውጡ" style="display:inline-flex; align-items:center; gap:5px; padding:6px 12px; border-radius:8px; border:1px solid #fee2e2; background:#fef2f2; color:#b91c1c; font-weight:700; font-size:0.82rem; cursor:pointer; transition:all 0.2s ease;">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
           <polyline points="16 17 21 12 16 7"></polyline>
           <line x1="21" y1="12" x2="9" y2="12"></line>
         </svg>
-        <span>ውጣ</span>
+        <span>ይውጡ</span>
       </button>
     </div>
   </header>
@@ -62,8 +62,8 @@
       </div>
     </div>
     <div style="display:flex; gap:6px;">
-      <button class="btn btn-primary" onclick="triggerPwaInstall()" style="padding:4px 12px; font-size:0.75rem; border-radius:6px;">ጫን</button>
-      <button class="btn btn-secondary" onclick="dismissPwaBanner()" style="padding:4px 8px; font-size:0.75rem; border-radius:6px;">ዝጋ</button>
+      <button class="btn btn-primary" onclick="triggerPwaInstall()" style="padding:4px 12px; font-size:0.75rem; border-radius:6px;">ይጫኑ</button>
+      <button class="btn btn-secondary" onclick="dismissPwaBanner()" style="padding:4px 8px; font-size:0.75rem; border-radius:6px;">ይዝጉ</button>
     </div>
   </div>
 
@@ -159,7 +159,7 @@
               <label style="font-size:0.78rem; font-weight:700; color:var(--text-muted);">እስከ፡</label>
               <input type="date" id="dash-end-date" class="form-control" style="padding:4px 8px; font-size:0.82rem;">
             </div>
-            <button class="btn btn-primary btn-sm" onclick="applyCustomDateDashboard()" style="padding:5px 14px; font-size:0.82rem;">አሳይ</button>
+            <button class="btn btn-primary btn-sm" onclick="applyCustomDateDashboard()" style="padding:5px 14px; font-size:0.82rem;">ያሳዩ</button>
           </div>
         </div>
       </div>
@@ -296,7 +296,7 @@
           </div>
           <div style="display:flex; gap:6px; align-items:center;">
             <button type="button" class="btn btn-primary btn-sm" onclick="openPosQrScanner()" style="font-weight:700;">QR ካርድ ስካን</button>
-            <button type="button" id="btn-pos-clear-card" class="btn btn-secondary btn-sm" onclick="clearPosPrepaidCard()" style="display:none;">ካርድ አጽዳ</button>
+            <button type="button" id="btn-pos-clear-card" class="btn btn-secondary btn-sm" onclick="clearPosPrepaidCard()" style="display:none;">ካርድ ያጽዱ</button>
           </div>
         </div>
       </div>
@@ -331,7 +331,7 @@
             <div class="card-title">
               <span data-i18n="cart">የሽያጭ ቅርጫት</span> (<span id="cart-items-count">0</span>)
             </div>
-            <button class="btn btn-secondary btn-sm" onclick="clearCart()">አጽዳ</button>
+            <button class="btn btn-secondary btn-sm" onclick="clearCart()">ያጽዱ</button>
           </div>
           
           <div id="cart-items-list" style="max-height:260px; overflow-y:auto;">
@@ -359,7 +359,7 @@
             <select id="pos-payment-method" class="form-control" onchange="togglePosPaymentDetails()">
               <option value="cash">ጥሬ ገንዘብ (Cash)</option>
               <option value="prepaid_card">የቅድመ-ክፍያ ካርድ (Prepaid Card)</option>
-              <option value="split">ክፍያ ከፋፍል (ብዙ ካርድ / ካርድ + ጥሬ)</option>
+              <option value="split">ክፍያ ይከፋፍሉ (ብዙ ካርድ / ካርድ + ጥሬ)</option>
               <option value="telebirr">ቴሌብር (Telebirr)</option>
               <option value="cbe">የኢትዮጵያ ንግድ ባንክ (CBE)</option>
               <option value="mixed">ድብልቅ ክፍያ (Mixed)</option>
@@ -383,7 +383,7 @@
           </div>
 
           <div style="margin-top:14px;">
-            <button id="btn-confirm-sale" class="btn btn-primary" onclick="submitSale()" data-i18n="confirmSale">ሽያጩን አረጋግጥ</button>
+            <button id="btn-confirm-sale" class="btn btn-primary" onclick="submitSale()" data-i18n="confirmSale">ሽያጩን ያረጋግጡ</button>
           </div>
           <!-- የሽያጭ ሁኔታ መልእክት (ከመስመር ውጭ ሲሆን alert() ምትክ እዚህ ይታያል) -->
           <div id="pos-status-msg" style="margin-top:10px; font-size:0.9rem; font-weight:700;"></div>
@@ -418,16 +418,16 @@
           <label>ከ<input type="date" id="hist-from" class="form-control" onchange="onHistoryCustomDate()"></label>
           <label>እስከ<input type="date" id="hist-to" class="form-control" onchange="onHistoryCustomDate()"></label>
         </div>
-        <input type="search" id="hist-q" class="form-control" placeholder="🔍 ፈልግ: ደረሰኝ ቁጥር፣ ምርት፣ አቅራቢ፣ ደንበኛ፣ ማስታወሻ..." oninput="onHistorySearch()">
+        <input type="search" id="hist-q" class="form-control" placeholder="🔍 ይፈልጉ: ደረሰኝ ቁጥር፣ ምርት፣ አቅራቢ፣ ደንበኛ፣ ማስታወሻ..." oninput="onHistorySearch()">
         <div id="hist-filters" class="filter-row"></div>
-        <button class="btn btn-secondary btn-sm" onclick="clearHistoryFilters()">✖ ማጣሪያ አጽዳ</button>
+        <button class="btn btn-secondary btn-sm" onclick="clearHistoryFilters()">✖ ማጣሪያ ያጽዱ</button>
       </div>
 
       <div class="stats-grid" id="hist-summary"></div>
       <div id="hist-extra" class="chips"></div>
       <div id="hist-list"><p class="hist-empty">በመጫን ላይ...</p></div>
       <div id="hist-more" style="display:none; text-align:center; margin:12px 0;">
-        <button class="btn btn-primary" onclick="histMore()">ተጨማሪ ጫን</button>
+        <button class="btn btn-primary" onclick="histMore()">ተጨማሪ ያሳዩ</button>
         <div style="font-size:.75rem; color:var(--text-muted); margin-top:4px;" id="hist-shown"></div>
       </div>
     </section>
@@ -461,12 +461,12 @@
           <button class="btn btn-secondary btn-sm" data-p="month" onclick="setEditsPreset('month', this)">ይህ ወር</button>
           <button class="btn btn-secondary btn-sm" data-p="all" onclick="setEditsPreset('all', this)">ሁሉም</button>
         </div>
-        <input type="search" id="eh-q" class="form-control" placeholder="🔍 የምርት ስም ፈልግ..." oninput="onEditsSearch()">
+        <input type="search" id="eh-q" class="form-control" placeholder="🔍 የምርት ስም ይፈልጉ..." oninput="onEditsSearch()">
         <div class="filter-row" id="eh-filters"></div>
       </div>
       <div class="stats-grid" id="eh-summary"></div>
       <div id="eh-list"><p class="hist-empty">በመጫን ላይ...</p></div>
-      <div id="eh-more" style="display:none; text-align:center; margin:12px 0;"><button class="btn btn-primary" onclick="fetchEdits(false)">ተጨማሪ ጫን</button></div>
+      <div id="eh-more" style="display:none; text-align:center; margin:12px 0;"><button class="btn btn-primary" onclick="fetchEdits(false)">ተጨማሪ ያሳዩ</button></div>
     </section>
 
     <!-- -----------------------------------------------------------------------
@@ -475,10 +475,10 @@
     <section id="page-supplier-details" class="page">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
         <div style="display:flex; align-items:center; gap:8px;">
-          <button class="btn btn-secondary btn-sm" onclick="switchPage('page-suppliers', this)">ተመለስ</button>
+          <button class="btn btn-secondary btn-sm" onclick="switchPage('page-suppliers', this)">ይመለሱ</button>
           <h3 id="stmt-supplier-name" style="font-size:1.1rem; font-weight:800; color:var(--text-main);">የአቅራቢ ሂሳብ</h3>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="printSupplierFullReceipt()">🖨️ ደረሰኝ አትም</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="printSupplierFullReceipt()">🖨️ ደረሰኝ ያትሙ</button>
       </div>
 
       <!-- የአቅራቢ ማጠቃለያ ካርድ -->
@@ -490,7 +490,7 @@
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button type="button" class="btn btn-secondary btn-sm" onclick="openEditSupplierModal()">✏️ ስልክ/አድራሻ</button>
-            <button class="btn btn-primary btn-sm" onclick="openSupplierPaymentModal()" data-i18n="makePayment">ክፍያ ፈጽም</button>
+            <button class="btn btn-primary btn-sm" onclick="openSupplierPaymentModal()" data-i18n="makePayment">ክፍያ ይፈጽሙ</button>
           </div>
         </div>
 
@@ -550,8 +550,8 @@
       </div>
 
       <div style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
-        <button class="btn btn-primary btn-sm" id="btn-receive-stock" onclick="openReceiveStockModal()" style="font-weight:700;">📥 አዲስ እቃ ገባ</button>
-        <button class="btn btn-secondary btn-sm" id="btn-add-product" onclick="openNewProductModal()">+ የሽያጭ ምርት ጨምር</button>
+        <button class="btn btn-primary btn-sm" id="btn-receive-stock" onclick="openReceiveStockModal()" style="font-weight:700;">📥 እቃ ያስገቡ</button>
+        <button class="btn btn-secondary btn-sm" id="btn-add-product" onclick="openNewProductModal()">+ የሽያጭ ምርት ይጨምሩ</button>
         <button class="btn btn-secondary btn-sm" id="btn-adjust-stock" onclick="openModal('modal-adjust-stock')" data-i18n="adjustStock">🛠️ ክምችት ማስተካከያ</button>
       </div>
 
@@ -561,7 +561,7 @@
           <span id="products-count-badge" class="badge-tag neutral">0 ምርቶች</span>
         </div>
 
-        <input type="text" id="stock-search-input" class="form-control" placeholder="በስም ወይም በምድብ ፈልግ..." oninput="renderStockTable()" style="margin-bottom:10px;">
+        <input type="text" id="stock-search-input" class="form-control" placeholder="በስም ወይም በምድብ ይፈልጉ..." oninput="renderStockTable()" style="margin-bottom:10px;">
 
         <div id="stock-cards-container"><p class="hist-empty">በመጫን ላይ...</p></div>
       </div>
@@ -569,7 +569,7 @@
       <div class="card" id="recent-receives-card" style="margin-top:12px;">
         <div class="card-header-clean">
           <div class="card-title"><span>📥 የቅርብ ጊዜ የገቡ እቃዎች</span></div>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="loadRecentReceives()">አድስ</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="loadRecentReceives()">ያድሱ</button>
         </div>
         <div id="recent-receives-list"><p class="hist-empty">በመጫን ላይ...</p></div>
       </div>
@@ -596,7 +596,7 @@
           <div class="card-title"><span>የወጡ ገንዘቦች ታሪክ</span></div>
           <span id="withdrawals-total-badge" class="badge-tag warning">0.00 ETB</span>
         </div>
-        <input type="text" id="wth-search-input" class="form-control" placeholder="በተቀባይ ወይም ምክንያት ፈልግ..." oninput="loadWithdrawals()" style="margin-bottom:10px;">
+        <input type="text" id="wth-search-input" class="form-control" placeholder="በተቀባይ ወይም ምክንያት ይፈልጉ..." oninput="loadWithdrawals()" style="margin-bottom:10px;">
         <div id="withdrawals-list-container"><p class="hist-empty">በመጫን ላይ...</p></div>
       </div>
     </section>
@@ -607,7 +607,7 @@
     <section id="page-expenses" class="page">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-main);" data-i18n="expensesTitle">የስራ ማስኬጃ ወጪዎች</h3>
-        <span style="display:flex; gap:6px;"><button class="btn btn-primary btn-sm" onclick="openReceiveStockModal()" style="font-weight:700;">📥 እቃ ግዢ</button><button class="btn btn-danger btn-sm" onclick="openModal('modal-new-expense')" data-i18n="recordExpense">+ ወጪ መዝግብ</button></span>
+        <span style="display:flex; gap:6px;"><button class="btn btn-primary btn-sm" onclick="openReceiveStockModal()" style="font-weight:700;">📥 እቃ ግዢ</button><button class="btn btn-danger btn-sm" onclick="openModal('modal-new-expense')" data-i18n="recordExpense">+ ወጪ ይመዝግቡ</button></span>
       </div>
 
       <!-- የወጪዎች ዝርዝር -->
@@ -616,7 +616,7 @@
           <div class="card-title"><span>የወጪዎች ታሪክ</span></div>
           <span id="expenses-total-badge" class="badge-tag credit">0.00 ETB</span>
         </div>
-        <input type="text" id="exp-search-input" class="form-control" placeholder="በማብራሪያ ወይም ምድብ ፈልግ..." oninput="loadExpenses()" style="margin-bottom:10px;">
+        <input type="text" id="exp-search-input" class="form-control" placeholder="በማብራሪያ ወይም ምድብ ይፈልጉ..." oninput="loadExpenses()" style="margin-bottom:10px;">
         <div id="expenses-list-container"><p class="hist-empty">በመጫን ላይ...</p></div>
       </div>
     </section>
@@ -677,13 +677,13 @@
           <select id="audit-action-filter" class="form-control" style="flex:1; min-width:140px;" onchange="AUDIT.actionType=this.value; fetchAuditLogs(true)">
             <option value="">ሁሉም እንቅስቃሴዎች</option>
           </select>
-          <input type="text" id="audit-q" class="form-control" style="flex:1; min-width:150px;" placeholder="🔍 ፈልግ (ስም፣ ገጽ፣ ዝርዝር)..." oninput="onAuditSearch()">
+          <input type="text" id="audit-q" class="form-control" style="flex:1; min-width:150px;" placeholder="🔍 ይፈልጉ (ስም፣ ገጽ፣ ዝርዝር)..." oninput="onAuditSearch()">
         </div>
 
         <div id="audit-summary" class="stats-grid" style="margin-bottom:10px;"></div>
         <div id="audit-list"><p class="hist-empty">በመጫን ላይ...</p></div>
         <div id="audit-more" style="display:none; text-align:center; margin-top:12px;">
-          <button type="button" class="btn btn-secondary btn-sm" onclick="fetchAuditLogs(false)">ተጨማሪ ጫን (<span id="audit-shown"></span>)</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="fetchAuditLogs(false)">ተጨማሪ ያሳዩ (<span id="audit-shown"></span>)</button>
         </div>
       </div>
     </section>
@@ -702,8 +702,8 @@
           <button class="btn btn-secondary" id="btn-suppliers-menu" onclick="switchPage('page-suppliers')">አቅራቢዎች</button>
           <button class="btn btn-secondary" id="btn-users-management" onclick="switchPage('page-users')">የተጠቃሚዎች ቁጥጥር</button>
           <button class="btn btn-secondary" id="btn-audit-log-menu" onclick="switchPage('page-audit-log')">🕵️ የእንቅስቃሴ ኦዲት ሎግ (Audit Log)</button>
-          <button class="btn btn-secondary" id="btn-sync-queue-menu" onclick="showSubModule('sub-sync-conflicts')">የኦፍላይን ግብይቶች መቆጣጠሪያ (Sync Queue)</button>
-          <button class="btn btn-secondary" id="btn-change-password-menu" onclick="openModal('modal-change-password')">የራስን የይለፍ ቃል ቀይር (Change Password)</button>
+          <button class="btn btn-secondary" id="btn-sync-queue-menu" onclick="showSubModule('sub-sync-conflicts')">ያልተላኩ ግብይቶች</button>
+          <button class="btn btn-secondary" id="btn-change-password-menu" onclick="openModal('modal-change-password')">የራስን የይለፍ ቃል ይቀይሩ</button>
           <button class="btn btn-secondary" id="btn-backup-menu" onclick="showSubModule('sub-backup')">የመረጃ ምትኬ (Backup & Export)</button>
         </div>
       </div>
@@ -718,8 +718,8 @@
             </div>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
               <button class="btn btn-primary btn-sm" onclick="exportReportXlsx()" style="border-radius:10px; padding:7px 12px; font-weight:700;">Excel (.xlsx)</button>
-              <button class="btn btn-outline-primary btn-sm" onclick="window.print()" style="border-radius:10px; padding:7px 10px; font-weight:700;">አትም</button>
-              <button class="btn btn-secondary btn-sm" onclick="hideSubModules()" style="border-radius:10px; padding:7px 10px;">ዝጋ</button>
+              <button class="btn btn-outline-primary btn-sm" onclick="window.print()" style="border-radius:10px; padding:7px 10px; font-weight:700;">ያትሙ</button>
+              <button class="btn btn-secondary btn-sm" onclick="hideSubModules()" style="border-radius:10px; padding:7px 10px;">ይዝጉ</button>
             </div>
           </div>
           <div id="reports-tab-group" style="display:flex; flex-wrap:wrap; gap:6px; background:#f1f5f9; padding:5px; border-radius:14px; margin-bottom:12px;">
@@ -740,7 +740,7 @@
         <div class="card">
           <div class="card-header-clean">
             <div class="card-title"><span>ዕለታዊ ሂሳብ መዝጊያ</span></div>
-            <button class="btn btn-secondary btn-sm" onclick="hideSubModules()">ዝጋ</button>
+            <button class="btn btn-secondary btn-sm" onclick="hideSubModules()">ይዝጉ</button>
           </div>
           <div class="form-group">
             <label class="form-label">የመዝጊያ ቀን (Date) <span id="closing-eth-date-label" style="font-weight:700; color:var(--primary-dark); font-size:0.82rem; margin-left:6px;"></span></label>
@@ -771,8 +771,8 @@
             <textarea id="closing-discrepancy-reason" class="form-control" rows="2"></textarea>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button id="btn-close-day" class="btn btn-primary" onclick="submitDailyClosing()">የዕለቱን ሂሳብ ዝጋ</button>
-            <button id="btn-reopen-day" class="btn btn-outline-danger" style="display:none;" onclick="reopenDailyClosing()">ቀኑን ዳግም ክፈት (Reopen)</button>
+            <button id="btn-close-day" class="btn btn-primary" onclick="submitDailyClosing()">የዕለቱን ሂሳብ ይዝጉ</button>
+            <button id="btn-reopen-day" class="btn btn-outline-danger" style="display:none;" onclick="reopenDailyClosing()">ቀኑን ዳግም ይክፈቱ</button>
           </div>
           <div id="closing-status-msg" style="margin-top:10px; font-size:0.9rem; font-weight:700;"></div>
         </div>
@@ -783,27 +783,27 @@
         <div class="card">
           <div class="card-header-clean">
             <div class="card-title"><span>የመረጃ ምትኬ (Backup & Export)</span></div>
-            <button class="btn btn-secondary btn-sm" onclick="hideSubModules()">ዝጋ</button>
+            <button class="btn btn-secondary btn-sm" onclick="hideSubModules()">ይዝጉ</button>
           </div>
           <p style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:14px;">
             ሁሉንም የኩባንያውን የሽያጭ፣ የክምችት፣ የፋይናንስ እና የወጪ መረጃዎች በ JSON ፋይል ወደ መሳሪያዎ ያውርዱ።
           </p>
-          <button type="button" id="btn-export-backup" class="btn btn-primary" onclick="downloadBackup()">መረጃዎችን አውርድ (Download Backup)</button>
+          <button type="button" id="btn-export-backup" class="btn btn-primary" onclick="downloadBackup()">መረጃዎችን ያውርዱ</button>
         </div>
       </div>
       <!-- ንዑስ ሞጁል 6: የኦፍላይን ግብይቶች መቆጣጠሪያ (Offline Sync & Conflict Center) -->
       <div id="sub-sync-conflicts" class="sub-module" style="display:none;">
         <div class="card">
           <div class="card-header-clean">
-            <div class="card-title"><span>የኦፍላይን ግብይቶች መቆጣጠሪያ (Sync Queue)</span></div>
-            <button class="btn btn-secondary btn-sm" onclick="hideSubModules()">ዝጋ</button>
+            <div class="card-title"><span>ያልተላኩ ግብይቶች</span></div>
+            <button class="btn btn-secondary btn-sm" onclick="hideSubModules()">ይዝጉ</button>
           </div>
           <p style="font-size:0.83rem; color:var(--text-secondary); margin-bottom:10px;">
-            ኢንተርኔት ሳይኖር የተመዘገቡና ገና ወደ ሰርቨር ያልተላኩ ወይም በስህተት የቆሙ ግብይቶች እዚህ ይታያሉ።
+            ኢንተርኔት ሳይኖር የተመዘገቡና ገና ያልተላኩ ወይም በስህተት የቆሙ ግብይቶች እዚህ ይታያሉ።
           </p>
           <div style="display:flex; gap:8px; margin-bottom:12px;">
-            <button type="button" class="btn btn-primary btn-sm" onclick="retrySyncNow()">🔄 አሁን አመሳስል (Sync Now)</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="loadSyncQueuePanel()">አድስ</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="retrySyncNow()">🔄 አሁን ያመሳስሉ</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="loadSyncQueuePanel()">ያድሱ</button>
           </div>
           <div id="sync-queue-list"></div>
         </div>
@@ -817,16 +817,16 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
         <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-main);">የቅድመ-ክፍያ የደንበኛ ካርዶች (Prepaid Cards)</h3>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button class="btn btn-primary btn-sm" onclick="openCreateCardModal()">+ አዲስ ካርድ ፍጠር</button>
+          <button class="btn btn-primary btn-sm" onclick="openCreateCardModal()">+ አዲስ ካርድ ይፍጠሩ</button>
           <button class="btn btn-secondary btn-sm" onclick="openCardTransfer()">↔ ካርድ ወደ ካርድ ማስተላለፍ</button>
-          <button class="btn btn-secondary btn-sm" onclick="loadPrepaidCardsPage()">አድስ</button>
+          <button class="btn btn-secondary btn-sm" onclick="loadPrepaidCardsPage()">ያድሱ</button>
         </div>
       </div>
 
       <!-- ማጠቃለያ ካርዶች -->
       <div class="stats-grid" style="margin-bottom:12px;">
         <div class="stat-box highlight">
-          <div class="stat-label">ጠቅላላ የደንበኛ ዋሌት ሂሳብ</div>
+          <div class="stat-label">ጠቅላላ የደንበኞች የካርድ ሂሳብ</div>
           <div id="cards-total-wallet" class="stat-value primary" style="font-size:1.2rem;">…</div>
         </div>
         <div class="stat-box">
@@ -911,11 +911,11 @@
           <label class="form-label">የይለፍ ቃል</label>
           <div style="position:relative;">
             <input type="password" id="login-password" class="form-control" required autocomplete="current-password" style="padding-right:40px;">
-            <button type="button" onclick="togglePasswordVisibility()" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; font-size:1.1rem; color:var(--text-muted);" title="ይለፍ ቃል አሳይ/ደብቅ">አሳይ</button>
+            <button type="button" onclick="togglePasswordVisibility()" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; font-size:1.1rem; color:var(--text-muted);" title="ይለፍ ቃል ያሳዩ/ይደብቁ">ያሳዩ</button>
           </div>
         </div>
         <div style="margin-top:16px;">
-          <button type="submit" id="btn-login-submit" class="btn btn-primary" data-i18n="loginBtn">ግባ (Login)</button>
+          <button type="submit" id="btn-login-submit" class="btn btn-primary" data-i18n="loginBtn">ይግቡ</button>
         </div>
       </form>
     </div>
@@ -960,7 +960,7 @@
           <label class="form-label">ማስታወሻ</label>
           <input type="text" id="sp-notes" class="form-control" placeholder="ምሳሌ፡ የባንክ ማመሳከሪያ ቁጥር">
         </div>
-        <button type="submit" class="btn btn-primary">ክፍያውን አረጋግጥ</button>
+        <button type="submit" class="btn btn-primary">ክፍያውን ያረጋግጡ</button>
       </form>
     </div>
   </div>
@@ -1013,7 +1013,7 @@
           <summary style="cursor:pointer; font-size:0.82rem; font-weight:700; color:var(--text-secondary);">ተጨማሪ አማራጮች (ክምችት መከታተል) ▾</summary>
           <div style="margin-top:8px;">
             <label style="display:flex; gap:8px; align-items:center; font-size:0.85rem; margin-bottom:10px;">
-              <input type="checkbox" id="np-track-stock"> ክምችት ተከታተል (ለምሳሌ መጠጥ በቁጥር)
+              <input type="checkbox" id="np-track-stock"> ክምችት ይከታተሉ (ለምሳሌ መጠጥ በቁጥር)
             </label>
             <div class="form-group">
               <label class="form-label" data-i18n="purchaseCost">የአንዱ ግዢ ዋጋ (ETB)</label>
@@ -1031,7 +1031,7 @@
             </div>
           </div>
         </details>
-        <button type="submit" class="btn btn-primary" data-i18n="save">መዝግብ</button>
+        <button type="submit" class="btn btn-primary" data-i18n="save">ይመዝግቡ</button>
       </form>
     </div>
   </div>
@@ -1064,7 +1064,7 @@
           <label class="form-label">የማስተካከያ ምክንያት (ግዴታ)</label>
           <textarea id="adj-reason" class="form-control" rows="2" required></textarea>
         </div>
-        <button type="submit" class="btn btn-primary" data-i18n="save">ማስተካከያውን መዝግብ</button>
+        <button type="submit" class="btn btn-primary" data-i18n="save">ማስተካከያውን ይመዝግቡ</button>
       </form>
     </div>
   </div>
@@ -1073,7 +1073,7 @@
   <div id="modal-receive-stock" class="modal-overlay">
     <div class="modal-sheet">
       <div class="modal-header">
-        <div class="modal-title">📥 አዲስ እቃ ገባ (Receive Stock)</div>
+        <div class="modal-title">📥 እቃ ያስገቡ</div>
         <button class="modal-close" onclick="closeModal('modal-receive-stock')">&times;</button>
       </div>
       <form onsubmit="handleReceiveStock(event)">
@@ -1083,7 +1083,7 @@
         </div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
           <div class="form-group">
-            <label class="form-label">ስንት ገባ? (ብዛት)</label>
+            <label class="form-label">ስንት ያስገባሉ? (ብዛት)</label>
             <input type="number" id="rcv-qty" class="form-control" step="0.01" min="0.01" required oninput="updateReceiveTotalPreview()">
           </div>
           <div class="form-group">
@@ -1099,7 +1099,7 @@
           <select id="rcv-payment-mode" class="form-control" onchange="onReceivePaymentModeChange()">
             <option value="paid">💵 በጥሬ / ባንክ ተከፍሏል (ሂሳብ ይቀንሳል)</option>
             <option value="credit">📝 በዱቤ ከአቅራቢ (ዕዳ ይመዘገባል)</option>
-            <option value="stock_only">📦 ገንዘብ ሳይነካ (ክምችት ብቻ ጨምር)</option>
+            <option value="stock_only">📦 ገንዘብ ሳይነካ (ክምችት ብቻ ይጨምሩ)</option>
           </select>
         </div>
         <div class="form-group" id="rcv-account-group">
@@ -1114,7 +1114,7 @@
           <label class="form-label">ከማን መጣ / ማስታወሻ</label>
           <input type="text" id="rcv-notes" class="form-control" placeholder="ምሳሌ፡ ከኮካ አቅራቢ (2 ካርቶን)">
         </div>
-        <button type="submit" class="btn btn-primary" style="font-weight:700;">📥 እቃውን አስገባ</button>
+        <button type="submit" class="btn btn-primary" style="font-weight:700;">📥 እቃውን ያስገቡ</button>
       </form>
     </div>
   </div>
@@ -1147,7 +1147,7 @@
           <label class="form-label">ተጨማሪ ማስታወሻ</label>
           <input type="text" id="wth-notes" class="form-control">
         </div>
-        <button type="submit" class="btn btn-warning" data-i18n="save">መውጣቱን መዝግብ</button>
+        <button type="submit" class="btn btn-warning" data-i18n="save">መውጣቱን ይመዝግቡ</button>
       </form>
     </div>
   </div>
@@ -1176,7 +1176,7 @@
           <label class="form-label" data-i18n="description">ማብራሪያ</label>
           <input type="text" id="exp-desc" class="form-control" placeholder="ምሳሌ፡ የኤሌክትሪክ ክፍያ" required>
         </div>
-        <button type="submit" class="btn btn-danger" data-i18n="save">ወጪውን መዝግብ</button>
+        <button type="submit" class="btn btn-danger" data-i18n="save">ወጪውን ይመዝግቡ</button>
       </form>
     </div>
   </div>
@@ -1205,7 +1205,7 @@
           <label class="form-label">ማስታወሻ</label>
           <input type="text" id="sup-notes" class="form-control">
         </div>
-        <button type="submit" class="btn btn-primary" data-i18n="save">አቅራቢውን መዝግብ</button>
+        <button type="submit" class="btn btn-primary" data-i18n="save">አቅራቢውን ይመዝግቡ</button>
       </form>
     </div>
   </div>
@@ -1235,7 +1235,7 @@
           <label class="form-label">ማስታወሻ</label>
           <input type="text" id="edit-sup-notes" class="form-control">
         </div>
-        <button type="submit" class="btn btn-primary">ለውጡን አስቀምጥ</button>
+        <button type="submit" class="btn btn-primary">ለውጡን ያስቀምጡ</button>
       </form>
     </div>
   </div>
@@ -1271,7 +1271,7 @@
           <label class="form-label">አድራሻ</label>
           <input type="text" id="cust-address" class="form-control">
         </div>
-        <button type="submit" class="btn btn-primary" data-i18n="save">ደንበኛውን መዝግብ</button>
+        <button type="submit" class="btn btn-primary" data-i18n="save">ደንበኛውን ይመዝግቡ</button>
       </form>
     </div>
   </div>
@@ -1300,11 +1300,11 @@
           <label class="form-label">ሚና (Role)</label>
           <select id="nu-role" class="form-control" required>
             <option value="worker" selected>ሠራተኛ (Worker)</option>
-            <option value="admin">አስተዳዳሪ (Admin)</option>
-            <option value="super_admin">ዋና አስተዳዳሪ (Super Admin)</option>
+            <option value="admin">አስተዳዳሪ</option>
+            <option value="super_admin">ዋና አስተዳዳሪ</option>
           </select>
         </div>
-        <button type="submit" class="btn btn-primary" data-i18n="save">ተጠቃሚውን ፍጠር</button>
+        <button type="submit" class="btn btn-primary" data-i18n="save">ተጠቃሚውን ይፍጠሩ</button>
       </form>
     </div>
   </div>
@@ -1320,7 +1320,7 @@
         <!-- በ JS ይሞላል -->
       </div>
       <div style="display:flex; gap:8px;">
-        <button class="btn btn-primary" style="width:100%;" onclick="window.print()">አትም (Print)</button>
+        <button class="btn btn-primary" style="width:100%;" onclick="window.print()">ያትሙ</button>
       </div>
     </div>
   </div>
@@ -1345,7 +1345,7 @@
   <div id="modal-split-pay" class="modal-overlay">
     <div class="modal-sheet" style="max-width:480px;">
       <div class="modal-header">
-        <div class="modal-title">ክፍያ ከፋፍል</div>
+        <div class="modal-title">ክፍያ ይከፋፍሉ</div>
         <button class="modal-close" onclick="closeSplitPay()">&times;</button>
       </div>
       <div class="modal-body" id="split-pay-body"></div>
@@ -1364,7 +1364,7 @@
         <hr style="margin:12px 0; border-color:var(--border-color);">
         <form onsubmit="lookupPosCardByNumber(event)" style="display:flex; gap:6px;">
           <input type="text" id="pos-manual-card-num" class="form-control" placeholder="ወይም የካርድ ቁጥር ያስገቡ (TFH-...)" style="flex:1;">
-          <button type="submit" class="btn btn-primary btn-sm">ፈልግ</button>
+          <button type="submit" class="btn btn-primary btn-sm">ይፈልጉ</button>
         </form>
       </div>
     </div>
@@ -1389,7 +1389,7 @@
             <input type="password" id="pos-card-pin-input" class="form-control" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="••••" style="font-size:1.4rem; text-align:center; letter-spacing:0.4em;" required>
           </div>
           <div id="pos-pin-error" style="display:none; background:#fef2f2; color:#991b1b; border:1px solid #fecaca; padding:8px 10px; border-radius:8px; font-size:0.82rem; font-weight:700; margin-bottom:10px;"></div>
-          <button type="submit" id="btn-confirm-card-pin" class="btn btn-primary" style="width:100%;">PIN አረጋግጥ & ክፍያ ፈጽም</button>
+          <button type="submit" id="btn-confirm-card-pin" class="btn btn-primary" style="width:100%;">PIN ያረጋግጡ & ክፍያ ይፈጽሙ</button>
         </form>
       </div>
     </div>
@@ -1399,7 +1399,7 @@
   <div id="modal-create-card" class="modal-overlay">
     <div class="modal-sheet" style="max-width:460px;">
       <div class="modal-header">
-        <div class="modal-title">አዲስ የደንበኛ ቅድመ-ክፍያ ካርድ ፍጠር</div>
+        <div class="modal-title">አዲስ የደንበኛ ቅድመ-ክፍያ ካርድ ይፍጠሩ</div>
         <button class="modal-close" onclick="closeModal('modal-create-card')">&times;</button>
       </div>
       <div class="modal-body">
@@ -1436,7 +1436,7 @@
               <select id="card-create-account" class="form-control"></select>
             </div>
           </div>
-          <button type="submit" id="btn-save-new-card" class="btn btn-primary" style="width:100%;">ካርዱን ፍጠር</button>
+          <button type="submit" id="btn-save-new-card" class="btn btn-primary" style="width:100%;">ካርዱን ይፍጠሩ</button>
         </form>
       </div>
     </div>
@@ -1446,7 +1446,7 @@
   <div id="modal-topup-card" class="modal-overlay">
     <div class="modal-sheet" style="max-width:400px;">
       <div class="modal-header">
-        <div class="modal-title">ወደ ካርድ ገንዘብ ሙላ (Top-up)</div>
+        <div class="modal-title">ወደ ካርድ ገንዘብ ይሙሉ</div>
         <button class="modal-close" onclick="closeModal('modal-topup-card')">&times;</button>
       </div>
       <div class="modal-body">
@@ -1467,7 +1467,7 @@
             <label class="form-label">ማስታወሻ</label>
             <input type="text" id="topup-notes" class="form-control" placeholder="ምሳሌ፡ በጥሬ ገንዘብ የተሞላ">
           </div>
-          <button type="submit" class="btn btn-primary" style="width:100%;">ገንዘቡን ሙላ</button>
+          <button type="submit" class="btn btn-primary" style="width:100%;">ገንዘቡን ይሙሉ</button>
         </form>
       </div>
     </div>
@@ -1477,7 +1477,7 @@
   <div id="modal-card-unlock" class="modal-overlay">
     <div class="modal-sheet" style="max-width:380px;">
       <div class="modal-header">
-        <div class="modal-title">የታገደ ካርድ ክፈት (Unlock)</div>
+        <div class="modal-title">የታገደ ካርድ ይክፈቱ</div>
         <button class="modal-close" onclick="closeModal('modal-card-unlock')">&times;</button>
       </div>
       <div class="modal-body">
@@ -1492,7 +1492,7 @@
             <label class="form-label">ማስታወሻ</label>
             <input type="text" id="unlock-notes" class="form-control" value="በአስተዳዳሪ ተፈቅዶ ተከፍቷል">
           </div>
-          <button type="submit" class="btn btn-primary" style="width:100%;">ካርዱን ክፈት</button>
+          <button type="submit" class="btn btn-primary" style="width:100%;">ካርዱን ይክፈቱ</button>
         </form>
       </div>
     </div>
@@ -1502,7 +1502,7 @@
   <div id="modal-card-replace" class="modal-overlay">
     <div class="modal-sheet" style="max-width:380px;">
       <div class="modal-header">
-        <div class="modal-title">ተተኪ ካርድ ስጥ (Replace Card)</div>
+        <div class="modal-title">ተተኪ ካርድ ይስጡ</div>
         <button class="modal-close" onclick="closeModal('modal-card-replace')">&times;</button>
       </div>
       <div class="modal-body">
@@ -1515,7 +1515,7 @@
             <label class="form-label">ለአዲሱ ካርድ PIN ይስጡ (4-8 አሃዝ) *</label>
             <input type="password" id="replace-new-pin" class="form-control" inputmode="numeric" pattern="\d{4,8}" maxlength="8" required placeholder="••••">
           </div>
-          <button type="submit" class="btn btn-primary" style="width:100%;">አዲስ ተተኪ ካርድ ፍጠር</button>
+          <button type="submit" class="btn btn-primary" style="width:100%;">አዲስ ተተኪ ካርድ ይፍጠሩ</button>
         </form>
       </div>
     </div>
@@ -1536,7 +1536,7 @@
         <div id="pvc-preview-wrap" style="display:flex; flex-direction:column; gap:14px; align-items:center;"></div>
 
         <div style="display:flex; gap:8px; justify-content:center; margin-top:12px;">
-          <button type="button" class="btn btn-primary" onclick="downloadPvcCardPdf()">PDF አውርድ (ፊት + ጀርባ)</button>
+          <button type="button" class="btn btn-primary" onclick="downloadPvcCardPdf()">PDF ያውርዱ (ፊት + ጀርባ)</button>
         </div>
       </div>
     </div>
@@ -1596,14 +1596,14 @@
         </div>
         <div class="form-group">
           <label style="display:flex; gap:8px; align-items:center; font-size:0.85rem;">
-            <input type="checkbox" id="edit-prod-track"> ክምችት ተከታተል (ሲጠፋ ሽያጭ ክምችት አይቀንስም)
+            <input type="checkbox" id="edit-prod-track"> ክምችት ይከታተሉ (ሲጠፋ ሽያጭ ክምችት አይቀንስም)
           </label>
         </div>
         <div class="form-group">
           <label class="form-label">ዝቅተኛ የክምችት ማስጠንቀቂያ ገደብ</label>
           <input type="number" step="0.01" min="0" id="edit-prod-min-stock" class="form-control">
         </div>
-        <button type="submit" class="btn btn-primary" style="width:100%;">ለውጡን አስቀምጥ</button>
+        <button type="submit" class="btn btn-primary" style="width:100%;">ለውጡን ያስቀምጡ</button>
       </form>
     </div>
   </div>
@@ -1612,7 +1612,7 @@
   <div id="modal-change-password" class="modal-overlay">
     <div class="modal-content">
       <div class="modal-header">
-        <span class="modal-title">የይለፍ ቃል ቀይር (Change Password)</span>
+        <span class="modal-title">የይለፍ ቃል ይቀይሩ</span>
         <button class="modal-close" onclick="closeModal('modal-change-password')">&times;</button>
       </div>
       <form id="form-change-password" onsubmit="handleChangePassword(event)">
@@ -1628,7 +1628,7 @@
           <label class="form-label">አዲሱን የይለፍ ቃል ድጋሚ ያስገቡ</label>
           <input type="password" id="cp-confirm" class="form-control" minlength="6" required>
         </div>
-        <button type="submit" class="btn btn-primary" style="width:100%;">የይለፍ ቃል ቀይር</button>
+        <button type="submit" class="btn btn-primary" style="width:100%;">የይለፍ ቃል ይቀይሩ</button>
       </form>
     </div>
   </div>

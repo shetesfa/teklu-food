@@ -113,7 +113,7 @@ function showSessionExpiredMessage() {
   if (!expired) return;
   const errBox = document.getElementById('login-error-alert');
   if (errBox) {
-    errBox.textContent = 'ክፍለ ጊዜው አልቋል፤ እባክዎ ኦንላይን ሆነው እንደገና ይግቡ — ያልተመሳሰሉ ግብይቶችዎ ተቀምጠዋል';
+    errBox.textContent = 'ክፍለ ጊዜው አልቋል፤ እባክዎ ኢንተርኔት ሲኖር እንደገና ይግቡ — ያልተመሳሰሉ ግብይቶችዎ ተቀምጠዋል';
     errBox.style.display = 'block';
   }
 }
@@ -375,7 +375,7 @@ function switchPage(pageId, btnEl, opts) {
   // የአስተዳዳሪ (Admin + Super Admin) ገጾች ቁጥጥር — ካልተፈቀደ ወደ role default
   // ገጽ ይሄዳል (ባዶ ገጽ እንዳይቀር)
   if (!isPageAllowedForRole(pageId)) {
-    showToast('403 — ይህ ገጽ ለአስተዳዳሪ (Admin) እና ለዋና አስተዳዳሪ ብቻ የተፈቀደ ነው', true);
+    showToast('403 — ይህ ገጽ ለአስተዳዳሪ እና ለዋና አስተዳዳሪ ብቻ የተፈቀደ ነው', true);
     pageId = ['super_admin', 'admin'].includes(currentRole()) ? 'page-dashboard' : 'page-pos';
     btnEl = null;
   }
@@ -447,7 +447,7 @@ async function handleLogin(e) {
     }
   } catch (err) {
     if (errBox) {
-      errBox.textContent = 'የኔትወርክ ወይም የሰርቨር ስህተት: ' + err.message;
+      errBox.textContent = 'የኔትወርክ ወይም የግንኙነት ስህተት: ' + err.message;
       errBox.style.display = 'block';
     }
   } finally {
@@ -539,7 +539,7 @@ function renderDashboardUI(d) {
   if (d.actual_balances) {
     document.getElementById('dash-total-liquid').textContent = formatMoney(d.actual_balances.total_liquid);
     const walletLiabilityEl = document.getElementById('dash-wallet-liability');
-    if (walletLiabilityEl) walletLiabilityEl.textContent = 'የካርድ ዋሌት ዕዳ (Wallet liability): ' + formatMoney(d.actual_balances.wallet_liability || 0);
+    if (walletLiabilityEl) walletLiabilityEl.textContent = 'የካርድ ሂሳብ ዕዳ: ' + formatMoney(d.actual_balances.wallet_liability || 0);
     document.getElementById('dash-cash').textContent = formatMoney(d.actual_balances.cash);
     document.getElementById('dash-telebirr').textContent = formatMoney(d.actual_balances.telebirr);
     document.getElementById('dash-cbe').textContent = formatMoney(d.actual_balances.cbe);
@@ -606,7 +606,7 @@ function renderPosProducts() {
 
   // Loading / error states instead of a misleading "nothing found".
   if (productsLoadError && globalProducts.length === 0) {
-    grid.innerHTML = '<div class="empty-state">የምርቶች ዳታ መጫን አልተሳካም — ገጹን እንደገና ይጫኑ (Refresh)</div>';
+    grid.innerHTML = '<div class="empty-state">የምርቶች መረጃ መጫን አልተሳካም — ገጹን እንደገና ይጫኑ</div>';
     return;
   }
   if (initialDataLoading && globalProducts.length === 0) {
@@ -646,7 +646,7 @@ function renderPosProducts() {
   filtered.forEach((p) => {
     const tracked = isStockTracked(p);
     const isOutOfStock = tracked && !isRecipeDish(p) && p.total_stock <= 0;
-    const stockText = !tracked ? '' : ((isRecipeDish(p) && p.total_stock <= 0) ? 'በሬሲፒ የሚዘጋጅ' : `ክምችት: ${p.total_stock} ${p.unit}`);
+    const stockText = !tracked ? '' : ((isRecipeDish(p) && p.total_stock <= 0) ? 'በምግብ ዝግጅት የሚዘጋጅ' : `ክምችት: ${p.total_stock} ${p.unit}`);
 
     html += `
       <div class="pos-prod-card ${isOutOfStock ? 'out-of-stock' : ''}" onclick="addToCart(${p.id})">
@@ -800,22 +800,22 @@ async function deleteProduct(productId, btnEl) {
   if (!btnEl || btnEl.dataset.armed !== '1') {
     if (btnEl) {
       btnEl.dataset.armed = '1';
-      btnEl.textContent = 'እርግጠኛ ነህ? ሰርዝ';
-      setTimeout(() => { if (btnEl.isConnected) { btnEl.dataset.armed = ''; btnEl.textContent = 'ሰርዝ'; } }, 5000);
+      btnEl.textContent = 'እርግጠኛ ነዎት? ይሰርዙ';
+      setTimeout(() => { if (btnEl.isConnected) { btnEl.dataset.armed = ''; btnEl.textContent = 'ይሰርዙ'; } }, 5000);
     }
-    showToast('ምርቱን ለመሰረዝ እንደገና ሰርዝ የሚለውን ይጫኑ', true);
+    showToast('ምርቱን ለመሰረዝ እንደገና «ይሰርዙ» የሚለውን ይጫኑ', true);
     return;
   }
   btnEl.disabled = true;
   const res = await API.request('products.php?action=delete', { method: 'POST', body: JSON.stringify({ id: productId }) });
   if (res.success) {
-    showToast('ምርቱ ተሰርዟል');
+    showToast('ምርቱን ሰርዘዋል');
     loadInitialData();
   } else {
     showToast(res.error || 'ምርቱን መሰረዝ አልተሳካም', true);
     btnEl.disabled = false;
     btnEl.dataset.armed = '';
-    btnEl.textContent = 'ሰርዝ';
+    btnEl.textContent = 'ይሰርዙ';
   }
 }
 
@@ -930,7 +930,7 @@ async function submitSale() {
     });
 
     if (res.success) {
-      alert('ሽያጩ በተሳካ ሁኔታ ተጠናቋል!');
+      alert('ሽያጩን በተሳካ ሁኔታ መዝግበዋል!');
       showReceipt(res.data, globalCart);
       clearCart();
       loadInitialData(); // ክምችቶችን ማደስ
@@ -955,7 +955,7 @@ async function submitSale() {
     showPosStatus('የሽያጭ ስህተት: ' + err.message, true);
   } finally {
     _activeSubmitLocks.delete('sale');
-    if (saleBtn) { saleBtn.disabled = false; saleBtn.textContent = 'ሽያጩን አረጋግጥ'; }
+    if (saleBtn) { saleBtn.disabled = false; saleBtn.textContent = 'ሽያጩን ያረጋግጡ'; }
   }
 }
 
@@ -1221,7 +1221,7 @@ function renderStatementPurchases(purchases) {
             ? `<span style="color:var(--danger); font-weight:700;">የቀረ ዕዳ፡ ${formatMoney(p.unpaid_balance)}</span>`
             : `<span style="color:var(--primary); font-weight:700;">✔ ሙሉ ተከፍሏል</span>`}
         </div>
-        <div style="text-align:right; font-size:0.72rem; color:var(--primary); font-weight:700; margin-top:4px;">የክፍያ ፍሰት እና ደረሰኝ እይ ▸</div>
+        <div style="text-align:right; font-size:0.72rem; color:var(--primary); font-weight:700; margin-top:4px;">የክፍያ ዝርዝር እና ደረሰኝ ይመልከቱ ▸</div>
       </div>
     `;
   });
@@ -1286,7 +1286,7 @@ async function handleUpdateSupplier(e) {
       closeModal('modal-edit-supplier');
       await viewSupplierStatement(id);
       loadSuppliers();
-      showToast('የአቅራቢው መረጃ ተስተካክሏል!');
+      showToast('የአቅራቢውን መረጃ አስተካክለዋል!');
     } else {
       showToast(res.error || 'ማስተካከል አልተሳካም', true);
     }
@@ -1384,7 +1384,7 @@ function openPurchaseFlowModal(purchaseId) {
         </strong>
       </div>
     </div>
-    <button type="button" class="btn btn-primary" style="width:100%;" onclick="printSupplierPurchaseReceipt(${p.id})">🖨️ ለአቅራቢ ደረሰኝ አትም (Print Receipt)</button>
+    <button type="button" class="btn btn-primary" style="width:100%;" onclick="printSupplierPurchaseReceipt(${p.id})">🖨️ ለአቅራቢ ደረሰኝ ያትሙ</button>
   `;
   openModal('modal-purchase-flow');
 }
@@ -1560,7 +1560,7 @@ async function handleSupplierPayment(e) {
     });
 
     if (res.success) {
-      alert(`ክፍያው በተሳካ ሁኔታ ተፈጽሟል!\nየአቅራቢው አዲሱ ቀሪ ዕዳ: ${formatMoney(res.data.new_balance)}`);
+      alert(`ክፍያውን በተሳካ ሁኔታ ፈጽመዋል!\nየአቅራቢው አዲሱ ቀሪ ዕዳ: ${formatMoney(res.data.new_balance)}`);
       closeModal('modal-supplier-payment');
       viewSupplierStatement(supplierId); // ሂሳቡን ማደስ
       loadDashboard('today');
@@ -1598,7 +1598,7 @@ function setStockKindTab(kind, btn) {
   const activeBtn = btn || document.getElementById(stockKindTab === 'sale' ? 'stock-tab-sale' : 'stock-tab-ingredient');
   if (activeBtn) activeBtn.classList.add('active');
   const addBtn = document.getElementById('btn-add-product');
-  if (addBtn) addBtn.textContent = stockKindTab === 'sale' ? '+ የሽያጭ ምርት ጨምር' : '+ ግብዓት ጨምር';
+  if (addBtn) addBtn.textContent = stockKindTab === 'sale' ? '+ የሽያጭ ምርት ይጨምሩ' : '+ ግብዓት ይጨምሩ';
   const titleEl = document.getElementById('stock-list-title');
   if (titleEl) titleEl.textContent = stockKindTab === 'sale' ? '🛒 የሽያጭ ምርቶች' : '🧅 የግብዓት ጥሬ እቃዎች';
   renderStockTable();
@@ -1674,7 +1674,7 @@ function renderStockTable() {
 
   // Loading / error states instead of a misleading "0 products".
   if (productsLoadError && globalProducts.length === 0) {
-    container.innerHTML = `<p style="color:var(--danger); text-align:center; padding:16px;">የምርቶች ዳታ መጫን አልተሳካም — ገጹን እንደገና ይጫኑ (Refresh)</p>`;
+    container.innerHTML = `<p style="color:var(--danger); text-align:center; padding:16px;">የምርቶች መረጃ መጫን አልተሳካም — ገጹን እንደገና ይጫኑ</p>`;
     return;
   }
   if (initialDataLoading && globalProducts.length === 0) {
@@ -1694,7 +1694,7 @@ function renderStockTable() {
   });
 
   if (filtered.length === 0) {
-    container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">${stockKindTab === 'sale' ? 'ምንም የሽያጭ ምርት የለም — «+ የሽያጭ ምርት ጨምር» ንካ' : 'ምንም የግብዓት ጥሬ እቃ የለም — «+ ግብዓት ጨምር» ንካ'}</p>`;
+    container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px;">${stockKindTab === 'sale' ? 'ምንም የሽያጭ ምርት የለም — «+ የሽያጭ ምርት ይጨምሩ» ይንኩ' : 'ምንም የግብዓት ጥሬ እቃ የለም — «+ ግብዓት ይጨምሩ» ይንኩ'}</p>`;
     return;
   }
 
@@ -1725,10 +1725,10 @@ function renderStockTable() {
           </div>
         ` : ''}
         <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:6px; flex-wrap:wrap;">
-          <button class="btn btn-primary btn-sm" onclick="openReceiveStockModal(${p.id})" style="padding:3px 10px; font-size:0.75rem; font-weight:700;">📥 ገባ</button>
+          <button class="btn btn-primary btn-sm" onclick="openReceiveStockModal(${p.id})" style="padding:3px 10px; font-size:0.75rem; font-weight:700;">📥 ያስገቡ</button>
           ${canManageProducts ? `
-            <button class="btn btn-secondary btn-sm" onclick="openEditProductModal(${p.id})" style="padding:3px 10px; font-size:0.75rem;">✏️ አስተካክል</button>
-            <button class="btn btn-outline-danger btn-sm" onclick="deleteProduct(${p.id}, this)" style="padding:3px 10px; font-size:0.75rem;">ሰርዝ</button>
+            <button class="btn btn-secondary btn-sm" onclick="openEditProductModal(${p.id})" style="padding:3px 10px; font-size:0.75rem;">✏️ ያስተካክሉ</button>
+            <button class="btn btn-outline-danger btn-sm" onclick="deleteProduct(${p.id}, this)" style="padding:3px 10px; font-size:0.75rem;">ይሰርዙ</button>
           ` : ''}
         </div>
       </div>
@@ -1775,7 +1775,7 @@ async function handleCreateProduct(e) {
       body: JSON.stringify(payload)
     });
     if (res.success) {
-      alert('ምርቱ በተሳካ ሁኔታ ተመዝግቧል!');
+      alert('ምርቱን በተሳካ ሁኔታ መዝግበዋል!');
       closeModal('modal-new-product');
       await loadInitialData();
       setStockKindTab(kind);
@@ -1805,7 +1805,7 @@ async function handleAdjustStock(e) {
       body: JSON.stringify({ product_id: prodId, adjustment_type: adjType, quantity: qty, reason })
     });
     if (res.success) {
-      alert('የክምችት ማስተካከያው ተመዝግቧል!');
+      alert('የክምችት ማስተካከያውን መዝግበዋል!');
       closeModal('modal-adjust-stock');
       loadInitialData();
     } else {
@@ -1906,7 +1906,7 @@ async function handleReceiveStock(e) {
       })
     });
     if (res.success) {
-      showToast('አዲሱ እቃ በተሳካ ሁኔታ ገብቷል!');
+      showToast('እቃውን በተሳካ ሁኔታ አስገብተዋል!');
       closeModal('modal-receive-stock');
       await loadInitialData();
       loadRecentReceives();
@@ -2005,7 +2005,7 @@ function renderWithdrawalsList(withdrawals) {
           <span class="trx-date">${w.withdrawal_date}</span>
           <span style="font-size:0.72rem; color:var(--text-muted);">መዝጋቢ: ${w.created_by_name || 'Admin'}</span>
         </div>
-        ${['super_admin', 'admin'].includes(currentRole()) && w.id ? `<div style="text-align:right; margin-top:6px;"><button type="button" class="btn btn-outline-danger btn-sm" style="padding:2px 10px; font-size:0.74rem;" onclick="deleteWithdrawalItem(${w.id})">ሰርዝ</button></div>` : ''}
+        ${['super_admin', 'admin'].includes(currentRole()) && w.id ? `<div style="text-align:right; margin-top:6px;"><button type="button" class="btn btn-outline-danger btn-sm" style="padding:2px 10px; font-size:0.74rem;" onclick="deleteWithdrawalItem(${w.id})">ይሰርዙ</button></div>` : ''}
       </div>
     `;
   });
@@ -2045,7 +2045,7 @@ async function handleCreateWithdrawal(e) {
       body: JSON.stringify(payload)
     });
     if (res.success) {
-      alert('ገንዘብ መውጣቱ ተመዝግቧል፤ የአካውንቱ ሂሳብ ቀንሷል');
+      alert('ገንዘብ መውጣቱን መዝግበዋል፤ የአካውንቱ ሂሳብ ቀንሷል');
       closeModal('modal-new-withdrawal');
       loadWithdrawals();
       loadDashboard('today');
@@ -2163,18 +2163,18 @@ function renderExpensesList(expenses, itemPurchases = []) {
           <span class="trx-date">${ex.expense_date}</span>
           <span style="font-size:0.72rem; color:var(--text-muted);">መዝጋቢ: ${ex.created_by_name || 'Admin'}</span>
         </div>
-        ${['super_admin', 'admin'].includes(currentRole()) && ex.id ? `<div style="text-align:right; margin-top:6px;"><button type="button" class="btn btn-outline-danger btn-sm" style="padding:2px 10px; font-size:0.74rem;" onclick="deleteExpenseItem(${ex.id})">ሰርዝ</button></div>` : ''}
+        ${['super_admin', 'admin'].includes(currentRole()) && ex.id ? `<div style="text-align:right; margin-top:6px;"><button type="button" class="btn btn-outline-danger btn-sm" style="padding:2px 10px; font-size:0.74rem;" onclick="deleteExpenseItem(${ex.id})">ይሰርዙ</button></div>` : ''}
       </div>
     `;
   });
-  // እቃ ግዢዎች (Receive Stock) — ለማየት ብቻ፤ በወጪ ድምር ውስጥ አይቆጠሩም
+  // እቃ ግዢዎች — ለማየት ብቻ፤ በወጪ ድምር ውስጥ አይቆጠሩም
   if (itemPurchases.length > 0) {
-    html += `<div style="font-weight:800; margin:14px 0 8px;">📥 እቃ ግዢ (Receive Stock) — ለማየት ብቻ</div>`;
+    html += `<div style="font-weight:800; margin:14px 0 8px;">📥 እቃ ግዢ — ለማየት ብቻ</div>`;
     itemPurchases.forEach((ip) => {
       html += `
       <div class="trx-card" style="border-left:3px solid var(--primary);">
         <div class="trx-row">
-          <span class="trx-title">እቃ ግዢ (Receive Stock): ${escapeHtml(ip.product_name || '')}</span>
+          <span class="trx-title">እቃ ግዢ: ${escapeHtml(ip.product_name || '')}</span>
           <span class="trx-amount" style="color:var(--primary);">${formatMoney(ip.amount)}</span>
         </div>
         <div class="trx-row">
@@ -2222,7 +2222,7 @@ async function handleCreateExpense(e) {
       body: JSON.stringify(payload)
     });
     if (res.success) {
-      alert('የስራ ማስኬጃ ወጪው ተመዝግቧል');
+      alert('የስራ ማስኬጃ ወጪውን መዝግበዋል');
       closeModal('modal-new-expense');
       loadExpenses(true);
       loadDashboard('today');
@@ -2249,7 +2249,7 @@ async function handleCreateExpense(e) {
     alert('ስህተት: ' + err.message);
   } finally {
     _activeSubmitLocks.delete('expense');
-    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'ወጪውን መዝግብ'; }
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'ወጪውን ይመዝግቡ'; }
   }
 }
 
@@ -2307,7 +2307,7 @@ function renderSuppliersCards(suppliers) {
           </span>
         </div>
         <div style="text-align:right; font-size:0.75rem; color:var(--primary); font-weight:700; margin-top:2px;">
-          ዝርዝር ሂሳብ እና ክፍያ እይ
+          ዝርዝር ሂሳብ እና ክፍያ ይመልከቱ
         </div>
       </div>
     `;
@@ -2328,7 +2328,7 @@ async function handleCreateSupplier(e) {
       body: JSON.stringify({ type: 'supplier', name, phone, address, notes })
     });
     if (res.success) {
-      alert('አቅራቢው ተመዝግቧል');
+      alert('አቅራቢውን መዝግበዋል');
       closeModal('modal-new-supplier');
       loadSuppliers();
     } else {
@@ -2378,7 +2378,7 @@ async function handleCreateCustomer(e) {
       await DB.cacheContacts(globalCustomers);
     }
 
-    alert('ደንበኛው ' + name + ' በተሳካ ሁኔታ ተመዝግቧል');
+    alert('ደንበኛውን ' + name + ' በተሳካ ሁኔታ መዝግበዋል');
     closeModal('modal-new-customer');
 
     // ፎርሙን ማጽዳት
@@ -2410,7 +2410,7 @@ function showSubModule(subId, opts) {
     (subId === 'sub-backup' && isSuperAdmin) ||
     (subId === 'sub-sync-conflicts');
   if (!allowed) {
-    showToast('ይህን ሞጁል ለመክፈት ፈቃድ የለዎትም', true);
+    showToast('ይህን ገጽ ለመክፈት ፈቃድ የለዎትም', true);
     return;
   }
   document.querySelectorAll('.sub-module').forEach((sm) => sm.style.display = 'none');
@@ -2517,7 +2517,7 @@ async function loadUsers() {
         <div class="user-actions">
           ${canEditRole ? `<select class="form-control" onchange="updateUserRole(${u.id}, this.value, this)">${opts}</select>` : ''}
           <button class="btn btn-secondary btn-sm" onclick="resetUserPassword(${u.id}, ${jsArg(u.username)})">🔑 የይለፍ ቃል</button>
-          ${isMe ? '' : `<button class="btn btn-secondary btn-sm" onclick="toggleUserActive(${u.id}, ${on ? 0 : 1})">${on ? '⛔ እገድ' : '✅ አንቃ'}</button>
+          ${isMe ? '' : `<button class="btn btn-secondary btn-sm" onclick="toggleUserActive(${u.id}, ${on ? 0 : 1})">${on ? '⛔ ያግዱ' : '✅ ያንቁ'}</button>
           <button class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="deleteUser(${u.id}, ${jsArg(u.username)})">🗑</button>`}
         </div></div>`;
     }).join('') || '<p class="hist-empty">ምንም ተጠቃሚ የለም</p>';
@@ -2539,7 +2539,7 @@ async function resetUserPassword(userId, username) {
   if (pw === null) return;
   if (pw.length < 6) { alert('የይለፍ ቃል ቢያንስ 6 ፊደል/ቁጥር መሆን አለበት'); return; }
   const res = await API.request('auth.php?action=reset_password', { method: 'POST', body: JSON.stringify({ user_id: userId, new_password: pw }) });
-  alert(res.success ? 'የይለፍ ቃል ተቀይሯል። ለተጠቃሚው ይንገሩት።' : (res.error || 'አልተሳካም'));
+  alert(res.success ? 'የይለፍ ቃሉን ቀይረዋል። ለተጠቃሚው ይንገሩት።' : (res.error || 'አልተሳካም'));
 }
 
 // የአዲስ ተጠቃሚ ሞዳል መክፈት — role dropdown በኣክተሩ role ይጣራል:
@@ -2550,8 +2550,8 @@ function openNewUserModal() {
     const actorIsSuper = currentRole() === 'super_admin';
     const opts = [
       ['worker', 'ሠራተኛ (Worker)'],
-      ['admin', 'አስተዳዳሪ (Admin)'],
-      ['super_admin', 'ዋና አስተዳዳሪ (Super Admin)']
+      ['admin', 'አስተዳዳሪ'],
+      ['super_admin', 'ዋና አስተዳዳሪ']
     ].filter(([v]) => actorIsSuper || v === 'worker');
     sel.innerHTML = opts.map(([v, label]) => `<option value="${v}"${v === 'worker' ? ' selected' : ''}>${label}</option>`).join('');
   }
@@ -2568,7 +2568,7 @@ async function updateUserRole(userId, newRole, selEl) {
       body: JSON.stringify({ user_id: userId, role: newRole })
     });
     if (res.success) {
-      alert('ሚናው ተቀይሯል');
+      alert('ሚናውን ቀይረዋል');
     } else {
       alert(res.error || 'መቀየር አልተሳካም');
     }
@@ -2588,7 +2588,7 @@ async function deleteUser(userId, username) {
       body: JSON.stringify({ user_id: userId })
     });
     if (res.success) {
-      alert('ተጠቃሚው ተሰርዟል');
+      alert('ተጠቃሚውን ሰርዘዋል');
       loadUsers();
     } else {
       alert(res.error || 'መሰረዝ አልተሳካም');
@@ -2611,7 +2611,7 @@ async function handleCreateUser(e) {
       body: JSON.stringify({ full_name: fullName, username, password, role })
     });
     if (res.success) {
-      alert('ተጠቃሚው ተፈጥሯል');
+      alert('ተጠቃሚውን ፈጥረዋል');
       closeModal('modal-new-user');
       loadUsers();
     } else {
@@ -2637,8 +2637,8 @@ async function loadDailyClosingStatus() {
       document.getElementById('closing-system-cash').value = formatMoney(d.system_balances.cash);
       const cbeHint = document.getElementById('closing-system-cbe-hint');
       const teleHint = document.getElementById('closing-system-telebirr-hint');
-      if (cbeHint) cbeHint.textContent = '(ሲስተም: ' + formatMoney(d.system_balances.cbe) + ')';
-      if (teleHint) teleHint.textContent = '(ሲስተም: ' + formatMoney(d.system_balances.telebirr) + ')';
+      if (cbeHint) cbeHint.textContent = '(በስርዓቱ: ' + formatMoney(d.system_balances.cbe) + ')';
+      if (teleHint) teleHint.textContent = '(በስርዓቱ: ' + formatMoney(d.system_balances.telebirr) + ')';
       calculateClosingDiff();
       const btn = document.getElementById('btn-close-day');
       const reopenBtn = document.getElementById('btn-reopen-day');
@@ -2704,8 +2704,8 @@ async function submitDailyClosing() {
     });
     if (res.success) {
       closedOk = true;
-      showClosingMsg('የዕለቱ ሂሳብ በተሳካ ሁኔታ ተዘግቷል!', true);
-      alert('የዕለቱ ሂሳብ በተሳካ ሁኔታ ተዘግቷል!');
+      showClosingMsg('የዕለቱን ሂሳብ በተሳካ ሁኔታ ዘግተዋል!', true);
+      alert('የዕለቱን ሂሳብ በተሳካ ሁኔታ ዘግተዋል!');
       await loadDailyClosingStatus();
     } else {
       showClosingMsg('' + (res.error || 'ሂሳብ መዝጋት አልተሳካም'), false);
@@ -2715,7 +2715,7 @@ async function submitDailyClosing() {
     showClosingMsg('ስህተት: ' + err.message, false);
     alert('ስህተት: ' + err.message);
   } finally {
-    if (btn) { btn.textContent = 'የዕለቱን ሂሳብ ዝጋ'; if (!closedOk) btn.disabled = false; }
+    if (btn) { btn.textContent = 'የዕለቱን ሂሳብ ይዝጉ'; if (!closedOk) btn.disabled = false; }
   }
 }
 
@@ -2730,7 +2730,7 @@ async function reopenDailyClosing() {
       body: JSON.stringify({ reopened_reason: reason.trim() })
     });
     if (res && res.success) {
-      alert('የዕለቱ ሂሳብ ዳግም ተከፍቷል');
+      alert('የዕለቱን ሂሳብ ዳግም ከፍተዋል');
       await loadDailyClosingStatus();
     } else {
       alert((res && res.error) || 'ዳግም መክፈት አልተሳካም');
@@ -2896,7 +2896,7 @@ async function loadReport(reportType, btnEl = null) {
     const res = await API.request(`reports.php?type=${encodeURIComponent(reportType === 'overview' ? 'modern' : reportType)}&start_date=${reportRange.start}&end_date=${reportRange.end}`);
     if (myReq !== reportReqId) return; // a newer request replaced this one
     if (res.offline) {
-      container.innerHTML = '<p style="color:var(--text-muted); text-align:center; padding:16px;">ከመስመር ውጭ ነዎት — ሪፖርቱ ኢንተርኔት ሲመጣ ብቻ ነው የሚታየው። እባክዎ ኦንላይን ሆነው እንደገና ይሞክሩ።</p>';
+      container.innerHTML = '<p style="color:var(--text-muted); text-align:center; padding:16px;">ከመስመር ውጭ ነዎት — ሪፖርቱ ኢንተርኔት ሲመጣ ብቻ ነው የሚታየው። እባክዎ ኢንተርኔት ሲመጣ እንደገና ይሞክሩ።</p>';
     } else if (res.success) {
       if (reportType === 'overview') {
         renderOverviewReport(container, res.data);
@@ -3133,9 +3133,9 @@ function renderOverviewReport(container, d) {
         </div>`).join('')}</div>`;
 
   const actions = `<div style="display:flex; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
-      <button class="btn btn-primary btn-sm" style="flex:1;" onclick="exportReportXlsx()">Excel (.xlsx) አውርድ</button>
-      <button class="btn btn-outline-primary btn-sm" style="flex:1;" onclick="exportOverviewCsv()">CSV አውርድ</button>
-      <button class="btn btn-secondary btn-sm" style="flex:1;" onclick="window.print()">አትም</button></div>`;
+      <button class="btn btn-primary btn-sm" style="flex:1;" onclick="exportReportXlsx()">Excel (.xlsx) ያውርዱ</button>
+      <button class="btn btn-outline-primary btn-sm" style="flex:1;" onclick="exportOverviewCsv()">CSV ያውርዱ</button>
+      <button class="btn btn-secondary btn-sm" style="flex:1;" onclick="window.print()">ያትሙ</button></div>`;
 
   container.innerHTML = hero + kpis + chartCard + topCard + expCard + actions;
 }
@@ -3225,11 +3225,11 @@ function loadModernReport(btnEl = null) {
         <div class="form-group"><label class="form-label">እስከ (To) <span id="mr-eth-to-lbl" style="color:var(--primary); font-weight:700;"></span></label><input type="date" id="mr-to" class="form-control" onchange="updateEthLabels('mr'); runModernReport()"></div>
         <div class="form-group"><label class="form-label">ምድብ (Category)</label><select id="mr-category" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ምድቦች</option>${prodCats.map((c) => `<option value="${c.id}">${escapeHtml(c.name_am)}</option>`).join('')}</select></div>
         <div class="form-group"><label class="form-label">ምግብ/ምርት (Product)</label><select id="mr-product" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ምርቶች</option>${sellable.map((p) => `<option value="${p.id}">${escapeHtml(p.name_am)}</option>`).join('')}</select></div>
-        <div class="form-group"><label class="form-label">አካውንት (Account)</label><select id="mr-account" class="form-control" onchange="runModernReport()"><option value="">ሁሉም አካውንቶች</option>${(globalAccounts || []).map((a) => `<option value="${a.id}">${escapeHtml(a.name_am)}</option>`).join('')}</select></div>
+        <div class="form-group"><label class="form-label">አካውንት</label><select id="mr-account" class="form-control" onchange="runModernReport()"><option value="">ሁሉም አካውንቶች</option>${(globalAccounts || []).map((a) => `<option value="${a.id}">${escapeHtml(a.name_am)}</option>`).join('')}</select></div>
         <div class="form-group"><label class="form-label">የክፍያ ዘዴ (Payment)</label><select id="mr-payment" class="form-control" onchange="runModernReport()"><option value="all">ሁሉም</option><option value="cash">ጥሬ ገንዘብ (Cash)</option><option value="mixed">ድብልቅ (Mixed)</option><option value="prepaid">ቅድመ-ክፍያ ካርድ (Prepaid)</option></select></div>
         <div class="form-group"><label class="form-label">ሠራተኛ (Staff)</label><select id="mr-staff" class="form-control" onchange="runModernReport()"><option value="">ሁሉም ሠራተኞች</option></select></div>
       </div>
-      <button class="btn btn-primary btn-sm" onclick="runModernReport()">ሪፖርቱን አሳይ (Show Report)</button>
+      <button class="btn btn-primary btn-sm" onclick="runModernReport()">ሪፖርቱን ያሳዩ</button>
       <div id="mr-results" style="margin-top:12px;"></div>
     </div>
   `;
@@ -3295,7 +3295,7 @@ async function runModernReport() {
   try {
     const res = await API.request('reports.php?' + q.toString());
     if (myReq !== reportReqId) return;
-    if (res.offline) { box.innerHTML = '<p style="color:var(--text-muted); text-align:center; padding:16px;">ከመስመር ውጭ ነዎት — ዘመናዊ ሪፖርቱ ኢንተርኔት ሲመጣ ብቻ ነው የሚታየው። እባክዎ ኦንላይን ሆነው እንደገና ይሞክሩ።</p>'; return; }
+    if (res.offline) { box.innerHTML = '<p style="color:var(--text-muted); text-align:center; padding:16px;">ከመስመር ውጭ ነዎት — ዘመናዊ ሪፖርቱ ኢንተርኔት ሲመጣ ብቻ ነው የሚታየው። እባክዎ ኢንተርኔት ሲመጣ እንደገና ይሞክሩ።</p>'; return; }
     if (!res.success) { box.innerHTML = '<p style="color:var(--danger); text-align:center;">' + escapeHtml(res.error || 'ሪፖርት መጫን አልተሳካም') + '</p>'; return; }
     const s = res.data.summary;
     const payLabel = { cash: 'ጥሬ ገንዘብ', credit: 'ብድር', mixed: 'ድብልቅ', prepaid: 'ቅድመ-ክፍያ (Prepaid)' };
@@ -3431,7 +3431,7 @@ function populateAccountDropdowns() {
 
 
 // ---- In-app confirm/prompt (replace native dialogs: work everywhere, testable) ----
-function _appDialog({ message, input = false, defValue = '', okLabel = 'እሺ', cancelLabel = 'ሰርዝ' }) {
+function _appDialog({ message, input = false, defValue = '', okLabel = 'እሺ', cancelLabel = 'ይቅር' }) {
   return new Promise((resolve) => {
     let ov = document.getElementById('modal-app-dialog');
     if (!ov) {
@@ -3442,7 +3442,7 @@ function _appDialog({ message, input = false, defValue = '', okLabel = 'እሺ',
         <p id="app-dialog-msg" style="white-space:pre-line;margin:4px 0 14px;"></p>
         <input id="app-dialog-input" type="text" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:14px;">
         <div style="display:flex;gap:10px;justify-content:flex-end;">
-          <button id="app-dialog-cancel" class="btn btn-secondary">ሰርዝ</button>
+          <button id="app-dialog-cancel" class="btn btn-secondary">ይቅር</button>
           <button id="app-dialog-ok" class="btn btn-primary">እሺ</button>
         </div></div>`;
       document.body.appendChild(ov);
@@ -3637,7 +3637,7 @@ async function handleUpdateProduct(e) {
       closeModal('modal-edit-product');
       await loadInitialData();
       renderStockTable();
-      alert('የምርቱ መረጃ በተሳካ ሁኔታ ተስተካክሏል');
+      alert('የምርቱን መረጃ በተሳካ ሁኔታ አስተካክለዋል');
     } else {
       alert((res && res.error) || 'ማስተካከል አልተሳካም');
     }
@@ -3664,7 +3664,7 @@ async function handleChangePassword(e) {
       if (API.user && API.user.username) {
         API.cacheOfflineCredentials(API.user.username, nw, API.user).catch(() => {});
       }
-      alert('የይለፍ ቃልዎ በተሳካ ሁኔታ ተቀይሯል!');
+      alert('የይለፍ ቃልዎን በተሳካ ሁኔታ ቀይረዋል!');
     } else {
       alert((res && res.error) || 'መቀየር አልተሳካም');
     }
@@ -3684,7 +3684,7 @@ async function loadSyncQueuePanel() {
   const typeLabel = {
     sale: 'ሽያጭ (POS)', purchase: 'እቃ ርክክብ', expense: 'ወጪ',
     withdrawal: 'ገንዘብ መውጣት', supplier_payment: 'የአቅራቢ ክፍያ',
-    create_customer: 'አዲስ ደንበኛ', create_recipe: 'አዲስ ምግብ/ሬሲፒ', card_pin_lock: 'የካርድ መቆለፊያ'
+    create_customer: 'አዲስ ደንበኛ', create_recipe: 'አዲስ ምግብ ዝግጅት', card_pin_lock: 'የካርድ መቆለፊያ'
   };
   box.innerHTML = pending.map((tx) => {
     const err = (API.lastSyncErrors && API.lastSyncErrors[tx.uuid]) || '';
@@ -3695,7 +3695,7 @@ async function loadSyncQueuePanel() {
       </div>
       ${err ? `<div style="color:var(--danger); font-size:0.8rem; margin-top:4px;">⚠️ ${escapeHtml(err)}</div>` : ''}
       <div style="text-align:right; margin-top:6px;">
-        <button type="button" class="btn btn-outline-danger btn-sm" style="padding:2px 10px; font-size:0.75rem;" onclick="discardSyncItem(${jsArg(tx.uuid)})">አስወግድ (Discard)</button>
+        <button type="button" class="btn btn-outline-danger btn-sm" style="padding:2px 10px; font-size:0.75rem;" onclick="discardSyncItem(${jsArg(tx.uuid)})">ያስወግዱ</button>
       </div>
     </div>`;
   }).join('');
@@ -3708,7 +3708,7 @@ async function retrySyncNow() {
 }
 
 async function discardSyncItem(uuid) {
-  if (!(await appConfirm('ይህን ያልተመሳሰለ ግብይት ከመሳሪያው ማስወገድ ይፈልጋሉ? (ወደ ሰርቨር አይላክም)'))) return;
+  if (!(await appConfirm('ይህን ያልተመሳሰለ ግብይት ከመሳሪያው ማስወገድ ይፈልጋሉ? (አይላክም)'))) return;
   await DB.deletePendingTransaction(uuid);
   if (API.lastSyncErrors) delete API.lastSyncErrors[uuid];
   await API.updateStatusBadge();
@@ -3847,7 +3847,7 @@ function renderSplitPay() {
       <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.85rem;">
         <div><strong>${escapeHtml(p.card.customer_name || '')}</strong> · ${escapeHtml(p.card.card_number || '')}<br>
           <span style="color:var(--text-muted);">ቀሪ ሂሳብ: ${Number(p.card.wallet_balance || 0).toFixed(2)} ETB</span></div>
-        <button type="button" class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="splitRemoveCard(${i})">አስወግድ</button>
+        <button type="button" class="btn btn-secondary btn-sm" style="color:var(--danger);" onclick="splitRemoveCard(${i})">ያስወግዱ</button>
       </div>
       <div style="display:grid; grid-template-columns:1.2fr 0.8fr 1fr; gap:6px; margin-top:6px;">
         <div><label class="form-label" style="font-size:0.7rem;">መጠን (ETB)</label>
@@ -3863,10 +3863,10 @@ function renderSplitPay() {
     <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:10px; padding:10px; margin-bottom:10px; display:flex; justify-content:space-between; font-weight:800;">
       <span>ጠቅላላ የሚከፈል</span><span>${formatMoney(splitState.total)}</span>
     </div>
-    ${rows || '<p style="color:var(--text-muted); font-size:0.85rem;">ገና ካርድ አልተጨመረም — "ካርድ ጨምር" ይጫኑ</p>'}
+    ${rows || '<p style="color:var(--text-muted); font-size:0.85rem;">ገና ካርድ አልተጨመረም — «+ ካርድ ይጨምሩ» ይጫኑ</p>'}
     <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
-      <button type="button" class="btn btn-primary btn-sm" onclick="openPosQrScanner()">+ ካርድ ጨምር (ስካን)</button>
-      <button type="button" class="btn btn-secondary btn-sm" onclick="splitEqual()">እኩል ከፋፍል</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="openPosQrScanner()">+ ካርድ ይጨምሩ (ስካን)</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="splitEqual()">እኩል ይከፋፍሉ</button>
     </div>
     <div class="form-group">
       <label class="form-label">በጥሬ ገንዘብ የሚከፈል (አማራጭ)</label>
@@ -3877,7 +3877,7 @@ function renderSplitPay() {
     </div>
     <div id="split-pay-note" style="font-size:0.8rem; color:#b91c1c; min-height:18px; margin-bottom:8px;"></div>
     <div id="split-pay-error" style="display:none; background:#fef2f2; color:#991b1b; border:1px solid #fecaca; padding:8px 10px; border-radius:8px; font-size:0.82rem; font-weight:700; margin-bottom:10px;"></div>
-    <button type="button" id="btn-split-confirm" class="btn btn-primary" style="width:100%;" onclick="confirmSplitPay()">ክፍያውን ፈጽም</button>`;
+    <button type="button" id="btn-split-confirm" class="btn btn-primary" style="width:100%;" onclick="confirmSplitPay()">ክፍያውን ይፈጽሙ</button>`;
   updateSplitConfirmState();
 }
 
@@ -3942,6 +3942,6 @@ async function confirmSplitPay() {
   } finally {
     _activeSubmitLocks.delete('sale');
     const b2 = document.getElementById('btn-split-confirm');
-    if (b2) { b2.textContent = 'ክፍያውን ፈጽም'; updateSplitConfirmState(); }
+    if (b2) { b2.textContent = 'ክፍያውን ይፈጽሙ'; updateSplitConfirmState(); }
   }
 }

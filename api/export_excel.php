@@ -27,7 +27,7 @@ $start_date = trim($_GET['start_date'] ?? date('Y-m-01'));
 $end_date   = trim($_GET['end_date'] ?? date('Y-m-d'));
 
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $start_date) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $end_date)) {
-    send_error('ትክክለኛ ቀን ያስገቡ (YYYY-MM-DD)');
+    send_error('ትክክለኛ ቀን ያስገቡ');
 }
 if ($start_date > $end_date) {
     send_error('የሚጀምርበት ቀን ከሚያልቀው ቀን መብለጥ የለበትም');

@@ -16,7 +16,7 @@ const I18N = {
       online: 'በመስመር ላይ',
       offline: 'ከመስመር ውጭ',
       pendingSync: 'ያልተመሳሰሉ',
-      syncNow: 'አሁን አመሳስል',
+      syncNow: 'አሁን ያመሳስሉ',
       syncSuccess: 'ሁሉም መረጃዎች በተሳካ ሁኔታ ተመሳስለዋል',
       
       // ዋና ዳሰሳ (Navigation)
@@ -54,7 +54,7 @@ const I18N = {
 
       // ሽያጭ / POS
       posTitle: 'የምግብ እና ምርቶች ሽያጭ (POS)',
-      searchProduct: 'ምግብ ፈልግ...',
+      searchProduct: 'ምግብ ይፈልጉ...',
       cart: 'የሽያጭ ቅርጫት',
       emptyCart: 'ምንም የተመረጠ ምግብ የለም',
       subtotal: 'ንዑስ ድምር',
@@ -65,17 +65,17 @@ const I18N = {
       payTelebirr: 'ቴሌብር (Telebirr)',
       payCbe: 'ንግድ ባንክ (CBE)',
       payMixed: 'ድብልቅ ክፍያ (Mixed)',
-      confirmSale: 'ሽያጩን አረጋግጥ',
+      confirmSale: 'ሽያጩን ያረጋግጡ',
       selectCustomer: 'ደንበኛ ይምረጡ',
-      registerNewCustomer: '+ አዲስ ደንበኛ መዝግብ',
+      registerNewCustomer: '+ አዲስ ደንበኛ ይመዝግቡ',
       receipt: 'ደረሰኝ',
       itemsCount: 'የእቃዎች ብዛት',
 
       // እቃ መረከቢያ (Goods Receiving)
       receivingTitle: 'እቃ መረከቢያ (Goods Receiving)',
-      receiveNewGoods: '+ አዲስ እቃ ተረከብ',
+      receiveNewGoods: '+ አዲስ እቃ ይረከቡ',
       selectSupplier: 'አቅራቢ ይምረጡ',
-      orRegisterSupplier: 'ወይም አዲስ አቅራቢ መዝግብ',
+      orRegisterSupplier: 'ወይም አዲስ አቅራቢ ይመዝግቡ',
       supplierName: 'የአቅራቢ/ኩባንያ ስም',
       supplierPhone: 'ስልክ ቁጥር',
       supplierAddress: 'አድራሻ',
@@ -85,12 +85,12 @@ const I18N = {
       quantity: 'መጠን',
       unitPrice: 'የአንዱ ዋጋ',
       lineTotal: 'ድምር ዋጋ',
-      addProductRow: '+ ሌላ እቃ ጨምር',
+      addProductRow: '+ ሌላ እቃ ይጨምሩ',
       totalPurchaseAmount: 'ጠቅላላ የግዢ ዋጋ',
       paidAmountImmediately: 'ወዲያውኑ የተከፈለ ገንዘብ',
       unpaidBalanceDebt: 'ያልተከፈለ ዕዳ (ለአቅራቢ የሚገባ)',
       paymentAccount: 'የተከፈለበት አካውንት',
-      saveReceiving: 'እቃውን ተረከብ',
+      saveReceiving: 'እቃውን ይረከቡ',
 
       // የአቅራቢ ሂሳብ ዝርዝር (Supplier Statement & Ledger)
       supplierAccountDetails: 'የአቅራቢ ሂሳብ ዝርዝር እና ታሪክ',
@@ -98,7 +98,7 @@ const I18N = {
       totalPurchasesAmount: 'ጠቅላላ የግዢ መጠን',
       totalPaymentsMade: 'ጠቅላላ የተከፈለው',
       outstandingBalance: 'ያልተከፈለ ቀሪ ዕዳ',
-      makePayment: 'ክፍያ ፈጽም (Make Payment)',
+      makePayment: 'ክፍያ ይፈጽሙ',
       allTransactions: 'ሁሉም ግብይቶች',
       filterPaid: 'ሙሉ የተከፈሉ',
       filterPartial: 'በከፊል የተከፈሉ',
@@ -110,25 +110,25 @@ const I18N = {
 
       // የምግብ ማገናኛ እና ማዘጋጃ (Food Connector & Preparation)
       foodRecipeTitle: 'የምግብ ማገናኛ እና ማዘጋጃ',
-      createNewRecipe: '+ አዲስ ምግብ አገናኝ',
+      createNewRecipe: '+ አዲስ ምግብ ያገናኙ',
       foodKindQuestion: 'ይህ ምግብ ምንድን ነው?',
       foodNameAm: 'የምግብ ስም',
       foodNameEn: 'የምግብ ስም (እንግሊዝኛ - አማራጭ)',
       sellingPrice: 'የመሸጫ ዋጋ',
       recipeIngredients: 'የሚያስፈልጉ ጥሬ ግብዓቶች (ከተመዘገበው ክምችት)',
-      addIngredientRow: '+ ግብዓት ጨምር',
+      addIngredientRow: '+ ግብዓት ይጨምሩ',
       costPerServing: 'የአንድ ሰሃን ማዘጋጃ ወጪ',
       estimatedProfit: 'የሚጠበቅ ትርፍ (በሰሃን)',
       availableServings: 'በክምችት ማዘጋጀት የሚቻል (ሰሃን)',
-      saveRecipeBtn: 'ምግቡን መዝግብ',
+      saveRecipeBtn: 'ምግቡን ይመዝግቡ',
 
       // ክምችት እና ምርቶች (Inventory & Products)
       productsTitle: 'የምርቶች እና ጥሬ ዕቃዎች መዝገብ',
       registerProduct: '+ አዲስ ምርት / ጥሬ ዕቃ',
       stockSaleTab: '🛒 የሽያጭ ምርቶች',
       stockIngredientTab: '🧅 የግብዓት ጥሬ እቃዎች',
-      addSaleProduct: '+ የሽያጭ ምርት ጨምር',
-      addIngredientProduct: '+ ግብዓት ጨምር',
+      addSaleProduct: '+ የሽያጭ ምርት ይጨምሩ',
+      addIngredientProduct: '+ ግብዓት ይጨምሩ',
       productKind: 'የምርት ዓይነት',
       kindSale: 'ይሸጣል (የሽያጭ ምርት)',
       kindIngredient: 'ግብዓት ነው (ጥሬ እቃ)',
@@ -144,7 +144,7 @@ const I18N = {
 
       // ገንዘብ መውጣት (Withdrawals)
       withdrawalsTitle: 'ገንዘብ መውጣት (Withdrawals)',
-      recordWithdrawal: '+ ገንዘብ መውጣት መዝግብ',
+      recordWithdrawal: '+ ገንዘብ መውጣት ይመዝግቡ',
       recipientName: 'ተቀባይ ሰው',
       withdrawalReason: 'ምክንያት',
       withdrawalNote: 'ማስታወሻ፡ ገንዘብ መውጣት (የባለቤት ድርሻ) የስራ ማስኬጃ ወጪ ተደርጎ አይቆጠርም፤ በእጅና በባንክ ያለውን ገንዘብ ብቻ ይቀንሳል።',
@@ -152,21 +152,21 @@ const I18N = {
 
       // የስራ ማስኬጃ ወጪ (Expenses)
       expensesTitle: 'የስራ ማስኬጃ ወጪዎች (Operating Expenses)',
-      recordExpense: '+ ወጪ መዝግብ',
+      recordExpense: '+ ወጪ ይመዝግቡ',
       expenseCategory: 'የወጪ ምድብ',
       description: 'ማብራሪያ',
 
       // አጠቃላይ
-      save: 'መዝግብ',
-      cancel: 'ሰርዝ',
-      close: 'ዝጋ',
-      search: 'ፈልግ...',
+      save: 'ይመዝግቡ',
+      cancel: 'ይቅር',
+      close: 'ይዝጉ',
+      search: 'ይፈልጉ...',
       actions: 'እርምጃዎች',
       date: 'ቀን',
       time: 'ሰዓት',
       status: 'ሁኔታ',
-      loginBtn: 'ግባ (Login)',
-      logout: 'ውጣ'
+      loginBtn: 'ይግቡ',
+      logout: 'ይውጡ'
     },
 
     en: {

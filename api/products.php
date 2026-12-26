@@ -269,14 +269,14 @@ if ($action === 'delete') {
     $stmtRcp = $pdo->prepare("SELECT COUNT(*) FROM recipes WHERE parent_product_id = :id OR ingredient_product_id = :id");
     $stmtRcp->execute([':id' => $id]);
     if ((int)$stmtRcp->fetchColumn() > 0) {
-        send_error('ይህ ምርት በምግብ ሬሲፒ ውስጥ ጥቅም ላይ ስለዋለ መሰረዝ አይቻልም');
+        send_error('ይህ ምርት በምግብ ዝግጅት ውስጥ ጥቅም ላይ ስለዋለ መሰረዝ አይቻልም');
     }
 
     $stmtDel = $pdo->prepare("UPDATE products SET is_active = 0, updated_at = NOW() WHERE id = :id");
     $stmtDel->execute([':id' => $id]);
 
     log_audit($user['id'], 'PRODUCT_DELETE', 'products', (string)$id, $prod, null);
-    send_success('ምርቱ ተሰርዟል');
+    send_success('ምርቱን ሰርዘዋል');
 }
 
 
