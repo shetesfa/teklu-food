@@ -665,8 +665,9 @@ select.form-control {
 }
 
 .btn-qty {
-  width: 28px;
+  min-width: 42px;
   height: 28px;
+  padding: 0 4px;
   border-radius: var(--radius-xs);
   border: 1px solid var(--border-color);
   background: var(--bg-subtle);
@@ -1012,6 +1013,8 @@ select.form-control {
 .hist-top { display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
 .hist-amt { font-weight:800; color:var(--primary-dark, #047857); white-space:nowrap; }
 .hist-items { font-size:.8rem; color:var(--text-secondary); margin:4px 0 6px; line-height:1.45; }
+.hist-items-big { font-size:1rem; font-weight:800; line-height:1.4; }
+.hist-receipt-no { font-size:.68rem; color:var(--text-muted); }
 .hist-meta { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; font-size:.75rem; color:var(--text-muted); }
 #hist-extra { margin-bottom:10px; }
 

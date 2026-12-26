@@ -705,12 +705,14 @@ function changeCartQty(productId, delta) {
   const idx = globalCart.findIndex((it) => it.product.id === productId);
   if (idx < 0) return;
 
-  globalCart[idx].quantity += delta;
+  globalCart[idx].quantity = Math.round((globalCart[idx].quantity + delta) * 100) / 100;
   if (globalCart[idx].quantity <= 0) {
     globalCart.splice(idx, 1);
   }
   renderCart();
 }
+
+function fmtQty(q) { const n = Math.round((parseFloat(q) || 0) * 100) / 100; return Number.isInteger(n) ? String(n) : String(n); }
 
 function clearCart() {
   globalCart = [];
@@ -722,7 +724,7 @@ function clearCart() {
 function renderCart() {
   const list = document.getElementById('cart-items-list');
   const countEl = document.getElementById('cart-items-count');
-  countEl.textContent = globalCart.reduce((sum, it) => sum + it.quantity, 0);
+  countEl.textContent = fmtQty(globalCart.reduce((sum, it) => sum + it.quantity, 0));
 
   if (globalCart.length === 0) {
     list.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:16px; font-size:0.85rem;" data-i18n="emptyCart">ምንም የተመረጠ ዕቃ የለም</p>`;
@@ -737,12 +739,12 @@ function renderCart() {
       <div class="cart-item">
         <div class="cart-item-name">
           <div>${escapeHtml(it.product.name_am)}</div>
-          <div style="font-size:0.75rem; color:var(--text-muted);">${formatMoney(it.product.selling_price)} × ${it.quantity}</div>
+          <div style="font-size:0.75rem; color:var(--text-muted);">${formatMoney(it.product.selling_price)} × ${fmtQty(it.quantity)}</div>
         </div>
         <div class="cart-qty-ctrl">
-          <button class="btn-qty" onclick="changeCartQty(${it.product.id}, -1)">-</button>
-          <span style="font-weight:700; min-width:20px; text-align:center;">${it.quantity}</span>
-          <button class="btn-qty" onclick="changeCartQty(${it.product.id}, 1)">+</button>
+          <button class="btn-qty" onclick="changeCartQty(${it.product.id}, -0.5)" title="ግማሽ ቀንስ">−0.5</button>
+          <span style="font-weight:700; min-width:28px; text-align:center;">${fmtQty(it.quantity)}</span>
+          <button class="btn-qty" onclick="changeCartQty(${it.product.id}, 0.5)" title="ግማሽ ጨምር">+0.5</button>
         </div>
         <div style="font-weight:800; font-size:0.9rem; min-width:65px; text-align:right;">
           ${formatMoney(lineTotal)}
@@ -780,7 +782,7 @@ function showPosStatus(msg, isError = false) {
 }
 
 // አጭር በገጽ ላይ መልእክት (toast) — alert() ሳይጠቀም፤ ለሁሉም ገጽ ይሰራል
-function showToast(msg, isError = false) {
+function showToast(msg, isError = false, durationMs = 3500) {
   let el = document.getElementById('app-toast');
   if (!el) {
     el = document.createElement('div');
@@ -792,7 +794,7 @@ function showToast(msg, isError = false) {
   el.style.background = isError ? '#b91c1c' : '#059669';
   el.style.display = 'block';
   clearTimeout(el._t);
-  el._t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+  el._t = setTimeout(() => { el.style.display = 'none'; }, durationMs);
 }
 
 // ምርት መሰረዝ (ሁለት ጊዜ መጫን — የመጀመሪያው ማረጋገጫ ነው) — Admin ብቻ
@@ -930,8 +932,7 @@ async function submitSale() {
     });
 
     if (res.success) {
-      alert('ሽያጩን በተሳካ ሁኔታ መዝግበዋል!');
-      showReceipt(res.data, globalCart);
+      showSaleSuccess();
       clearCart();
       loadInitialData(); // ክምችቶችን ማደስ
       loadDashboard('today');
@@ -943,7 +944,7 @@ async function submitSale() {
         // No blocking alert(): a stuck alert parks the main thread
         // (and headless/automation flows); show the message in-page.
         showPosStatus('ኢንተርኔት የለም፤ ሽያጩ ከመስመር ውጭ በተሳካ ሁኔታ ተመዝግቧል! ክምችት ቀንሷል። ኢንተርኔት ሲመጣ በራስ-ሰር ይመሳሰላል።');
-        showReceipt(offlineSale, globalCart);
+        showSaleSuccess();
         clearCart();
         loadInitialData(); // በአካባቢው የተቀነሰውን ክምችት ማደስ
         loadDashboard('today'); // ዳሽቦርዱን ማደስ
@@ -1009,7 +1010,7 @@ async function executePrepaidSaleWithPin(pin) {
         body: JSON.stringify(payload)
       });
       if (res && res.success) {
-        showReceipt(res.data, globalCart);
+        showSaleSuccess();
         clearCart();
         showPosStatus(`ክፍያው ተፈጽሟል! ቀሪ ሂሳብ: ${Number(res.data.card_balance_after).toFixed(2)} ETB`, false);
         syncPrepaidCardsCache();
@@ -1033,7 +1034,7 @@ async function executePrepaidSaleWithPin(pin) {
     const offlineSale = await DB.applyOfflinePrepaidSale(payload, [], card.id);
     API.updateStatusBadge();
     showPosStatus(`ኢንተርኔት የለም፤ በቅድመ-ክፍያ ካርድ ተከፍሏል (ቀሪ: ${offlineSale.card_balance_after.toFixed(2)} ETB)። ኢንተርኔት ሲመጣ ይመሳሰላል።`, false);
-    showReceipt(offlineSale, globalCart);
+    showSaleSuccess();
     clearCart();
     loadInitialData();
     loadDashboard('today');
@@ -1044,6 +1045,10 @@ async function executePrepaidSaleWithPin(pin) {
     _activeSubmitLocks.delete('sale');
   }
 }
+
+// ሽያጭ ሲጠናቀቅ ደረሰኝ አይከፈትም — የአንድ ሰከንድ ማረጋገጫ ብቻ ይታያል፣ ራሱ ይጠፋል።
+// ደረሰኝ የሚያስፈልገው ደንበኛ ካለ ከታሪክ ገጽ (History) ይሰጣል።
+function showSaleSuccess() { showToast('✅ ሽያጩ ተፈጽሟል', false, 1000); }
 
 function showReceipt(saleData, cartItems) {
   const box = document.getElementById('receipt-content-box');
@@ -3921,7 +3926,7 @@ async function confirmSplitPay() {
     const res = await API.request('sales.php?action=create', { method: 'POST', body: JSON.stringify(payload) });
     if (res && res.success) {
       closeSplitPay();
-      showReceipt(res.data, globalCart);
+      showSaleSuccess();
       clearCart();
       showPosStatus('የተከፋፈለው ክፍያ በተሳካ ሁኔታ ተፈጽሟል!', false);
       if (typeof syncPrepaidCardsCache === 'function') syncPrepaidCardsCache();

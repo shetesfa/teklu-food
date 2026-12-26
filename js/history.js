@@ -283,10 +283,10 @@ function renderHistoryList() {
     if (HIST.tab === 'sales') {
       const bad = r.status !== 'completed';
       h += `<div class="hist-row ${bad ? 'is-bad' : ''}" ${r.is_offline ? 'style="border-left:4px solid #f59e0b; background:#fffbeb;"' : ''}>
-        <div class="hist-top"><strong>#${histEsc(r.receipt_number)} ${r.is_offline ? '<span class="badge-tag partial">📡 ያልተላከ</span>' : ''}</strong>
+        <div class="hist-top"><strong class="hist-items-big">${histItemsText(r.items) || '-'}</strong>
           <span class="hist-amt">${formatMoney(r.grand_total)}</span></div>
-        <div class="hist-items">${histItemsText(r.items) || '-'}</div>
         <div class="hist-meta"><span>${histDate(r.sale_date)}</span>
+          <span class="hist-receipt-no">#${histEsc(r.receipt_number)}</span>${r.is_offline ? '<span class="badge-tag partial">📡 ያልተላከ</span>' : ''}
           <span class="badge-tag neutral">${histEsc(HIST_METHOD[r.payment_method] || r.payment_method || 'ጥሬ ገንዘብ')}</span>
           ${bad ? `<span class="badge-tag credit">${r.status === 'cancelled' ? 'ተሰርዟል' : 'ተመልሷል'}</span>` : ''}
           ${r.discount > 0 ? `<span class="badge-tag partial">ቅናሽ ${formatMoney(r.discount)}</span>` : ''}
