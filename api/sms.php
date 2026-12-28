@@ -41,12 +41,12 @@ if ($action === 'list') {
     $status = $_GET['status'] ?? '';
     $where = '';
     $params = [];
-    if (in_array($status, ['preview', 'pending', 'sent', 'failed', 'skipped'], true)) {
+    if (in_array($status, ['preview', 'pending', 'sending', 'sent', 'failed', 'skipped'], true)) {
         $where = 'WHERE o.status = :s';
         $params[':s'] = $status;
     }
     $st = $pdo->prepare("
-        SELECT o.id, o.status, o.message, o.parts, o.phone, o.last_error, o.created_at, o.sent_at,
+        SELECT o.id, o.status, o.message, o.parts, o.phone, o.attempts, o.next_attempt_at, o.last_error, o.created_at, o.sent_at,
                ct.name AS customer_name
         FROM sms_outbox o LEFT JOIN contacts ct ON ct.id = o.customer_id
         $where ORDER BY o.id DESC LIMIT 100");

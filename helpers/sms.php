@@ -5,8 +5,11 @@
  * ንድፍ: የገንዘብ ኮዱን (ሽያጭ፣ ካርድ ክፍያ፣ ብር መሙላት) አይነካም። ከ card_transactions
  * ሠንጠረዥ በማንበብ መልዕክት ያዘጋጃል። ስለዚህ መልዕክት ሽያጭን ሊያቋርጥ አይችልም።
  *
- * SMS_PROVIDER (env): 'off' (ነባሪ) = መልዕክት አይላክም፤ "ቅድመ-እይታ" ብቻ ይቀመጣል።
- * የኤፒአይ አቅራቢ በኋላ በ sms_send_via_provider() ውስጥ ይጨመራል።
+ * መርህ (ባለቤቱ ውሳኔ): መልዕክቱ ትክክል እና ሙሉ መሆን አለበት — ዕቃዎች አይቆረጡም።
+ * ከ70 ፊደል ቢበልጥ 2 ክፍል (parts) ይሆናል፤ parts ብዛት በትክክል ይቆጠራል።
+ *
+ * SMS_PROVIDER (env ወይም config/local.php): 'off' (ነባሪ) = መልዕክት አይላክም፤
+ * "ቅድመ-እይታ" ብቻ ይቀመጣል። አቅራቢ በኋላ በ sms_send_via_provider() ይጨመራል።
  */
 
 declare(strict_types=1);
@@ -14,9 +17,17 @@ declare(strict_types=1);
 const SMS_SHOP_NAME = 'ተክሉ ምግብ ቤት';
 const SMS_MAX_ATTEMPTS = 5;
 const SMS_SETTLE_SECONDS = 15;
+/** የማስቀመጫ ጊዜ (retention): preview/skipped 90 ቀን፣ sent 180 ቀን። pending/failed አይጠፉም። */
+const SMS_RETENTION_PREVIEW_DAYS = 90;
+const SMS_RETENTION_SENT_DAYS = 180;
 
 function sms_provider_name(): string {
-    $p = strtolower(trim((string)(getenv('SMS_PROVIDER') ?: 'off')));
+    $p = getenv('SMS_PROVIDER');
+    if ($p === false || trim((string)$p) === '') {
+        // Plesk shared hosting: config/local.php ውስጥ 'SMS_PROVIDER' => 'off'
+        $p = function_exists('tf_local_cfg') ? tf_local_cfg('SMS_PROVIDER') : null;
+    }
+    $p = strtolower(trim((string)($p ?: 'off')));
     return $p === '' ? 'off' : $p;
 }
 
@@ -26,7 +37,7 @@ function sms_provider_available(): bool {
 }
 
 function sms_supported_providers(): array {
-    return []; // በኋላ: ['smshub'] ወይም ['afromessage']
+    return []; // በኋላ: ['smsethiopia'] ወይም ['afromessage']
 }
 
 function sms_tables_ready(PDO $pdo): bool {
@@ -43,11 +54,17 @@ function sms_tables_ready(PDO $pdo): bool {
     return $ready;
 }
 
-/** ስልክ ቁጥርን ወደ +2519XXXXXXXX (ወይም +2517…) ቅርጽ ይቀይራል፤ ትክክል ካልሆነ null። */
+/**
+ * ስልክ ቁጥርን ወደ +2519XXXXXXXX (ወይም +2517… Safaricom) ቅርጽ ይቀይራል፤
+ * ትክክል ካልሆነ null። የሚቀበላቸው: 09…፣ 9…፣ +2519…፣ 2519…፣ +25109…፣
+ * 07…፣ 7…፣ +2517…፣ 2517…፣ +25107…፣ 00251… (ቦታ/ሰረዝ ቢኖርም)።
+ */
 function sms_normalize_phone(?string $raw): ?string {
     $d = preg_replace('/\D+/', '', (string)$raw);
     if ($d === null || $d === '') return null;
-    if (strlen($d) === 12 && str_starts_with($d, '251')) $d = substr($d, 3);
+    if (str_starts_with($d, '00251')) $d = substr($d, 2);          // 00251… → 251…
+    if (strlen($d) === 13 && str_starts_with($d, '2510')) $d = substr($d, 4); // +25109… → 9…
+    elseif (strlen($d) === 12 && str_starts_with($d, '251')) $d = substr($d, 3);
     elseif (strlen($d) === 10 && $d[0] === '0') $d = substr($d, 1);
     if (strlen($d) !== 9 || !in_array($d[0], ['9', '7'], true)) return null;
     return '+251' . $d;
@@ -62,18 +79,29 @@ function sms_qty(float $q): string {
     return $s === '' ? '0' : $s;
 }
 
-/** ክፍሎች ብዛት: ላቲን/ASCII ብቻ 160፣ አማርኛ (Unicode) 70 (ከተከፋፈለ 67)። */
+/** ክፍሎች ብዛት: ላቲን/ASCII ብቻ 160 (ከተከፋፈለ 153)፣ አማርኛ (Unicode) 70 (ከተከፋፈለ 67)። */
 function sms_parts(string $msg): int {
     $len = mb_strlen($msg, 'UTF-8');
+    if ($len === 0) return 0;
     if (preg_match('/^[\x00-\x7F]*$/', $msg)) {
         return $len <= 160 ? 1 : (int)ceil($len / 153);
     }
     return $len <= 70 ? 1 : (int)ceil($len / 67);
 }
 
+/** አንድ ዕቃ: ብዛት 1 ከሆነ ስሙ ብቻ፣ ከ1 በታች ከሆነ «እንጀራ 0.5»፣ በላይ ከሆነ «ፍርፍር×2»። */
+function sms_item_label(array $it): string {
+    $name = trim((string)$it['name']);
+    $q = (float)$it['qty'];
+    if (abs($q - 1.0) < 0.0005) return $name;
+    if ($q < 1.0) return $name . ' ' . sms_qty($q);
+    return $name . '×' . sms_qty($q);
+}
+
 /**
  * የአንድ ካርድ እንቅስቃሴ መልዕክት ጽሑፍ። null = መልዕክት አያስፈልግም።
- * ምንም ጊዜ የካርድ ቁጥር፣ PIN ወይም QR አይገባም።
+ * ዕቃዎች ሁሉም ይጻፋሉ (አይቆረጡም)። ምንም ጊዜ የካርድ ቁጥር፣ PIN ወይም QR አይገባም።
+ * ምሳሌ: «ተክሉ ምግብ ቤት፦ ፍርፍር×2፣ ቡና፣ እንጀራ 0.5 = 285 ብር ተከፍሏል። ቀሪ 1,050 ብር።»
  *
  * @param array $tx   card_transactions ረድፍ
  * @param array $ctx  ['items' => [[name, qty], ...], 'sale_total' => float|null, 'other_name' => string|null]
@@ -82,38 +110,40 @@ function sms_build_message(array $tx, array $ctx = []): ?string {
     $type = (string)$tx['tx_type'];
     $amt = (float)$tx['amount'];
     $after = sms_money((float)$tx['balance_after']);
+    $before = isset($tx['balance_before']) && $tx['balance_before'] !== null
+        ? 'ቀድሞ ' . sms_money((float)$tx['balance_before']) . '፣ ' : '';
     $p = SMS_SHOP_NAME . '፦ ';
 
     if ($type === 'purchase') {
         $items = $ctx['items'] ?? [];
-        $parts = [];
-        foreach (array_slice($items, 0, 3) as $it) {
-            $parts[] = $it['name'] . '×' . sms_qty((float)$it['qty']);
-        }
-        $list = implode('፣ ', $parts);
-        if (count($items) > 3) $list .= ' እና ሌሎች';
+        $list = implode('፣ ', array_map('sms_item_label', $items));
         $saleTotal = $ctx['sale_total'] ?? null;
         $isShare = $saleTotal !== null && ((float)$saleTotal - $amt) > 0.009;
         $head = $list !== '' ? $list : 'ግዢ';
         if ($isShare) {
-            return $p . $head . ' (ጠቅላላ ' . sms_money((float)$saleTotal) . ' ብር)። ድርሻዎ ' . sms_money($amt)
-                . ' ብር ከካርድዎ ተቆርጧል። ቀሪ ' . $after . ' ብር።';
+            return $p . $head . ' (ጠቅላላ ' . sms_money((float)$saleTotal) . ' ብር)። ድርሻዎ '
+                . sms_money($amt) . ' ብር ተከፍሏል። ቀሪ ' . $after . ' ብር።';
         }
-        return $p . $head . ' = ' . sms_money($amt) . ' ብር ከካርድዎ ተቆርጧል። ቀሪ ' . $after . ' ብር።';
+        return $p . $head . ' = ' . sms_money($amt) . ' ብር ተከፍሏል። ቀሪ ' . $after . ' ብር።';
     }
     if ($type === 'topup') {
-        return $p . sms_money($amt) . ' ብር ወደ ካርድዎ ገብቷል። ቀሪ ' . $after . ' ብር።';
+        return $p . sms_money($amt) . ' ብር ወደ ካርድዎ ገብቷል። ' . $before . 'ቀሪ ' . $after . ' ብር።';
     }
     if ($type === 'refund') {
-        return $p . sms_money($amt) . ' ብር ወደ ካርድዎ ተመልሷል። ቀሪ ' . $after . ' ብር።';
+        $items = $ctx['items'] ?? [];
+        $list = implode('፣ ', array_map('sms_item_label', $items));
+        $head = $list !== '' ? $list . ' = ' : '';
+        return $p . $head . sms_money($amt) . ' ብር ወደ ካርድዎ ተመልሷል። ' . $before . 'ቀሪ ' . $after . ' ብር።';
     }
     if ($type === 'transfer_out') {
         $n = trim((string)($ctx['other_name'] ?? ''));
-        return $p . sms_money($amt) . ' ብር ' . ($n !== '' ? 'ወደ ' . $n . ' ' : '') . 'ከካርድዎ ተልኳል። ቀሪ ' . $after . ' ብር።';
+        return $p . sms_money($amt) . ' ብር ' . ($n !== '' ? 'ወደ ' . $n . ' ' : '')
+            . 'ከካርድዎ ተልኳል። ' . $before . 'ቀሪ ' . $after . ' ብር።';
     }
     if ($type === 'transfer_in') {
         $n = trim((string)($ctx['other_name'] ?? ''));
-        return $p . sms_money($amt) . ' ብር ' . ($n !== '' ? 'ከ' . $n . ' ' : '') . 'ተቀብለዋል። ቀሪ ' . $after . ' ብር።';
+        return $p . sms_money($amt) . ' ብር ' . ($n !== '' ? 'ከ' . $n . ' ' : '')
+            . 'ተቀብለዋል። ' . $before . 'ቀሪ ' . $after . ' ብር።';
     }
     return null; // adjustment እና ሌሎች: መልዕክት አይላክም
 }
@@ -130,54 +160,116 @@ function sms_set_state(PDO $pdo, string $k, string $v): void {
         ->execute([':k' => $k, ':v' => $v]);
 }
 
-/** አዳዲስ የካርድ እንቅስቃሴዎችን ወደ sms_outbox ያዘጋጃል። የተዘጋጁ ብዛት ይመልሳል። */
+/** የድሮ መልዕክቶችን ያጠፋል (ስልክ+ቀሪ ብር ለዘላለም አይቀመጥም)። pending/failed/sending አይነኩም። */
+function sms_purge_old(PDO $pdo): int {
+    $n = 0;
+    $n += $pdo->exec("DELETE FROM sms_outbox
+        WHERE status IN ('preview','skipped')
+          AND created_at < (NOW() - INTERVAL " . SMS_RETENTION_PREVIEW_DAYS . " DAY)");
+    $n += $pdo->exec("DELETE FROM sms_outbox
+        WHERE status = 'sent'
+          AND COALESCE(sent_at, created_at) < (NOW() - INTERVAL " . SMS_RETENTION_SENT_DAYS . " DAY)");
+    return (int)$n;
+}
+
+/**
+ * አዳዲስ የካርድ እንቅስቃሴዎችን ወደ sms_outbox ያዘጋጃል። የተዘጋጁ ብዛት ይመልሳል።
+ *
+ * መጥፋት እንዳይኖር: watermark ብቻ አይደለም — ከ floor በላይ ያሉ፣ ገና outbox
+ * የሌላቸው እንቅስቃሴዎች ሁሉ (anti-join) ይፈለጋሉ። ስለዚህ ዘግይቶ commit የሆነ
+ * ወይም created_at NULL የሆነ እንቅስቃሴም አይጠፋም። ድግግሞሽ በ UNIQUE(card_tx_id)
+ * + INSERT IGNORE ይከላከላል። አንድ መጥፎ ረድፍ (poison) ሌሎቹን አያቆምም።
+ */
 function sms_generate(PDO $pdo, int $limit = 100): int {
     if (!sms_tables_ready($pdo)) return 0;
-    $got = (int)$pdo->query("SELECT GET_LOCK('tf_sms_generate', 0)")->fetchColumn();
+    try {
+        $got = (int)$pdo->query("SELECT GET_LOCK('tf_sms_generate', 0)")->fetchColumn();
+    } catch (Throwable $e) {
+        error_log('sms_generate lock: ' . $e->getMessage());
+        return 0;
+    }
     if ($got !== 1) return 0;
     $made = 0;
     try {
-        $last = (int)(sms_get_state($pdo, 'last_card_tx_id') ?? '0');
-        // የቅርብ ጊዜ (<15 ሰከንድ) እንቅስቃሴዎች ገና commit ላይደርሱ ስለሚችሉ ይጠበቃሉ።
+        // floor ከሌለ (የድሮ migration): ከአሁኑ watermark ጀምሮ ብቻ — የድሮ backlog የለም።
+        $floor = sms_get_state($pdo, 'floor_card_tx_id');
+        if ($floor === null) {
+            $floor = sms_get_state($pdo, 'last_card_tx_id') ?? '0';
+            sms_set_state($pdo, 'floor_card_tx_id', $floor);
+        }
+        // በቀን አንድ ጊዜ የድሮ መልዕክቶችን ማጽዳት
+        $today = date('Y-m-d');
+        if (sms_get_state($pdo, 'last_purge_date') !== $today) {
+            try { sms_purge_old($pdo); } catch (Throwable $e) { error_log('sms purge: ' . $e->getMessage()); }
+            sms_set_state($pdo, 'last_purge_date', $today);
+        }
         $st = $pdo->prepare("
             SELECT t.*, ct.phone AS customer_phone
             FROM card_transactions t
             LEFT JOIN contacts ct ON ct.id = t.customer_id
-            WHERE t.id > :last AND t.created_at <= (NOW() - INTERVAL " . SMS_SETTLE_SECONDS . " SECOND)
+            LEFT JOIN sms_outbox o ON o.card_tx_id = t.id
+            WHERE t.id > :floor AND o.id IS NULL
+              AND (t.created_at IS NULL OR t.created_at <= (NOW() - INTERVAL " . SMS_SETTLE_SECONDS . " SECOND))
             ORDER BY t.id ASC LIMIT " . (int)$limit);
-        $st->execute([':last' => $last]);
+        $st->execute([':floor' => (int)$floor]);
         $provider = sms_provider_name();
         $live = $provider !== 'off' && sms_provider_available();
+        $maxId = (int)(sms_get_state($pdo, 'last_card_tx_id') ?? '0');
         foreach ($st->fetchAll() as $tx) {
-            $ctx = sms_context_for_tx($pdo, $tx);
-            $msg = sms_build_message($tx, $ctx);
-            $phone = sms_normalize_phone($tx['customer_phone'] ?? null);
-            $status = 'skipped';
-            $err = null;
-            if ($msg === null) {
-                $err = 'የዚህ እንቅስቃሴ መልዕክት አያስፈልግም';
-                $msg = '';
-            } elseif ($phone === null) {
-                $err = 'ስልክ ቁጥር የለም ወይም ትክክል አይደለም';
-            } else {
-                $status = $live ? 'pending' : 'preview';
+            $txId = (int)$tx['id'];
+            try {
+                $ctx = sms_context_for_tx($pdo, $tx);
+                $msg = sms_build_message($tx, $ctx);
+                $phone = sms_normalize_phone($tx['customer_phone'] ?? null);
+                $status = 'skipped';
+                $err = null;
+                if ($msg === null) {
+                    $err = 'የዚህ እንቅስቃሴ መልዕክት አያስፈልግም';
+                    $msg = '';
+                    $phone = null; // መልዕክት ለሌለው ረድፍ ስልክ አይቀመጥም
+                } elseif ($phone === null) {
+                    $err = 'ስልክ ቁጥር የለም ወይም ትክክል አይደለም';
+                } else {
+                    $status = $live ? 'pending' : 'preview';
+                }
+                sms_insert_outbox($pdo, $tx, $phone, $msg, $status, $provider, $err);
+                $made++;
+            } catch (Throwable $e) {
+                // Poison row: ሌሎቹ እንዳይቆሙ skipped ሆኖ ይመዘገባል፣ ስህተቱ ይጻፋል።
+                error_log('sms_generate tx ' . $txId . ': ' . $e->getMessage());
+                try {
+                    sms_insert_outbox($pdo, $tx, null, '', 'skipped', $provider,
+                        'ስህተት: ' . mb_substr($e->getMessage(), 0, 200));
+                    $made++;
+                } catch (Throwable $e2) {
+                    // ይህም ካልተሳካ ረድፉ በሚቀጥለው tick እንደገና ይሞከራል (anti-join)።
+                    error_log('sms_generate tx ' . $txId . ' skipped-insert: ' . $e2->getMessage());
+                    continue;
+                }
             }
-            $pdo->prepare("
-                INSERT IGNORE INTO sms_outbox
-                  (card_tx_id, customer_id, phone, message, parts, status, provider, last_error, created_at)
-                VALUES (:tx, :cid, :ph, :msg, :parts, :st, :prov, :err, NOW())
-            ")->execute([
-                ':tx' => (int)$tx['id'], ':cid' => $tx['customer_id'] !== null ? (int)$tx['customer_id'] : null,
-                ':ph' => $phone, ':msg' => $msg, ':parts' => $msg === '' ? 0 : sms_parts($msg),
-                ':st' => $status, ':prov' => $provider, ':err' => $err,
-            ]);
-            sms_set_state($pdo, 'last_card_tx_id', (string)(int)$tx['id']);
-            $made++;
+            if ($txId > $maxId) $maxId = $txId;
         }
+        sms_set_state($pdo, 'last_card_tx_id', (string)$maxId);
+    } catch (Throwable $e) {
+        error_log('sms_generate: ' . $e->getMessage());
     } finally {
-        $pdo->query("SELECT RELEASE_LOCK('tf_sms_generate')")->fetchColumn();
+        try { $pdo->query("SELECT RELEASE_LOCK('tf_sms_generate')")->fetchColumn(); } catch (Throwable $e) {}
     }
     return $made;
+}
+
+function sms_insert_outbox(PDO $pdo, array $tx, ?string $phone, string $msg, string $status, string $provider, ?string $err): void {
+    $pdo->prepare("
+        INSERT IGNORE INTO sms_outbox
+          (card_tx_id, customer_id, phone, message, parts, status, provider, idempotency_key, last_error, created_at)
+        VALUES (:tx, :cid, :ph, :msg, :parts, :st, :prov, :idem, :err, NOW())
+    ")->execute([
+        ':tx' => (int)$tx['id'],
+        ':cid' => isset($tx['customer_id']) && $tx['customer_id'] !== null ? (int)$tx['customer_id'] : null,
+        ':ph' => $phone, ':msg' => $msg, ':parts' => sms_parts($msg),
+        ':st' => $status, ':prov' => $provider,
+        ':idem' => 'tf-sms-' . (int)$tx['id'], ':err' => $err,
+    ]);
 }
 
 function sms_context_for_tx(PDO $pdo, array $tx): array {
@@ -206,35 +298,82 @@ function sms_context_for_tx(PDO $pdo, array $tx): array {
     return $ctx;
 }
 
-/** በአቅራቢው መላክ። ['ok'=>bool,'id'=>?string,'error'=>?string]። አቅራቢ ሲጨመር እዚህ ይሞላል። */
+/** በሚቀጥለው ሙከራ ድረስ መጠበቅ (backoff): 1 ደቂቃ፣ 5፣ 15፣ 60፣ 360 ደቂቃ። */
+function sms_backoff_seconds(int $attempt): int {
+    $steps = [60, 300, 900, 3600, 21600];
+    return $steps[min(max($attempt, 1), count($steps)) - 1];
+}
+
+/**
+ * በአቅራቢው መላክ። ['ok'=>bool,'id'=>?string,'error'=>?string]።
+ * $row ውስጥ idempotency_key አለ — አቅራቢው timeout ቢሆንም ድግግሞሽ እንዳይላክ
+ * ተመሳሳይ ቁልፍ ለእያንዳንዱ ሙከራ መላክ አለበት። አቅራቢ ሲጨመር እዚህ ይሞላል።
+ */
 function sms_send_via_provider(array $row): array {
     return ['ok' => false, 'error' => 'አቅራቢ አልተገናኘም'];
 }
 
-/** የ pending መልዕክቶችን ይልካል (አቅራቢ ሲኖር ብቻ)። የተላኩ ብዛት ይመልሳል። */
+/**
+ * የ pending መልዕክቶችን ይልካል (አቅራቢ ሲኖር ብቻ)። የተላኩ ብዛት ይመልሳል።
+ * እያንዳንዱ ረድፍ ከመላኩ በፊት claim ይሆናል (pending → sending) ስለዚህ ሁለት
+ * tick በአንድ ጊዜ ቢሮጡም አንድ መልዕክት ሁለት ጊዜ አይላክም። ወድቆ የቀረ
+ * 'sending' (10 ደቂቃ በላይ) ወደ pending ይመለሳል — idempotency_key ድግግሞሽን ይከላከላል።
+ */
 function sms_dispatch(PDO $pdo, int $limit = 20): int {
     if (!sms_tables_ready($pdo) || !sms_provider_available()) return 0;
-    $got = (int)$pdo->query("SELECT GET_LOCK('tf_sms_dispatch', 0)")->fetchColumn();
+    try {
+        $got = (int)$pdo->query("SELECT GET_LOCK('tf_sms_dispatch', 0)")->fetchColumn();
+    } catch (Throwable $e) {
+        error_log('sms_dispatch lock: ' . $e->getMessage());
+        return 0;
+    }
     if ($got !== 1) return 0;
     $sent = 0;
     try {
-        $st = $pdo->prepare("SELECT * FROM sms_outbox WHERE status = 'pending' AND attempts < :m ORDER BY id LIMIT " . (int)$limit);
+        $pdo->exec("UPDATE sms_outbox SET status='pending'
+            WHERE status='sending' AND next_attempt_at IS NOT NULL
+              AND next_attempt_at < (NOW() - INTERVAL 10 MINUTE)");
+        $st = $pdo->prepare("SELECT * FROM sms_outbox
+            WHERE status = 'pending' AND attempts < :m
+              AND (next_attempt_at IS NULL OR next_attempt_at <= NOW())
+            ORDER BY id LIMIT " . (int)$limit);
         $st->execute([':m' => SMS_MAX_ATTEMPTS]);
         foreach ($st->fetchAll() as $row) {
-            $res = sms_send_via_provider($row);
+            // Claim: አንድ tick ብቻ እንዲልከው
+            $claim = $pdo->prepare("UPDATE sms_outbox
+                SET status='sending', attempts=attempts+1, next_attempt_at=NOW()
+                WHERE id=:id AND status='pending'");
+            $claim->execute([':id' => $row['id']]);
+            if ($claim->rowCount() !== 1) continue;
+            $row['attempts'] = (int)$row['attempts'] + 1;
+            if (empty($row['idempotency_key'])) $row['idempotency_key'] = 'tf-sms-' . (int)$row['card_tx_id'];
+            try {
+                $res = sms_send_via_provider($row);
+            } catch (Throwable $e) {
+                $res = ['ok' => false, 'error' => $e->getMessage()];
+            }
             if (!empty($res['ok'])) {
-                $pdo->prepare("UPDATE sms_outbox SET status='sent', sent_at=NOW(), attempts=attempts+1, provider_msg_id=:m, last_error=NULL WHERE id=:id")
+                $pdo->prepare("UPDATE sms_outbox SET status='sent', sent_at=NOW(), next_attempt_at=NULL, provider_msg_id=:m, last_error=NULL WHERE id=:id AND status='sending'")
                     ->execute([':m' => $res['id'] ?? null, ':id' => $row['id']]);
                 $sent++;
             } else {
-                $att = (int)$row['attempts'] + 1;
-                $pdo->prepare("UPDATE sms_outbox SET attempts=:a, status=:s, last_error=:e WHERE id=:id")
-                    ->execute([':a' => $att, ':s' => $att >= SMS_MAX_ATTEMPTS ? 'failed' : 'pending',
-                               ':e' => mb_substr((string)($res['error'] ?? 'ያልታወቀ ስህተት'), 0, 250), ':id' => $row['id']]);
+                $att = (int)$row['attempts'];
+                $failed = $att >= SMS_MAX_ATTEMPTS;
+                $pdo->prepare("UPDATE sms_outbox SET status=:s,
+                        next_attempt_at = :next, last_error=:e
+                    WHERE id=:id AND status='sending'")
+                    ->execute([
+                        ':s' => $failed ? 'failed' : 'pending',
+                        ':next' => $failed ? null : date('Y-m-d H:i:s', time() + sms_backoff_seconds($att)),
+                        ':e' => mb_substr((string)($res['error'] ?? 'ያልታወቀ ስህተት'), 0, 250),
+                        ':id' => $row['id'],
+                    ]);
             }
         }
+    } catch (Throwable $e) {
+        error_log('sms_dispatch: ' . $e->getMessage());
     } finally {
-        $pdo->query("SELECT RELEASE_LOCK('tf_sms_dispatch')")->fetchColumn();
+        try { $pdo->query("SELECT RELEASE_LOCK('tf_sms_dispatch')")->fetchColumn(); } catch (Throwable $e) {}
     }
     return $sent;
 }
