@@ -154,12 +154,17 @@ if ($action === 'alerts') {
     $onlyUnresolved = ($_GET['unresolved'] ?? '0') === '1';
     $sql = "
         SELECT a.*, c.card_number, c.status AS card_status,
-               ct.name AS customer_name, ct.phone AS customer_phone,
+               COALESCE(NULLIF(TRIM(ct.name), ''), 'ስም የሌለው ካርድ') AS customer_name, ct.phone AS customer_phone,
                tu.full_name AS triggered_by_name,
-               ru.full_name AS resolved_by_name
+               ru.full_name AS resolved_by_name,
+               (SELECT MAX(al.created_at) FROM audit_logs al
+                 WHERE al.action = 'CARD_PIN_RESET'
+                   AND al.entity_type = 'customer_cards'
+                   AND al.entity_id = CAST(a.card_id AS CHAR)
+                   AND al.created_at > a.created_at) AS pin_reset_at
         FROM card_security_alerts a
         JOIN customer_cards c ON a.card_id = c.id
-        JOIN contacts ct ON a.customer_id = ct.id
+        LEFT JOIN contacts ct ON a.customer_id = ct.id
         LEFT JOIN users tu ON a.triggered_by_user_id = tu.id
         LEFT JOIN users ru ON a.resolved_by = ru.id
         " . ($onlyUnresolved ? "WHERE a.is_resolved = 0" : "") . "
@@ -173,6 +178,27 @@ if ($action === 'alerts') {
         'alerts'           => $alerts,
         'unresolved_count' => $unresolvedCount
     ]);
+}
+
+// 5b. ማንቂያ ተመልክቻለሁ (Mark alert reviewed — admin only, record kept)
+if ($action === 'resolve_alert') {
+    require_admin($user);
+    $data = get_request_data();
+    $alertId = (int)($data['alert_id'] ?? 0);
+    if ($alertId <= 0) {
+        send_error('የማንቂያ መለያ አልተገለጸም');
+    }
+    $stmt = $pdo->prepare("
+        UPDATE card_security_alerts
+        SET is_resolved = 1, resolved_by = :uid, resolved_at = NOW(), resolution_notes = 'ተመልክቷል'
+        WHERE id = :id AND is_resolved = 0
+    ");
+    $stmt->execute([':uid' => $user['id'], ':id' => $alertId]);
+    if ($stmt->rowCount() === 0) {
+        send_error('ማንቂያው አልተገኘም ወይም ቀድሞ ተመልክቷል', 404);
+    }
+    log_audit($user['id'], 'CARD_ALERT_REVIEWED', 'card_security_alerts', (string)$alertId, null, null);
+    send_success('ማንቂያው እንደተመለከተ ተመዝግቧል');
 }
 
 // 6. የካርድ ግብይት ታሪክ (Transactions History)
@@ -837,6 +863,13 @@ if ($action === 'reset_pin') {
             ':poh' => $pinData['pin_offline_hash'],
             ':id'  => $cardId
         ]);
+
+        // PIN ከተቀየረ በኋላ ማንቂያው እንዲጠፋ (record ይቀራል)
+        $pdo->prepare("
+            UPDATE card_security_alerts
+            SET is_resolved = 1, resolved_by = :uid, resolved_at = NOW(), resolution_notes = 'PIN ተቀይሯል'
+            WHERE card_id = :cid AND is_resolved = 0
+        ")->execute([':uid' => $user['id'], ':cid' => $cardId]);
 
         $pdo->commit();
         log_audit($user['id'], 'CARD_PIN_RESET', 'customer_cards', (string)$cardId, null, [

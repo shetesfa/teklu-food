@@ -170,7 +170,7 @@ if ($isBlocked) {
         $custLabel = $cust ? ($cust['name'] . (!empty($cust['phone']) ? ' (' . $cust['phone'] . ')' : '')) : ('Customer #' . $card['customer_id']);
 
         $alertUuid = 'alt-' . bin2hex(random_bytes(8));
-        $alertMsg = sprintf('ካርድ %s (%s) 10 ጊዜ የተሳሳተ PIN በመግባቱ በራስ-ሰር ታግዷል!', $card['card_number'], $custLabel);
+        $alertMsg = sprintf('%s — 10 ጊዜ የተሳሳተ PIN ሞክሯል። ካርዱ ታግዷል። እባክዎ ሰራተኛውን ይጠይቁ። (ካርድ: %s)', $custLabel, $card['card_number']);
         $stmtAlert = $pdo->prepare("
             INSERT INTO card_security_alerts (uuid, card_id, customer_id, alert_type, message, triggered_by_user_id, created_at)
             VALUES (:uuid, :card_id, :cust_id, 'pin_lockout', :msg, :uid, NOW())

@@ -404,18 +404,44 @@ function renderPrepaidCardAlerts(alerts) {
     return;
   }
   box.style.display = 'block';
-  list.innerHTML = alerts.map((a) => `
+  list.innerHTML = alerts.map((a) => {
+    const holderName = (a.customer_name || '').trim() || 'ስም የሌለው ካርድ';
+    const isOffline = /offline/i.test(a.message || '');
+    const isBlocked = a.card_status === 'blocked';
+    const explain = isBlocked
+      ? '10 ጊዜ የተሳሳተ PIN ሞክሯል። ካርዱ ታግዷል። እባክዎ ሰራተኛውን ይጠይቁ።'
+      : (isOffline
+        ? 'ከመስመር ውጭ 10 ጊዜ የተሳሳተ PIN እንደገባ መሳሪያው ሪፖርት አድርጓል። ካርዱ አልተዘጋም። እባክዎ ሰራተኛውን ይጠይቁ።'
+        : '10 ጊዜ የተሳሳተ PIN ሞክሯል። ካርዱ አልተዘጋም። እባክዎ ሰራተኛውን ይጠይቁ።');
+    return `
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 0; border-bottom:1px solid #fecaca;">
       <div style="font-size:0.83rem;">
-        <div style="font-weight:800; color:#991b1b;">${escHtml(a.message)}</div>
-        <div style="font-size:0.75rem; color:#7f1d1d;">ቀን: ${escHtml(a.created_at)}</div>
+        <div style="font-size:1rem; font-weight:800; color:#991b1b;">${escHtml(holderName)}</div>
+        <div style="color:#7f1d1d;">${escHtml(explain)}</div>
+        <div style="font-size:0.8rem; font-weight:700; color:${a.pin_reset_at ? '#166534' : '#991b1b'};">${a.pin_reset_at ? '✅ PIN ተቀይሯል (' + escHtml(a.pin_reset_at) + ')' : '⚠️ PIN ገና አልተቀየረም'}</div>
+        <div style="font-size:0.75rem; color:#7f1d1d;">ካርድ: ${escHtml(a.card_number || '')} · ቀን: ${escHtml(a.created_at)}</div>
       </div>
       <div style="display:flex; gap:6px;">
         <button class="btn btn-primary btn-sm" onclick="openUnlockCardModal(${a.card_id}, ${jsArg(a.card_number)})">ይክፈቱ</button>
         <button class="btn btn-secondary btn-sm" onclick="openReplaceCardModal(${a.card_id}, ${jsArg(a.card_number)})">ተተኪ ይስጡ</button>
+        <button class="btn btn-secondary btn-sm" onclick="markAlertReviewed(${a.id})">ተመልክቻለሁ</button>
       </div>
-    </div>
-  `).join('');
+    </div>`;
+  }).join('');
+}
+
+
+async function markAlertReviewed(alertId) {
+  const res = await API.request('cards.php?action=resolve_alert', {
+    method: 'POST',
+    body: JSON.stringify({ alert_id: alertId })
+  });
+  if (!res.success) {
+    alert(res.error || 'ማንቂያውን መዝጋት አልተሳካም');
+    return;
+  }
+  await loadPrepaidCardsPage();
+  refreshCardsAlertBadge();
 }
 
 function renderPrepaidCardsList() {

@@ -387,7 +387,7 @@ try {
                                 ':uuid'    => $alertUuid,
                                 ':card_id' => $cardId,
                                 ':cust_id' => $c['customer_id'],
-                                ':msg'     => 'ካርድ ' . $c['card_number'] . ' (Offline) 10 ጊዜ የተሳሳተ PIN እንደገባ መሳሪያው ሪፖርት አድርጓል — እባክዎ ይገምግሙ (device-reported, not server-verified; card NOT auto-blocked)',
+                                ':msg'     => 'ከመስመር ውጭ 10 ጊዜ የተሳሳተ PIN እንደገባ መሳሪያው ሪፖርት አድርጓል። ካርዱ አልተዘጋም። እባክዎ ሰራተኛውን ይጠይቁ። (ካርድ: ' . $c['card_number'] . ')',
                                 ':uid'     => $user['id']
                             ]);
                         }
