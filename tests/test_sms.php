@@ -31,15 +31,15 @@ t('backoff grows', sms_backoff_seconds(1) === 60 && sms_backoff_seconds(2) === 3
 // --- መልዕክት ቅርጽ: የባለቤቱ ትክክለኛ ምሳሌ ---
 $base = ['amount' => 285, 'balance_before' => 1335, 'balance_after' => 1050, 'notes' => ''];
 $m = sms_build_message($base + ['tx_type' => 'purchase'], ['items' => [['name' => 'ፍርፍር', 'qty' => 2], ['name' => 'ቡና', 'qty' => 1], ['name' => 'እንጀራ', 'qty' => 0.5]], 'sale_total' => 285.0]);
-t('purchase msg exact Tesfa format', $m === 'ተክሉ ምግብ ቤት፦ ፍርፍር×2፣ ቡና፣ እንጀራ 0.5 = 285 ብር ተከፍሏል። ቀሪ 1,050 ብር።', (string)$m);
-t('purchase msg 1 part', $m !== null && sms_parts($m) === 1 && mb_strlen($m) === 61);
+t('purchase msg exact Tesfa format', $m === 'ተክሉ ምግብ ቤት፦ ፍርፍር×2፣ ቡና፣ እንጀራ 0.5 = 285 ብር ተከፍሏል። ቀድሞ 1,335፣ ቀሪ 1,050 ብር።', (string)$m);
+t('purchase msg parts honest (72 chars = 2)', $m !== null && sms_parts($m) === 2 && mb_strlen($m) === 72);
 $m2 = sms_build_message(['tx_type' => 'purchase', 'amount' => 100, 'balance_before' => 500, 'balance_after' => 400, 'notes' => ''], ['items' => [['name' => 'ፍርፍር', 'qty' => 2]], 'sale_total' => 240.0]);
-t('split share msg', $m2 !== null && str_contains($m2, 'ጠቅላላ 240 ብር') && str_contains($m2, 'ድርሻዎ 100 ብር ተከፍሏል') && str_contains($m2, 'ቀሪ 400 ብር'), (string)$m2);
+t('split share msg', $m2 !== null && str_contains($m2, 'ጠቅላላ 240 ብር') && str_contains($m2, 'ድርሻዎ 100 ብር ተከፍሏል') && str_contains($m2, 'ቀድሞ 500፣ ቀሪ 400 ብር'), (string)$m2);
 // ብዙ ዕቃዎች: አንዳቸውም አይቆረጡም፣ parts በትክክል ይቆጠራል (2 ክፍል ቢሆንም)
 $many = array_map(fn($i) => ['name' => "ልዩ ምግብ ቁጥር $i", 'qty' => $i], range(1, 6));
 $m3 = sms_build_message($base + ['tx_type' => 'purchase'], ['items' => $many, 'sale_total' => 285.0]);
 t('all items kept, none truncated', $m3 !== null && str_contains($m3, 'ልዩ ምግብ ቁጥር 6×6') && !str_contains($m3, 'እና ሌሎች'), (string)$m3);
-t('long msg parts honest (>70 = 2)', $m3 !== null && mb_strlen($m3) > 70 && sms_parts($m3) === 2, (string)mb_strlen((string)$m3));
+t('long msg parts honest (144 chars = 3)', $m3 !== null && mb_strlen($m3) === 144 && sms_parts($m3) === 3, (string)mb_strlen((string)$m3));
 t('topup msg before/after', sms_build_message(['tx_type' => 'topup', 'amount' => 500, 'balance_before' => 1050, 'balance_after' => 1550, 'notes' => ''])
     === 'ተክሉ ምግብ ቤት፦ 500 ብር ወደ ካርድዎ ገብቷል። ቀድሞ 1,050፣ ቀሪ 1,550 ብር።');
 t('refund msg items+before/after', str_contains((string)sms_build_message(

@@ -101,7 +101,7 @@ function sms_item_label(array $it): string {
 /**
  * የአንድ ካርድ እንቅስቃሴ መልዕክት ጽሑፍ። null = መልዕክት አያስፈልግም።
  * ዕቃዎች ሁሉም ይጻፋሉ (አይቆረጡም)። ምንም ጊዜ የካርድ ቁጥር፣ PIN ወይም QR አይገባም።
- * ምሳሌ: «ተክሉ ምግብ ቤት፦ ፍርፍር×2፣ ቡና፣ እንጀራ 0.5 = 285 ብር ተከፍሏል። ቀሪ 1,050 ብር።»
+ * ምሳሌ: «ተክሉ ምግብ ቤት፦ ፍርፍር×2፣ ቡና፣ እንጀራ 0.5 = 285 ብር ተከፍሏል። ቀድሞ 1,335፣ ቀሪ 1,050 ብር።»
  *
  * @param array $tx   card_transactions ረድፍ
  * @param array $ctx  ['items' => [[name, qty], ...], 'sale_total' => float|null, 'other_name' => string|null]
@@ -122,9 +122,9 @@ function sms_build_message(array $tx, array $ctx = []): ?string {
         $head = $list !== '' ? $list : 'ግዢ';
         if ($isShare) {
             return $p . $head . ' (ጠቅላላ ' . sms_money((float)$saleTotal) . ' ብር)። ድርሻዎ '
-                . sms_money($amt) . ' ብር ተከፍሏል። ቀሪ ' . $after . ' ብር።';
+                . sms_money($amt) . ' ብር ተከፍሏል። ' . $before . 'ቀሪ ' . $after . ' ብር።';
         }
-        return $p . $head . ' = ' . sms_money($amt) . ' ብር ተከፍሏል። ቀሪ ' . $after . ' ብር።';
+        return $p . $head . ' = ' . sms_money($amt) . ' ብር ተከፍሏል። ' . $before . 'ቀሪ ' . $after . ' ብር።';
     }
     if ($type === 'topup') {
         return $p . sms_money($amt) . ' ብር ወደ ካርድዎ ገብቷል። ' . $before . 'ቀሪ ' . $after . ' ብር።';
