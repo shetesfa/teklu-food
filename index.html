@@ -702,6 +702,7 @@
           <button class="btn btn-secondary" id="btn-suppliers-menu" onclick="switchPage('page-suppliers')">አቅራቢዎች</button>
           <button class="btn btn-secondary" id="btn-users-management" onclick="switchPage('page-users')">የተጠቃሚዎች ቁጥጥር</button>
           <button class="btn btn-secondary" id="btn-audit-log-menu" onclick="switchPage('page-audit-log')">🕵️ የእንቅስቃሴ ኦዲት ሎግ (Audit Log)</button>
+          <button class="btn btn-secondary" id="btn-sms-menu" onclick="showSubModule('sub-sms')">✉️ የኤስኤምኤስ መልዕክቶች</button>
           <button class="btn btn-secondary" id="btn-sync-queue-menu" onclick="showSubModule('sub-sync-conflicts')">ያልተላኩ ግብይቶች</button>
           <button class="btn btn-secondary" id="btn-change-password-menu" onclick="openModal('modal-change-password')">የራስን የይለፍ ቃል ይቀይሩ</button>
           <button class="btn btn-secondary" id="btn-backup-menu" onclick="showSubModule('sub-backup')">የመረጃ ምትኬ (Backup & Export)</button>
@@ -806,6 +807,16 @@
             <button type="button" class="btn btn-secondary btn-sm" onclick="loadSyncQueuePanel()">ያድሱ</button>
           </div>
           <div id="sync-queue-list"></div>
+        </div>
+      </div>
+      <div id="sub-sms" class="sub-module" style="display:none;">
+        <div class="card">
+          <div class="card-header-clean">
+            <div class="card-title"><span>✉️ የኤስኤምኤስ መልዕክቶች</span></div>
+            <button class="btn btn-secondary btn-sm" onclick="hideSubModules()">ይዝጉ</button>
+          </div>
+          <div id="sms-panel-body"></div>
+          <button type="button" class="btn btn-secondary btn-sm" style="margin-top:8px;" onclick="loadSmsPanel()">ያድሱ</button>
         </div>
       </div>
     </section>
@@ -1584,7 +1595,8 @@
   <script src="./js/cards.js?v=21"></script>
   <script src="./js/history.js?v=21"></script>
   <script src="./js/audit.js?v=20"></script>
-  <script src="./js/app.js?v=21"></script>
+  <script src="./js/sms.js?v=26"></script>
+  <script src="./js/app.js?v=26"></script>
 
   <!-- ሞዳል: ምርት ማስተካከያ (Edit Product Modal) -->
   <div id="modal-edit-product" class="modal-overlay">
