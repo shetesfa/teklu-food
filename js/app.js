@@ -146,7 +146,7 @@ function initAppLayout() {
     if (!isAdmin) {
       [
         'btn-users-management', 'sidebar-users', 'sidebar-audit-log', 'btn-audit-log-menu',
-        'btn-edit-history-menu',
+        'btn-edit-history-menu', 'btn-sms-menu',
         'btn-cash-withdrawal-menu', 'btn-expenses-menu', 'btn-suppliers-menu'
       ].forEach(hideEl);
       // ዳሽቦርድ፣ ወጪ፣ ገንዘብ ማውጣት፣ አቅራቢዎች ከsidebar/bottom-nav ለworker መደበቅ (ታሪክ ለworker ክፍት ነው — Tesfa Dec 26)
@@ -340,7 +340,7 @@ function isPageAllowedForRole(pageId) {
 // ቀላል አሰራር: የተሰረዙ ገጾች (ዳታቸው በዳታቤዝ ይቆያል) — hash ቢጠራ ወደ Dashboard/POS
 const REMOVED_PAGES = ['page-receiving', 'page-recipes', 'page-produce', 'page-ingredients'];
 // በ"ተጨማሪ" ውስጥ ያሉ ንዑስ ሞጁሎች — የራሳቸው hash አላቸው (back button ይሠራል)
-const SUB_MODULES = ['sub-reports', 'sub-closing', 'sub-backup', 'sub-sync-conflicts'];
+const SUB_MODULES = ['sub-reports', 'sub-closing', 'sub-backup', 'sub-sync-conflicts', 'sub-sms'];
 let _navFromHash = false;
 
 function navSetHash(id, replace) {
@@ -2426,7 +2426,8 @@ function showSubModule(subId, opts) {
     (subId === 'sub-reports') ||
     (subId === 'sub-closing') ||
     (subId === 'sub-backup' && isSuperAdmin) ||
-    (subId === 'sub-sync-conflicts');
+    (subId === 'sub-sync-conflicts') ||
+    (subId === 'sub-sms' && isAdmin);
   if (!allowed) {
     showToast('ይህን ገጽ ለመክፈት ፈቃድ የለዎትም', true);
     return;
@@ -2454,6 +2455,7 @@ function showSubModule(subId, opts) {
     }
     else if (subId === 'sub-reports') loadReport('overview');
     else if (subId === 'sub-sync-conflicts') loadSyncQueuePanel();
+    else if (subId === 'sub-sms') loadSmsPanel();
   }
 }
 
