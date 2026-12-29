@@ -225,7 +225,10 @@ async function fetchHistory(reset) {
     list.innerHTML = '<p class="hist-empty">ኢንተርኔት የለም — ያልተላከ ሽያጭም አልተገኘም</p>';
     return;
   }
-  if (HIST.loading) return;
+  // Filter/preset clicked while a fetch is in flight must not be dropped:
+  // queue one refetch so the newest filter always wins (Dec 30 bug:
+  // Yesterday clicked during Today load showed Today 0 as Yesterday).
+  if (HIST.loading) { HIST.pendingReset = true; return; }
   HIST.loading = true;
   if (reset) { HIST.offset = 0; HIST.rows = []; list.innerHTML = '<p class="hist-empty">በመጫን ላይ...</p>'; }
   try {
@@ -236,7 +239,10 @@ async function fetchHistory(reset) {
     renderHistorySummary(); renderHistoryList();
   } catch (e) {
     list.innerHTML = '<p class="hist-empty">ስህተት ተፈጥሯል፤ እንደገና ይሞክሩ</p>';
-  } finally { HIST.loading = false; }
+  } finally {
+    HIST.loading = false;
+    if (HIST.pendingReset) { HIST.pendingReset = false; fetchHistory(true); }
+  }
 }
 
 function histTile(label, value, cls) { return `<div class="stat-box ${cls || ''}"><div class="stat-label">${label}</div><div class="stat-value">${value}</div></div>`; }
@@ -441,7 +447,7 @@ function editsUrl(offset, limit) {
 async function fetchEdits(reset) {
   const list = document.getElementById('eh-list');
   if (!API.isOnline) { list.innerHTML = '<p class="hist-empty">ታሪክን ለማየት ኢንተርኔት ያስፈልጋል</p>'; return; }
-  if (EH.loading) return;
+  if (EH.loading) { EH.pendingReset = true; return; }
   EH.loading = true;
   if (reset) { EH.rows = []; EH.offset = 0; list.innerHTML = '<p class="hist-empty">በመጫን ላይ...</p>'; }
   try {
@@ -449,7 +455,7 @@ async function fetchEdits(reset) {
     if (!r || !r.success) { list.innerHTML = `<p class="hist-empty">${histEsc((r && r.error) || 'መጫን አልተሳካም')}</p>`; return; }
     EH.rows = EH.rows.concat(r.data.rows); EH.offset = EH.rows.length; EH.hasMore = !!r.data.has_more; EH.count = r.data.summary.count;
     renderEdits();
-  } catch (e) { list.innerHTML = '<p class="hist-empty">ስህተት ተፈጥሯል</p>'; } finally { EH.loading = false; }
+  } catch (e) { list.innerHTML = '<p class="hist-empty">ስህተት ተፈጥሯል</p>'; } finally { EH.loading = false; if (EH.pendingReset) { EH.pendingReset = false; fetchEdits(true); } }
 }
 
 function ehChanges(r) {
